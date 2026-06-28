@@ -455,14 +455,14 @@ export default function NeighborhoodDetail({ params }: { params: { id: string } 
       {breakdown && (
         <Card className="p-5 space-y-4">
           <h2 className="font-semibold text-slate-900">Score Breakdown</h2>
-          <ScoreRow label="Year Built (1985-2005)" value={breakdown.yearBuilt || 0} max={20} icon={Calendar} />
-          <ScoreRow label="Gas Neighborhood" value={breakdown.gas || 0} max={20} icon={Flame} />
-          <ScoreRow label="Owner Occupancy >75%" value={breakdown.ownerOcc || 0} max={15} icon={Home} />
-          <ScoreRow label="Income in Target Range" value={breakdown.income || 0} max={15} icon={DollarSign} />
-          <ScoreRow label="Long Ownership (15+ yr)" value={breakdown.ownership || 0} max={10} icon={Calendar} />
-          <ScoreRow label="Home Value Range" value={breakdown.homeValue || 0} max={10} icon={Home} />
-          <ScoreRow label="Roof / Solar Quality" value={breakdown.roof || 0} max={5} icon={Sun} />
-          <ScoreRow label="English Speaking" value={breakdown.english || 0} max={5} icon={Zap} />
+          <ScoreRow label="Home Age (pre-1990 best)" value={breakdown.yearBuilt || 0} max={20} icon={Calendar} />
+          <ScoreRow label="Gas Heat Available" value={breakdown.gas || 0} max={12} icon={Flame} />
+          <ScoreRow label="Owner Occupied" value={breakdown.ownerOcc || 0} max={12} icon={Home} />
+          <ScoreRow label="Income in HEAR Range" value={breakdown.income || 0} max={15} icon={DollarSign} />
+          <ScoreRow label="Home Value Under $300K" value={breakdown.homeValue || 0} max={15} icon={Home} />
+          <ScoreRow label="Long-Term Owners (15+ yr)" value={breakdown.ownership || 0} max={10} icon={Calendar} />
+          <ScoreRow label="Roof / System Age" value={breakdown.roof || 0} max={10} icon={Sun} />
+          <ScoreRow label="English Speaking" value={breakdown.english || 0} max={6} icon={Zap} />
         </Card>
       )}
 

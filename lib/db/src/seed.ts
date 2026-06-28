@@ -498,45 +498,65 @@ const NEIGHBORHOODS: NeighborhoodSeed[] = [
 function calcKnockScore(n: NeighborhoodSeed): { score: number; tier: string; breakdown: string } {
   const parts: Record<string, number> = {};
 
-  // Age: homes built 1985-1990 are 35+ years old (prime HVAC replacement)
-  // 1991-1995: 30-35 years (strong)
-  // 1996-2000: 25-30 years (decent)
-  // 2001+: <25 years (low priority)
-  if (n.yearBuiltAvg <= 1990) parts["age"] = 25;
-  else if (n.yearBuiltAvg <= 1995) parts["age"] = 18;
-  else if (n.yearBuiltAvg <= 2000) parts["age"] = 12;
-  else parts["age"] = 5;
+  // 1. Year built (20 pts max) -- oldest homes = highest HVAC replacement probability
+  // Pre-1985: 40+ years old, systems at end of life
+  // 1985-1990: 35-40 years, prime replacement window
+  // 1991-1995: 30-35 years, strong candidate
+  // 1996-2000: 25-30 years, decent
+  // 2001+: <25 years, low priority
+  if (n.yearBuiltAvg <= 1984) parts["yearBuilt"] = 20;
+  else if (n.yearBuiltAvg <= 1990) parts["yearBuilt"] = 18;
+  else if (n.yearBuiltAvg <= 1995) parts["yearBuilt"] = 13;
+  else if (n.yearBuiltAvg <= 2000) parts["yearBuilt"] = 8;
+  else parts["yearBuilt"] = 3;
 
-  // Gas heat: gas furnaces are prime replacement targets
-  parts["gas"] = n.isGas ? 15 : 0;
+  // 2. Gas heat (12 pts max) -- gas furnaces are prime replacement targets
+  parts["gas"] = n.isGas ? 12 : 0;
 
-  // Owner-occupied: decision-maker lives there
-  // Scale: 60%+ gets decent points, 80%+ gets full
-  parts["owner_occ"] = Math.round(Math.min(15, (n.ownerOccupancyPct / 80) * 15));
+  // 3. Owner occupancy (12 pts max) -- decision-maker lives on site
+  // 85%+ gets full marks, scales down below that
+  parts["ownerOcc"] = Math.round(Math.min(12, (n.ownerOccupancyPct / 85) * 12));
 
-  // Income: HEAR sweet spot is $50K-$95K
-  // Below $50K: still eligible but tighter (15 pts)
-  // $50K-$95K: sweet spot (20 pts)
-  // Above $95K: less likely HEAR-eligible (8 pts)
-  if (n.medianIncome >= 50000 && n.medianIncome <= 95000) parts["income"] = 20;
-  else if (n.medianIncome < 50000) parts["income"] = 15;
-  else parts["income"] = 8;
+  // 4. Income (15 pts max) -- HEAR financing sweet spot
+  // $50K-$95K: ideal HEAR-eligible range (15 pts)
+  // Below $50K: eligible but tighter budget (10 pts)
+  // Above $95K: may not need financing assistance (5 pts)
+  if (n.medianIncome >= 50000 && n.medianIncome <= 95000) parts["income"] = 15;
+  else if (n.medianIncome < 50000) parts["income"] = 10;
+  else parts["income"] = 5;
 
-  // Home value: under $300K is the ICP cap
-  // Under $200K: highest affordability concern (25 pts)
-  // $200K-$300K: in range (20 pts)
-  // Above $300K: filtered out (0 pts)
-  if (n.medianHomeValue <= 200000) parts["home_value"] = 25;
-  else if (n.medianHomeValue <= 300000) parts["home_value"] = 20;
-  else parts["home_value"] = 0;
+  // 5. Home value (15 pts max) -- under $300K is the ICP cap
+  // Under $200K: highest affordability concern, most motivated (15 pts)
+  // $200K-$300K: in target range (12 pts)
+  // $300K-$400K: marginal (4 pts)
+  // Above $400K: filtered out (0 pts)
+  if (n.medianHomeValue <= 200000) parts["homeValue"] = 15;
+  else if (n.medianHomeValue <= 300000) parts["homeValue"] = 12;
+  else if (n.medianHomeValue <= 400000) parts["homeValue"] = 4;
+  else parts["homeValue"] = 0;
 
-  const score = parts.age + parts.gas + parts.owner_occ + parts.income + parts.home_value;
+  // 6. Long ownership (10 pts max) -- 15+ year owners have aging systems
+  // 40%+ long-term owners: full marks
+  // Scales linearly below that
+  parts["ownership"] = Math.round(Math.min(10, (n.longOwnershipPct / 40) * 10));
 
-  // Tier assignment
+  // 7. Roof score (10 pts max) -- 1-10 scale, higher = older roof = correlates with aging HVAC
+  // Scale directly: score/10 * 10
+  parts["roof"] = Math.round((n.roofScore / 10) * 10);
+
+  // 8. English speaking (6 pts max) -- affects sales conversation ease
+  // 85%+ gets full marks, scales down
+  parts["english"] = Math.round(Math.min(6, (n.englishSpeakingPct / 85) * 6));
+
+  const score =
+    parts.yearBuilt + parts.gas + parts.ownerOcc + parts.income +
+    parts.homeValue + parts.ownership + parts.roof + parts.english;
+
+  // Tier assignment (adjusted for 100-pt scale with 8 factors)
   let tier: string;
-  if (score >= 85) tier = "priority";
-  else if (score >= 75) tier = "strong";
-  else if (score >= 70) tier = "backup";
+  if (score >= 80) tier = "priority";
+  else if (score >= 68) tier = "strong";
+  else if (score >= 55) tier = "backup";
   else tier = "skip";
 
   return { score, tier, breakdown: JSON.stringify(parts) };
