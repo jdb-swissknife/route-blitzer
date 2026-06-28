@@ -49,6 +49,18 @@
 - Startup: `@reboot` crontab at `/usr/local/bin/route-blitzer-start`
 - Tunnel: `config.yml` (mindvault tunnel) -> route-erica.mindvaultstudio.net
 
+## Scoring Fix (Jun 28)
+- Rewrote calcKnockScore to use all 8 factors on 100pt scale
+- Fixed UI breakdown keys to match algorithm keys (was only showing 2 of 8)
+- Re-scored all 55 neighborhoods, cleared orphaned route plans, regenerated
+- Tiers: priority=30, strong=7, backup=7, skip=11
+
+## Git State
+- master branch, 3 commits
+- `80a22a4` GPS door logging code
+- `3697afd` Field test checkpoint doc
+- `d4f5f82` Scoring fix (8 factors, UI keys aligned)
+
 ## Next Steps
 - Bob field tests GPS door logging on his phone
 - Feedback expected: accuracy, speed, UX friction points
