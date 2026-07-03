@@ -78,21 +78,6 @@ export interface Neighborhood {
   notes: string | null;
 }
 
-export interface RouteStop {
-  stopOrder: number;
-  driveTimeFromPrevMin: number | null;
-  driveDistFromPrevMiles: number | null;
-  neighborhood: Neighborhood;
-}
-
-export interface RoutePlan {
-  id: number;
-  repName: string;
-  routeDate: string;
-  status: string;
-  stops: RouteStop[];
-}
-
 export interface HomeVisit {
   id: number;
   neighborhoodId: number;
@@ -210,25 +195,6 @@ export const api = {
   },
 
   getHome: (id: number) => fetchAPI<HomeDetail>(`/homes/${id}`),
-
-  // Routes
-  getRoutes: (startDate: string, endDate?: string) => {
-    const qs = new URLSearchParams({ startDate });
-    if (endDate) qs.set("endDate", endDate);
-    return fetchAPI<RoutePlan[]>(`/routes?${qs}`);
-  },
-
-  generateRoutes: (startDate: string, repName?: string) =>
-    fetchAPI<RoutePlan[]>("/routes/generate", {
-      method: "POST",
-      body: JSON.stringify({ startDate, repName: repName || getRepName() }),
-    }),
-
-  updateRouteStatus: (id: number, status: string) =>
-    fetchAPI<RoutePlan>(`/routes/${id}/status`, {
-      method: "PUT",
-      body: JSON.stringify({ status }),
-    }),
 
   // Visits
   getVisits: (neighborhoodId?: number) => {
