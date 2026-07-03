@@ -3,6 +3,15 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { RoutePlan } from "@/lib/api";
 
+type RouteLineFeature = {
+  type: "Feature";
+  geometry: {
+    type: "LineString";
+    coordinates: number[][];
+  };
+  properties: Record<string, never>;
+};
+
 const TIER_COLORS: Record<string, string> = {
   priority: "#10b981",
   strong: "#22c55e",
@@ -85,7 +94,7 @@ export function RouteMap({ stops }: { stops: RoutePlan["stops"] }) {
             coordinates: lineCoords,
           },
           properties: {},
-        } as GeoJSON.Feature,
+        } satisfies RouteLineFeature,
       });
 
       map.addLayer({

@@ -24,6 +24,25 @@ const TIER_MARKER_COLOR: Record<string, string> = {
   skip: "#94a3b8", // slate-400
 };
 
+type TerritoryPointFeature = {
+  type: "Feature";
+  properties: {
+    id: number;
+    name: string;
+    score: number;
+    tier: string;
+  };
+  geometry: {
+    type: "Point";
+    coordinates: [number, number];
+  };
+};
+
+type TerritoryFeatureCollection = {
+  type: "FeatureCollection";
+  features: TerritoryPointFeature[];
+};
+
 const ATLANTA_ZIPS = ["30039", "30087", "30047", "30084", "30021", "30071"];
 
 function NeighborhoodMap({ neighborhoods }: { neighborhoods: Neighborhood[] }) {
@@ -61,7 +80,7 @@ function NeighborhoodMap({ neighborhoods }: { neighborhoods: Neighborhood[] }) {
 
     map.on("load", () => {
       // Build GeoJSON point data
-      const geojson: GeoJSON.FeatureCollection = {
+      const geojson: TerritoryFeatureCollection = {
         type: "FeatureCollection",
         features: neighborhoods
           .filter((nb) => nb.latitude && nb.longitude)
@@ -138,7 +157,7 @@ function NeighborhoodMap({ neighborhoods }: { neighborhoods: Neighborhood[] }) {
         const feature = e.features?.[0];
         if (!feature) return;
         const props = feature.properties as { name: string; score: number; tier: string };
-        const coords = feature.geometry as GeoJSON.Point;
+        const coords = feature.geometry as TerritoryPointFeature["geometry"];
         popup
           .setHTML(
             `<div style="font-weight:600;font-size:14px;">${props.name}</div>` +
