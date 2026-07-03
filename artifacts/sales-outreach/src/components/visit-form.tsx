@@ -268,6 +268,10 @@ export function VisitLogForm({
       toast({ title: "Select an outcome first", variant: "destructive" });
       return;
     }
+    if (!address.trim()) {
+      toast({ title: "Street address is required", variant: "destructive" });
+      return;
+    }
     createMutation.mutate({
       outcome,
       streetAddress: address || undefined,

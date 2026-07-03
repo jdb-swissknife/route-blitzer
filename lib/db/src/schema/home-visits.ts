@@ -2,10 +2,12 @@ import { pgTable, text, serial, timestamp, integer, boolean } from "drizzle-orm/
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { neighborhoodsTable } from "./neighborhoods";
+import { homesTable } from "./homes";
 
 export const homeVisitsTable = pgTable("home_visits", {
   id: serial("id").primaryKey(),
   neighborhoodId: integer("neighborhood_id").notNull().references(() => neighborhoodsTable.id, { onDelete: "cascade" }),
+  homeId: integer("home_id").references(() => homesTable.id, { onDelete: "set null" }),
   /** Single rep MVP: just a label, no auth */
   repName: text("rep_name"),
   streetAddress: text("street_address"),

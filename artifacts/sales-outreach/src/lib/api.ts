@@ -66,6 +66,7 @@ export interface RoutePlan {
 export interface HomeVisit {
   id: number;
   neighborhoodId: number;
+  homeId: number | null;
   neighborhoodName?: string;
   repName: string | null;
   streetAddress: string | null;
@@ -81,6 +82,48 @@ export interface HomeVisit {
   nextActionDate: string | null;
   notes: string | null;
   noteCount?: number;
+}
+
+export interface HomeTask {
+  id: number;
+  homeId: number;
+  sourceVisitId?: number | null;
+  repName?: string | null;
+  taskType: string;
+  status: string;
+  title: string;
+  details: string | null;
+  dueAt: string | null;
+  createdAt: string;
+}
+
+export interface HomeRecord {
+  id: number;
+  neighborhoodId: number;
+  displayAddress: string;
+  normalizedAddress: string;
+  currentStatus: string;
+  currentStatusUpdatedAt: string;
+  lastVisitedAt: string | null;
+  lastOutcome: string | null;
+  bookedForAt: string | null;
+  lastRepName: string | null;
+  contactName: string | null;
+  contactPhone: string | null;
+  heareEligible: string | null;
+  hasGas: boolean | null;
+  hvacAge: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  notesSummary: string | null;
+  neighborhoodName: string;
+  openTask: HomeTask | null;
+  openTaskCount: number;
+}
+
+export interface HomeDetail extends Omit<HomeRecord, "openTask" | "openTaskCount"> {
+  tasks: HomeTask[];
+  visits: HomeVisit[];
 }
 
 export interface VisitNote {
@@ -125,6 +168,18 @@ export const api = {
   getNeighborhood: (id: number) => fetchAPI<Neighborhood & { visits: HomeVisit[] }>(`/neighborhoods/${id}`),
 
   getZips: () => fetchAPI<string[]>("/neighborhoods/meta/zips"),
+
+  // Homes / board state
+  getHomes: (params?: { neighborhoodId?: number; status?: string; repName?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.neighborhoodId != null) qs.set("neighborhoodId", String(params.neighborhoodId));
+    if (params?.status) qs.set("status", params.status);
+    if (params?.repName) qs.set("repName", params.repName);
+    const q = qs.toString();
+    return fetchAPI<HomeRecord[]>(`/homes${q ? `?${q}` : ""}`);
+  },
+
+  getHome: (id: number) => fetchAPI<HomeDetail>(`/homes/${id}`),
 
   // Routes
   getRoutes: (startDate: string, endDate?: string) => {
@@ -189,6 +244,13 @@ export const api = {
   }) =>
     fetchAPI<VisitMedia>(`/visits/${visitId}/media/upload`, {
       method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  // Home tasks
+  updateHomeTask: (id: number, data: { status?: string; dueAt?: string | null }) =>
+    fetchAPI<HomeTask>(`/home-tasks/${id}`, {
+      method: "PATCH",
       body: JSON.stringify(data),
     }),
 
