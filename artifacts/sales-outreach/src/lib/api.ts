@@ -15,11 +15,41 @@ async function fetchAPI<T>(path: string, options?: RequestInit): Promise<T> {
 
 // --- Rep name (localStorage, no auth) ---
 const REP_KEY = "rb_rep_name";
+const REP_NAME_EVENT = "rb_rep_name_changed";
+
 export function getRepName(): string {
+  if (typeof window === "undefined") return "Erica";
   return localStorage.getItem(REP_KEY) || "Erica";
 }
+
 export function setRepName(name: string): void {
   localStorage.setItem(REP_KEY, name);
+  window.dispatchEvent(new CustomEvent<string>(REP_NAME_EVENT, { detail: name }));
+}
+
+export function subscribeToRepName(listener: (name: string) => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+
+  const handleRepNameChanged = (event: Event) => {
+    const nextName = event instanceof CustomEvent && typeof event.detail === "string"
+      ? event.detail
+      : getRepName();
+    listener(nextName || "Erica");
+  };
+
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === REP_KEY) {
+      listener(event.newValue || "Erica");
+    }
+  };
+
+  window.addEventListener(REP_NAME_EVENT, handleRepNameChanged as EventListener);
+  window.addEventListener("storage", handleStorage);
+
+  return () => {
+    window.removeEventListener(REP_NAME_EVENT, handleRepNameChanged as EventListener);
+    window.removeEventListener("storage", handleStorage);
+  };
 }
 
 // Types

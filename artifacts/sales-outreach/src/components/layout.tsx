@@ -13,7 +13,7 @@ type NavItem = {
 };
 
 const NAV_ITEMS: NavItem[] = [
-  { path: "/", label: "Daily Route", icon: Route, disabled: true, badge: "In development" },
+  { path: "/", label: "Daily Route", icon: Route },
   { path: "/territory", label: "Territory", icon: MapIcon },
   { path: "/door-log", label: "Visits", icon: ClipboardList },
 ];
