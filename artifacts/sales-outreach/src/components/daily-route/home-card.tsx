@@ -23,6 +23,7 @@ export interface HomeCardProps {
   statusClassName: string;
   pendingTaskId: number | null;
   onTaskAction: (taskId: number, status: TaskActionStatus) => void;
+  onOpenDetails: (homeId: number) => void;
 }
 
 function formatDateTime(value: string | null): string | null {
@@ -55,13 +56,22 @@ function DetailRow({
         <div className="text-xs font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500">
           {label}
         </div>
-        <div className="break-words text-slate-700 dark:text-slate-200">{value}</div>
+        <div className="break-words text-slate-700 dark:text-slate-200">
+          {value}
+        </div>
       </div>
     </div>
   );
 }
 
-export function HomeCard({ home, statusLabel, statusClassName, pendingTaskId, onTaskAction }: HomeCardProps) {
+export function HomeCard({
+  home,
+  statusLabel,
+  statusClassName,
+  pendingTaskId,
+  onTaskAction,
+  onOpenDetails,
+}: HomeCardProps) {
   const appointmentLabel = formatDateTime(home.bookedForAt);
   const dueLabel = formatDateTime(home.openTask?.dueAt ?? null);
   const lastVisitLabel = formatDateTime(home.lastVisitedAt);
@@ -79,23 +89,41 @@ export function HomeCard({ home, statusLabel, statusClassName, pendingTaskId, on
               <h3 className="text-base font-semibold text-slate-900 dark:text-slate-50">
                 {home.displayAddress}
               </h3>
-              <Badge variant="outline" className={cn("capitalize", statusClassName)}>
+              <Badge
+                variant="outline"
+                className={cn("capitalize", statusClassName)}
+              >
                 {statusLabel}
               </Badge>
               {home.openTaskCount > 1 && (
-                <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-300">
+                <Badge
+                  variant="outline"
+                  className="border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-300"
+                >
                   {home.openTaskCount} open tasks
                 </Badge>
               )}
             </div>
-            <p className="text-sm text-slate-500 dark:text-slate-400">{home.neighborhoodName}</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              {home.neighborhoodName}
+            </p>
           </div>
 
-          <Link href={`/neighborhoods/${home.neighborhoodId}`}>
-            <span className="cursor-pointer text-sm font-medium text-emerald-600 transition-colors hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300">
-              Open neighborhood
-            </span>
-          </Link>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => onOpenDetails(home.id)}
+            >
+              Details
+            </Button>
+            <Link href={`/neighborhoods/${home.neighborhoodId}`}>
+              <span className="cursor-pointer text-sm font-medium text-emerald-600 transition-colors hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300">
+                Open neighborhood
+              </span>
+            </Link>
+          </div>
         </div>
 
         {taskSummary && (
@@ -104,7 +132,9 @@ export function HomeCard({ home, statusLabel, statusClassName, pendingTaskId, on
               <ClipboardList className="mt-0.5 h-4 w-4 shrink-0" />
               <div>
                 <div className="font-medium">Open task</div>
-                <div className="mt-0.5 text-amber-800 dark:text-amber-200">{taskSummary}</div>
+                <div className="mt-0.5 text-amber-800 dark:text-amber-200">
+                  {taskSummary}
+                </div>
               </div>
             </div>
           </div>
@@ -112,34 +142,59 @@ export function HomeCard({ home, statusLabel, statusClassName, pendingTaskId, on
 
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {appointmentLabel && (
-            <DetailRow icon={CalendarClock} label="Appointment" value={appointmentLabel} />
+            <DetailRow
+              icon={CalendarClock}
+              label="Appointment"
+              value={appointmentLabel}
+            />
           )}
-          {dueLabel && <DetailRow icon={CalendarClock} label="Due" value={dueLabel} />}
-          {home.contactName && <DetailRow icon={User} label="Contact" value={home.contactName} />}
-          {home.contactPhone && <DetailRow icon={Phone} label="Phone" value={home.contactPhone} />}
-          {home.lastRepName && <DetailRow icon={User} label="Rep" value={home.lastRepName} />}
+          {dueLabel && (
+            <DetailRow icon={CalendarClock} label="Due" value={dueLabel} />
+          )}
+          {home.contactName && (
+            <DetailRow icon={User} label="Contact" value={home.contactName} />
+          )}
+          {home.contactPhone && (
+            <DetailRow icon={Phone} label="Phone" value={home.contactPhone} />
+          )}
+          {home.lastRepName && (
+            <DetailRow icon={User} label="Rep" value={home.lastRepName} />
+          )}
           {lastVisitLabel && (
             <DetailRow
               icon={HomeIcon}
               label="Last visit"
-              value={home.lastOutcome ? `${lastVisitLabel} • ${home.lastOutcome.replace(/_/g, " ")}` : lastVisitLabel}
+              value={
+                home.lastOutcome
+                  ? `${lastVisitLabel} • ${home.lastOutcome.replace(/_/g, " ")}`
+                  : lastVisitLabel
+              }
             />
           )}
         </div>
 
         <div className="flex flex-wrap gap-2">
           {home.hvacAge && (
-            <Badge variant="outline" className="border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+            <Badge
+              variant="outline"
+              className="border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            >
               HVAC: {home.hvacAge}
             </Badge>
           )}
           {home.hasGas !== null && (
-            <Badge variant="outline" className="border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+            <Badge
+              variant="outline"
+              className="border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            >
               {home.hasGas ? "Gas" : "Electric"}
             </Badge>
           )}
           {home.heareEligible && (
-            <Badge variant="outline" className="border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+            <Badge
+              variant="outline"
+              className="border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            >
               HEAR: {home.heareEligible}
             </Badge>
           )}
@@ -150,7 +205,9 @@ export function HomeCard({ home, statusLabel, statusClassName, pendingTaskId, on
             <div className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500">
               Notes summary
             </div>
-            <p className="whitespace-pre-wrap break-words">{home.notesSummary}</p>
+            <p className="whitespace-pre-wrap break-words">
+              {home.notesSummary}
+            </p>
           </div>
         )}
 
