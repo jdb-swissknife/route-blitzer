@@ -1,10 +1,19 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { MapPin, Route, Map as MapIcon, ClipboardList, User } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { getRepName, setRepName } from "@/lib/api";
 
-const NAV_ITEMS = [
-  { path: "/", label: "Today's Route", icon: Route },
+type NavItem = {
+  path: string;
+  label: string;
+  icon: typeof Route;
+  disabled?: boolean;
+  badge?: string;
+};
+
+const NAV_ITEMS: NavItem[] = [
+  { path: "/", label: "Daily Route", icon: Route, disabled: true, badge: "In development" },
   { path: "/territory", label: "Territory", icon: MapIcon },
   { path: "/door-log", label: "Visits", icon: ClipboardList },
 ];
@@ -63,18 +72,34 @@ export function Layout({ children }: { children: React.ReactNode }) {
             {NAV_ITEMS.map((item) => {
               const isActive = location === item.path;
               const Icon = item.icon;
-              return (
-                <Link key={item.path} href={item.path}>
-                  <div
-                    className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                      isActive
+              const content = (
+                <div
+                  aria-disabled={item.disabled ? "true" : undefined}
+                  className={`flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                    item.disabled
+                      ? "cursor-not-allowed text-slate-400 opacity-70"
+                      : isActive
                         ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400"
                         : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
-                    }`}
-                  >
-                    <Icon className="h-4 w-4" />
-                    <span className="hidden sm:inline">{item.label}</span>
-                  </div>
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  <span className="hidden sm:inline">{item.label}</span>
+                  {item.badge && (
+                    <Badge variant="outline" className="hidden border-amber-200 bg-amber-50 text-[10px] text-amber-700 sm:inline-flex">
+                      {item.badge}
+                    </Badge>
+                  )}
+                </div>
+              );
+
+              if (item.disabled) {
+                return <div key={item.path}>{content}</div>;
+              }
+
+              return (
+                <Link key={item.path} href={item.path}>
+                  {content}
                 </Link>
               );
             })}
