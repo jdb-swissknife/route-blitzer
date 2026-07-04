@@ -126,6 +126,30 @@ export interface ManagerTerritoryNeighborhood {
   coverage: TerritoryCoverage;
 }
 
+export interface ManagerZoneNeighborhood {
+  id: number;
+  name: string;
+  zip: string;
+  latitude: number | null;
+  longitude: number | null;
+  scoreTier: string;
+  knockScore: number | null;
+  estimatedKnocks: number;
+}
+
+export interface ManagerZone {
+  id: number;
+  name: string;
+  color: string;
+  planningScopeKey: string;
+  status: string;
+  sortOrder: number;
+  ownerRep: TerritoryRepSummary | null;
+  neighborhoodCount: number;
+  estimatedKnocks: number;
+  neighborhoods: ManagerZoneNeighborhood[];
+}
+
 export interface RouteStop {
   stopOrder: number;
   driveTimeFromPrevMin: number | null;
@@ -494,6 +518,19 @@ export const api = {
 
   getManagerTerritory: () =>
     fetchAPI<{ neighborhoods: ManagerTerritoryNeighborhood[] }>("/manager/territory"),
+
+  getManagerZones: (params?: { planningScopeKey?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.planningScopeKey) qs.set("planningScopeKey", params.planningScopeKey);
+    const q = qs.toString();
+    return fetchAPI<{ zones: ManagerZone[] }>(`/manager/zones${q ? `?${q}` : ""}`);
+  },
+
+  setZoneOwner: (zoneId: number, ownerRepUserId: number | null) =>
+    fetchAPI<{ zone: ManagerZone }>(`/manager/zones/${zoneId}/owner`, {
+      method: "PATCH",
+      body: JSON.stringify({ ownerRepUserId }),
+    }),
 
   setNeighborhoodCoverageOverride: (
     neighborhoodId: number,

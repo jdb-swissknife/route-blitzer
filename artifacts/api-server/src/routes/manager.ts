@@ -11,8 +11,10 @@ import {
   usersTable,
   invitesTable,
 } from "@workspace/db";
+import { zonesTable } from "../../../../lib/db/src/schema/zones";
 import { requireManager } from "../middlewares/local-auth";
 import { generateShortCode, generateToken } from "../lib/password";
+import { buildManagerZoneRows, syncZonePrimaryAssignments } from "../lib/zones";
 
 const router: IRouter = Router();
 
@@ -567,6 +569,71 @@ router.delete("/manager/users/:id", requireManager, async (req: Request, res: Re
 router.get("/manager/territory", requireManager, async (_req: Request, res: Response): Promise<void> => {
   const neighborhoods = await buildManagerTerritoryRows();
   res.json({ neighborhoods });
+});
+
+// ---------------------------------------------------------------------------
+// GET /api/manager/zones
+// ---------------------------------------------------------------------------
+
+router.get("/manager/zones", requireManager, async (req: Request, res: Response): Promise<void> => {
+  const planningScopeKey = typeof req.query.planningScopeKey === "string" ? req.query.planningScopeKey : undefined;
+  const zones = await buildManagerZoneRows({ planningScopeKey });
+  res.json({ zones });
+});
+
+// ---------------------------------------------------------------------------
+// PATCH /api/manager/zones/:id/owner
+// ---------------------------------------------------------------------------
+
+router.patch("/manager/zones/:id/owner", requireManager, async (req: Request, res: Response): Promise<void> => {
+  const zoneId = Number(req.params.id);
+  if (!Number.isInteger(zoneId) || zoneId <= 0) {
+    res.status(400).json({ error: "Valid zone id is required" });
+    return;
+  }
+
+  const rawOwnerRepUserId = (req.body ?? {}).ownerRepUserId;
+  const ownerRepUserId = rawOwnerRepUserId == null || rawOwnerRepUserId === "" ? null : Number(rawOwnerRepUserId);
+  if (ownerRepUserId !== null && (!Number.isInteger(ownerRepUserId) || ownerRepUserId <= 0)) {
+    res.status(400).json({ error: "ownerRepUserId must be a positive integer or null" });
+    return;
+  }
+
+  const [zone] = await db
+    .select({ id: zonesTable.id })
+    .from(zonesTable)
+    .where(eq(zonesTable.id, zoneId))
+    .limit(1);
+
+  if (!zone) {
+    res.status(404).json({ error: "Zone not found" });
+    return;
+  }
+
+  if (ownerRepUserId !== null) {
+    const [owner] = await db
+      .select({ id: usersTable.id })
+      .from(usersTable)
+      .where(and(eq(usersTable.id, ownerRepUserId), eq(usersTable.role, "rep"), isNull(usersTable.deactivatedAt)))
+      .limit(1);
+
+    if (!owner) {
+      res.status(404).json({ error: "Active rep not found for ownerRepUserId" });
+      return;
+    }
+  }
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(zonesTable)
+      .set({ ownerRepUserId, updatedAt: new Date() })
+      .where(eq(zonesTable.id, zoneId));
+
+    await syncZonePrimaryAssignments(tx as unknown as typeof db, zoneId, ownerRepUserId, req.userId ?? null);
+  });
+
+  const [updatedZone] = await buildManagerZoneRows({ zoneIds: [zoneId] });
+  res.json({ zone: updatedZone });
 });
 
 // ---------------------------------------------------------------------------

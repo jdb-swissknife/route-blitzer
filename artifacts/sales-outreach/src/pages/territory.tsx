@@ -6,6 +6,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import {
   api,
   type ManagerTerritoryNeighborhood,
+  type ManagerZone,
   type Neighborhood,
   type TerritoryCoverage,
 } from "@/lib/api";
@@ -85,6 +86,28 @@ type ManagerFeatureCollection = {
   features: ManagerPointFeature[];
 };
 
+type ZonePointFeature = {
+  type: "Feature";
+  properties: {
+    id: number;
+    name: string;
+    zoneName: string;
+    zoneColor: string;
+    ownerName: string;
+    estimatedKnocks: number;
+    knockScore: number | null;
+  };
+  geometry: {
+    type: "Point";
+    coordinates: [number, number];
+  };
+};
+
+type ZoneFeatureCollection = {
+  type: "FeatureCollection";
+  features: ZonePointFeature[];
+};
+
 function formatDateTime(value: string | null | undefined): string {
   if (!value) return "Never";
   return new Date(value).toLocaleString([], {
@@ -107,6 +130,272 @@ function TerritoryProgressBar({ pct }: { pct: number }) {
         className="h-full rounded-full bg-emerald-500 transition-all"
         style={{ width: `${Math.max(0, Math.min(100, pct))}%` }}
       />
+    </div>
+  );
+}
+
+function formatCount(value: number): string {
+  return value.toLocaleString();
+}
+
+function ManagerZonesMap({ zones }: { zones: ManagerZone[] }) {
+  const mapContainer = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const popupRef = useRef<maplibregl.Popup | null>(null);
+  const hasFitRef = useRef(false);
+
+  const geojson = useMemo<ZoneFeatureCollection>(() => ({
+    type: "FeatureCollection",
+    features: zones.flatMap((zone) => zone.neighborhoods
+      .filter((nb) => nb.latitude != null && nb.longitude != null)
+      .map((nb) => ({
+        type: "Feature" as const,
+        properties: {
+          id: nb.id,
+          name: nb.name,
+          zoneName: zone.name,
+          zoneColor: zone.color,
+          ownerName: zone.ownerRep?.name ?? "Unassigned",
+          estimatedKnocks: nb.estimatedKnocks,
+          knockScore: nb.knockScore,
+        },
+        geometry: {
+          type: "Point" as const,
+          coordinates: [nb.longitude!, nb.latitude!],
+        },
+      }))),
+  }), [zones]);
+
+  useEffect(() => {
+    if (!mapContainer.current || mapRef.current) return;
+
+    const map = new maplibregl.Map({
+      container: mapContainer.current,
+      style: {
+        version: 8,
+        sources: {
+          "osm-tiles": {
+            type: "raster",
+            tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+            tileSize: 256,
+            attribution: "© OpenStreetMap contributors",
+          },
+        },
+        layers: [{ id: "osm", type: "raster", source: "osm-tiles" }],
+      },
+      center: [-84.15, 33.85],
+      zoom: 10,
+    });
+
+    mapRef.current = map;
+    popupRef.current = new maplibregl.Popup({ closeButton: false, closeOnClick: true });
+
+    map.on("load", () => {
+      map.addSource("manager-zones", {
+        type: "geojson",
+        data: geojson,
+      });
+
+      map.addLayer({
+        id: "zone-neighborhood-circles",
+        type: "circle",
+        source: "manager-zones",
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["get", "estimatedKnocks"], 0, 8, 80, 18],
+          "circle-color": ["get", "zoneColor"],
+          "circle-stroke-color": "#ffffff",
+          "circle-stroke-width": 2,
+          "circle-opacity": 0.9,
+        },
+      });
+
+      map.addLayer({
+        id: "zone-neighborhood-score",
+        type: "symbol",
+        source: "manager-zones",
+        layout: {
+          "text-field": ["to-string", ["coalesce", ["get", "knockScore"], ""]],
+          "text-size": 10,
+          "text-font": ["Open Sans Semibold", "Arial Unicode MS Bold"],
+        },
+        paint: {
+          "text-color": "#ffffff",
+        },
+      });
+
+      map.on("mouseenter", "zone-neighborhood-circles", () => {
+        map.getCanvas().style.cursor = "pointer";
+      });
+      map.on("mouseleave", "zone-neighborhood-circles", () => {
+        map.getCanvas().style.cursor = "";
+      });
+
+      map.on("click", "zone-neighborhood-circles", (event) => {
+        const feature = event.features?.[0] as maplibregl.MapGeoJSONFeature | undefined;
+        if (!feature) return;
+        const props = feature.properties as unknown as ZonePointFeature["properties"];
+        const coords = feature.geometry as ZonePointFeature["geometry"];
+
+        popupRef.current
+          ?.setLngLat(coords.coordinates)
+          .setHTML(
+            `<div style="font-weight:600;font-size:14px;">${props.name}</div>` +
+              `<div style="font-size:12px;color:#475569;margin-top:4px;">Zone: ${props.zoneName}</div>` +
+              `<div style="font-size:12px;color:#475569;">Owner: ${props.ownerName}</div>` +
+              `<div style="font-size:12px;color:#475569;">Estimated knocks: ${props.estimatedKnocks}</div>`,
+          )
+          .addTo(map);
+      });
+    });
+
+    return () => {
+      popupRef.current?.remove();
+      popupRef.current = null;
+      map.remove();
+      mapRef.current = null;
+      hasFitRef.current = false;
+    };
+  }, [geojson]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const source = map.getSource("manager-zones") as maplibregl.GeoJSONSource | undefined;
+    if (!source) return;
+    source.setData(geojson);
+
+    if (!hasFitRef.current && geojson.features.length > 1) {
+      const bounds = geojson.features.reduce((acc, feature) => {
+        acc.extend(feature.geometry.coordinates);
+        return acc;
+      }, new maplibregl.LngLatBounds(geojson.features[0]!.geometry.coordinates, geojson.features[0]!.geometry.coordinates));
+      map.fitBounds(bounds, { padding: 52, maxZoom: 12, duration: 0 });
+      hasFitRef.current = true;
+    }
+  }, [geojson]);
+
+  return <div ref={mapContainer} className="h-80 w-full overflow-hidden rounded-xl border border-slate-200 sm:h-[28rem]" />;
+}
+
+function ZonePlanningBuckets({ zones, isLoading }: { zones: ManagerZone[]; isLoading: boolean }) {
+  const sortedZones = useMemo(() => [...zones].sort((a, b) => a.sortOrder - b.sortOrder), [zones]);
+  const summary = useMemo(() => ({
+    zones: sortedZones.length,
+    assigned: sortedZones.filter((zone) => zone.ownerRep).length,
+    neighborhoods: sortedZones.reduce((sum, zone) => sum + zone.neighborhoodCount, 0),
+    estimatedKnocks: sortedZones.reduce((sum, zone) => sum + zone.estimatedKnocks, 0),
+  }), [sortedZones]);
+
+  if (isLoading) {
+    return <Skeleton className="h-[28rem] w-full" />;
+  }
+
+  if (sortedZones.length === 0) {
+    return (
+      <Card className="border-dashed p-8 text-center text-slate-400">
+        <MapPin className="mx-auto mb-3 h-10 w-10 text-slate-300" />
+        <p className="font-medium text-slate-500">No planning zones yet</p>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Card className="p-4">
+          <div className="flex items-center gap-2 text-sm text-slate-500">
+            <MapPin className="h-4 w-4" /> Planning zones
+          </div>
+          <p className="mt-2 text-2xl font-semibold text-slate-900">{summary.zones}</p>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center gap-2 text-sm text-slate-500">
+            <Users className="h-4 w-4" /> Assigned owners
+          </div>
+          <p className="mt-2 text-2xl font-semibold text-slate-900">{summary.assigned}</p>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center gap-2 text-sm text-slate-500">
+            <ClipboardList className="h-4 w-4" /> Neighborhoods
+          </div>
+          <p className="mt-2 text-2xl font-semibold text-slate-900">{summary.neighborhoods}</p>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center gap-2 text-sm text-slate-500">
+            <Flame className="h-4 w-4" /> Estimated knocks
+          </div>
+          <p className="mt-2 text-2xl font-semibold text-slate-900">{formatCount(summary.estimatedKnocks)}</p>
+        </Card>
+      </div>
+
+      <ManagerZonesMap zones={sortedZones} />
+
+      <Card className="border-sky-200 bg-sky-50/60 p-4 text-sm text-sky-900">
+        Zones are manager planning buckets. Neighborhoods stay underneath for routing, access rules, and door logging.
+      </Card>
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        {sortedZones.map((zone) => (
+          <Card key={zone.id} className="overflow-hidden border-slate-200">
+            <div className="h-2" style={{ backgroundColor: zone.color }} />
+            <div className="space-y-4 p-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="h-3 w-3 rounded-full" style={{ backgroundColor: zone.color }} />
+                    <h2 className="text-lg font-semibold text-slate-900">{zone.name}</h2>
+                    <Badge variant="outline" className="border-slate-200 bg-slate-50 text-slate-700">
+                      {zone.status}
+                    </Badge>
+                  </div>
+                  <p className="mt-1 text-sm text-slate-500">Scope: {zone.planningScopeKey}</p>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+                  <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Zone owner</p>
+                  <p className="font-medium text-slate-900">{zone.ownerRep?.name ?? "Unassigned"}</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div className="rounded-xl bg-slate-50 p-3">
+                  <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Neighborhoods</p>
+                  <p className="mt-1 text-lg font-semibold text-slate-900">{zone.neighborhoodCount}</p>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-3">
+                  <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Estimated knocks</p>
+                  <p className="mt-1 text-lg font-semibold text-slate-900">{formatCount(zone.estimatedKnocks)}</p>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Neighborhood detail</p>
+                {zone.neighborhoods.map((nb) => {
+                  const tier = TIER_LABEL[nb.scoreTier] || TIER_LABEL.skip;
+                  return (
+                    <Link key={nb.id} href={`/neighborhoods/${nb.id}`}>
+                      <div className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 transition-shadow hover:shadow-sm">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-sm font-bold text-white" style={{ backgroundColor: zone.color }}>
+                          {nb.knockScore ?? "--"}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="truncate font-medium text-slate-900">{nb.name}</p>
+                            <Badge variant="outline" className={`shrink-0 ${tier.color}`}>{tier.label}</Badge>
+                          </div>
+                          <p className="mt-1 text-xs text-slate-500">
+                            Zip {nb.zip} • {formatCount(nb.estimatedKnocks)} estimated knocks
+                          </p>
+                        </div>
+                        <ChevronRight className="h-5 w-5 shrink-0 text-slate-300" />
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          </Card>
+        ))}
+      </div>
     </div>
   );
 }
@@ -291,6 +580,10 @@ function ManagerTerritoryControl() {
     queryKey: ["manager-territory"],
     queryFn: () => api.getManagerTerritory(),
   });
+  const { data: zonesData, isLoading: zonesLoading } = useQuery({
+    queryKey: ["manager-zones"],
+    queryFn: () => api.getManagerZones(),
+  });
 
   const overrideMutation = useMutation({
     mutationFn: ({ neighborhoodId, status }: { neighborhoodId: number; status: TerritoryCoverage["overrideStatus"] }) =>
@@ -301,6 +594,7 @@ function ManagerTerritoryControl() {
   });
 
   const neighborhoods = data?.neighborhoods ?? [];
+  const zones = zonesData?.zones ?? [];
 
   const summary = useMemo(() => ({
     total: neighborhoods.length,
@@ -337,7 +631,16 @@ function ManagerTerritoryControl() {
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Team Territory Map</h1>
         <p className="mt-1 text-sm text-slate-500">
-          One owner per neighborhood. Extra reps can be approved to knock without becoming co-owners.
+          Assign one owner per zone first. Neighborhood controls stay underneath for coverage and access rules.
+        </p>
+      </div>
+
+      <ZonePlanningBuckets zones={zones} isLoading={zonesLoading} />
+
+      <div>
+        <h2 className="text-lg font-semibold text-slate-900">Neighborhood controls</h2>
+        <p className="mt-1 text-sm text-slate-500">
+          Use this layer for manager coverage overrides and neighborhood drill-downs.
         </p>
       </div>
 
@@ -350,7 +653,7 @@ function ManagerTerritoryControl() {
         </Card>
         <Card className="p-4">
           <div className="flex items-center gap-2 text-sm text-slate-500">
-            <Users className="h-4 w-4" /> Owned zones
+            <Users className="h-4 w-4" /> Owned neighborhoods
           </div>
           <p className="mt-2 text-2xl font-semibold text-slate-900">{summary.owned}</p>
         </Card>

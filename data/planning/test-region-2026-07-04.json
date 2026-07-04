@@ -1,0 +1,309 @@
+{
+  "planningScopeKey": "test-region-2026-07-04",
+  "label": "Zip 30087 full-neighborhood test region",
+  "status": "recommended",
+  "selectionMode": "all_neighborhoods_in_zip",
+  "selectedZipCodes": [
+    "30087"
+  ],
+  "rationale": [
+    "30087 by itself is close to the desired 8-rep test workload without dragging in the much larger 30047/30071 pools.",
+    "Using the full zip avoids gray holes inside the test region and keeps the first manager map easy to understand.",
+    "2293 estimated knocks across 8 reps averages about 286.6 knocks per zone, which is roughly 3 days at ~95 knocks/day."
+  ],
+  "targets": {
+    "repCount": 8,
+    "dailyKnocksPerRepMin": 75,
+    "dailyKnocksPerRepMax": 100,
+    "daysPerZoneMin": 2,
+    "daysPerZoneMax": 3,
+    "expectedZoneKnocksMin": 150,
+    "expectedZoneKnocksMax": 300
+  },
+  "actuals": {
+    "neighborhoodCount": 25,
+    "routeableNeighborhoodCount": 23,
+    "estimatedKnocksTotal": 2293,
+    "routeableEstimatedKnocksTotal": 2257,
+    "averageEstimatedKnocksPerZoneAt8Reps": 286.6
+  },
+  "neighborhoodIds": [
+    302,
+    307,
+    293,
+    306,
+    301,
+    300,
+    305,
+    299,
+    297,
+    316,
+    296,
+    309,
+    303,
+    294,
+    308,
+    310,
+    295,
+    304,
+    298,
+    314,
+    312,
+    311,
+    313,
+    317,
+    315
+  ],
+  "neighborhoods": [
+    {
+      "id": 302,
+      "name": "CARRIAGE TRACE",
+      "zip": "30087",
+      "knockScore": 80,
+      "scoreTier": "priority",
+      "latitude": 33.766113,
+      "longitude": -84.12846,
+      "estimatedKnocks": 83
+    },
+    {
+      "id": 307,
+      "name": "ALFORD CROSSING",
+      "zip": "30087",
+      "knockScore": 79,
+      "scoreTier": "strong",
+      "latitude": 33.767883,
+      "longitude": -84.1161,
+      "estimatedKnocks": 57
+    },
+    {
+      "id": 293,
+      "name": "WATERS EDGE",
+      "zip": "30087",
+      "knockScore": 75,
+      "scoreTier": "strong",
+      "latitude": 33.784027,
+      "longitude": -84.09502,
+      "estimatedKnocks": 261
+    },
+    {
+      "id": 306,
+      "name": "THE SOUTHLAND",
+      "zip": "30087",
+      "knockScore": 74,
+      "scoreTier": "strong",
+      "latitude": 33.77341,
+      "longitude": -84.15411,
+      "estimatedKnocks": 64
+    },
+    {
+      "id": 301,
+      "name": "ARBOR GLEN",
+      "zip": "30087",
+      "knockScore": 73,
+      "scoreTier": "strong",
+      "latitude": 33.789406,
+      "longitude": -84.10427,
+      "estimatedKnocks": 94
+    },
+    {
+      "id": 300,
+      "name": "CARRIAGE POINT",
+      "zip": "30087",
+      "knockScore": 72,
+      "scoreTier": "strong",
+      "latitude": 33.76868,
+      "longitude": -84.121346,
+      "estimatedKnocks": 122
+    },
+    {
+      "id": 305,
+      "name": "LEGACY AT PINE VALLEY WOODS",
+      "zip": "30087",
+      "knockScore": 72,
+      "scoreTier": "strong",
+      "latitude": 33.79619,
+      "longitude": -84.11657,
+      "estimatedKnocks": 67
+    },
+    {
+      "id": 299,
+      "name": "HARBOR POINTE AT WATERS EDGE",
+      "zip": "30087",
+      "knockScore": 71,
+      "scoreTier": "strong",
+      "latitude": 33.780968,
+      "longitude": -84.082954,
+      "estimatedKnocks": 128
+    },
+    {
+      "id": 297,
+      "name": "MOUNTAIN OAKS",
+      "zip": "30087",
+      "knockScore": 71,
+      "scoreTier": "strong",
+      "latitude": 33.78103,
+      "longitude": -84.11172,
+      "estimatedKnocks": 150
+    },
+    {
+      "id": 316,
+      "name": "MOUNTAIN VIEW OF THE SOUTHLAND",
+      "zip": "30087",
+      "knockScore": 70,
+      "scoreTier": "strong",
+      "latitude": 33.774918,
+      "longitude": -84.161255,
+      "estimatedKnocks": 20
+    },
+    {
+      "id": 296,
+      "name": "PARK PLACE AT ROCKBRIDGE",
+      "zip": "30087",
+      "knockScore": 70,
+      "scoreTier": "strong",
+      "latitude": 33.779915,
+      "longitude": -84.138824,
+      "estimatedKnocks": 170
+    },
+    {
+      "id": 309,
+      "name": "DOCKSIDE AT WATERS EDGE",
+      "zip": "30087",
+      "knockScore": 69,
+      "scoreTier": "strong",
+      "latitude": 33.79974,
+      "longitude": -84.10263,
+      "estimatedKnocks": 54
+    },
+    {
+      "id": 303,
+      "name": "CHESTER HILLS",
+      "zip": "30087",
+      "knockScore": 68,
+      "scoreTier": "strong",
+      "latitude": 33.778053,
+      "longitude": -84.12464,
+      "estimatedKnocks": 83
+    },
+    {
+      "id": 294,
+      "name": "DEER CREEK",
+      "zip": "30087",
+      "knockScore": 68,
+      "scoreTier": "strong",
+      "latitude": 33.79861,
+      "longitude": -84.109184,
+      "estimatedKnocks": 217
+    },
+    {
+      "id": 308,
+      "name": "ENGLISH MANOR ESTATES",
+      "zip": "30087",
+      "knockScore": 68,
+      "scoreTier": "strong",
+      "latitude": 33.804966,
+      "longitude": -84.11334,
+      "estimatedKnocks": 57
+    },
+    {
+      "id": 310,
+      "name": "IVEY OAKS",
+      "zip": "30087",
+      "knockScore": 66,
+      "scoreTier": "backup",
+      "latitude": 33.850716,
+      "longitude": -84.15816,
+      "estimatedKnocks": 54
+    },
+    {
+      "id": 295,
+      "name": "THE GATES OF SOUTHLAND",
+      "zip": "30087",
+      "knockScore": 66,
+      "scoreTier": "backup",
+      "latitude": 33.774323,
+      "longitude": -84.145546,
+      "estimatedKnocks": 191
+    },
+    {
+      "id": 304,
+      "name": "THE LINKS AT SOUTHLAND",
+      "zip": "30087",
+      "knockScore": 63,
+      "scoreTier": "backup",
+      "latitude": 33.769146,
+      "longitude": -84.13204,
+      "estimatedKnocks": 73
+    },
+    {
+      "id": 298,
+      "name": "THE MEADOWS AT WYNBROOKE",
+      "zip": "30087",
+      "knockScore": 63,
+      "scoreTier": "backup",
+      "latitude": 33.79241,
+      "longitude": -84.11019,
+      "estimatedKnocks": 142
+    },
+    {
+      "id": 314,
+      "name": "WYNBROOKE CHASE",
+      "zip": "30087",
+      "knockScore": 61,
+      "scoreTier": "backup",
+      "latitude": 33.791656,
+      "longitude": -84.116005,
+      "estimatedKnocks": 35
+    },
+    {
+      "id": 312,
+      "name": "CARRIAGE WALK",
+      "zip": "30087",
+      "knockScore": 58,
+      "scoreTier": "backup",
+      "latitude": 33.789883,
+      "longitude": -84.16107,
+      "estimatedKnocks": 43
+    },
+    {
+      "id": 311,
+      "name": "STEPHENSON CROSSING",
+      "zip": "30087",
+      "knockScore": 58,
+      "scoreTier": "backup",
+      "latitude": 33.779106,
+      "longitude": -84.13104,
+      "estimatedKnocks": 53
+    },
+    {
+      "id": 313,
+      "name": "TRAILS OF SOUTHLAND",
+      "zip": "30087",
+      "knockScore": 58,
+      "scoreTier": "backup",
+      "latitude": 33.77432,
+      "longitude": -84.12988,
+      "estimatedKnocks": 39
+    },
+    {
+      "id": 317,
+      "name": "MOUNTAIN SHADOW",
+      "zip": "30087",
+      "knockScore": 54,
+      "scoreTier": "skip",
+      "latitude": 33.83017,
+      "longitude": -84.174675,
+      "estimatedKnocks": 12
+    },
+    {
+      "id": 315,
+      "name": "THE LINKS OF SOUTHLAND",
+      "zip": "30087",
+      "knockScore": 50,
+      "scoreTier": "skip",
+      "latitude": 33.772762,
+      "longitude": -84.13169,
+      "estimatedKnocks": 24
+    }
+  ]
+}
