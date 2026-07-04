@@ -2,9 +2,14 @@ import express, { type Express } from "express";
 import cors from "cors";
 import pinoHttp from "pino-http";
 import router from "./routes";
+import { sessionContext as clerkContext } from "./middlewares/local-auth";
 import { logger } from "./lib/logger";
+import path from "node:path";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
 
 const app: Express = express();
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 app.use(
   pinoHttp({
@@ -28,11 +33,15 @@ app.use(
 app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: "15mb" }));
 app.use(express.urlencoded({ extended: true }));
+
+// Local auth: parse the session cookie on every /api request, populate
+// req.userId/role/repName. Does NOT reject unauthenticated requests;
+// per-route requireAuth middleware does that.
+app.use("/api", clerkContext);
+
 app.use("/api", router);
 
 // Serve frontend static files in production
-import path from "node:path";
-import fs from "node:fs";
 const publicDir = path.resolve(__dirname, "../../sales-outreach/dist/public");
 if (fs.existsSync(publicDir)) {
   app.use(express.static(publicDir));

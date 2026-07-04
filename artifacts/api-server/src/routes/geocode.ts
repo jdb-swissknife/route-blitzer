@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import { forwardGeocode } from "../lib/geocode";
 
 const router: IRouter = Router();
 
@@ -80,50 +81,11 @@ router.post("/geocode", async (req, res): Promise<void> => {
     return;
   }
 
-  try {
-    // Primary: US Census Bureau geocoder (free, no key, no hard rate limit)
-    const censusUrl = new URL("https://geocoding.geo.census.gov/geocoder/locations/onelineaddress");
-    censusUrl.searchParams.set("address", address);
-    censusUrl.searchParams.set("benchmark", "Public_AR_Current");
-    censusUrl.searchParams.set("format", "json");
-
-    const censusRes = await fetch(censusUrl, { signal: AbortSignal.timeout(10_000) });
-    if (censusRes.ok) {
-      const censusData = (await censusRes.json()) as {
-        result?: { addressMatches?: Array<{ coordinates?: { x: number; y: number } }> };
-      };
-      const match = censusData.result?.addressMatches?.[0]?.coordinates;
-      if (match) {
-        res.json({ latitude: match.y, longitude: match.x });
-        return;
-      }
-    }
-
-    // Fallback: OpenStreetMap Nominatim
-    const nomUrl = new URL("https://nominatim.openstreetmap.org/search");
-    nomUrl.searchParams.set("q", address);
-    nomUrl.searchParams.set("format", "json");
-    nomUrl.searchParams.set("limit", "1");
-
-    const nomRes = await fetch(nomUrl, {
-      headers: { "User-Agent": NOMINATIM_UA },
-      signal: AbortSignal.timeout(8_000),
-    });
-
-    if (!nomRes.ok) {
-      res.status(502).json({ error: "Geocode service unavailable" });
-      return;
-    }
-
-    const nomData = (await nomRes.json()) as Array<{ lat: string; lon: string }>;
-    if (nomData[0]) {
-      res.json({ latitude: parseFloat(nomData[0].lat), longitude: parseFloat(nomData[0].lon) });
-      return;
-    }
-
+  const result = await forwardGeocode(address);
+  if (result) {
+    res.json({ latitude: result.latitude, longitude: result.longitude });
+  } else {
     res.status(404).json({ error: "Address not found" });
-  } catch {
-    res.status(502).json({ error: "Geocode failed" });
   }
 });
 

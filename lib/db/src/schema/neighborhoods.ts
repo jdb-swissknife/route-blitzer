@@ -1,6 +1,7 @@
 import { pgTable, text, serial, timestamp, integer, real, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
+import { usersTable } from "./users";
 
 export const neighborhoodsTable = pgTable("neighborhoods", {
   id: serial("id").primaryKey(),
@@ -34,6 +35,13 @@ export const neighborhoodsTable = pgTable("neighborhoods", {
   // Route planning state
   lastKnockedAt: timestamp("last_knocked_at", { withTimezone: true }),
   doorsKnocked: integer("doors_knocked").notNull().default(0),
+
+  // Territory progress override
+  coverageOverrideStatus: text("coverage_override_status"),
+  coverageOverrideAt: timestamp("coverage_override_at", { withTimezone: true }),
+  coverageOverrideByUserId: integer("coverage_override_by_user_id").references(() => usersTable.id, {
+    onDelete: "set null",
+  }),
 
   notes: text("notes"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

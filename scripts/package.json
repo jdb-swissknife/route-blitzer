@@ -6,7 +6,9 @@
   "scripts": {
     "hello": "tsx ./src/hello.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "geocode": "tsx ./src/geocode-businesses.ts"
+    "geocode": "tsx ./src/geocode-businesses.ts",
+    "parcel-pilot": "tsx ./src/parcel-subdivision-pilot.ts",
+    "dekalb-hvac": "tsx ./src/dekalb-hvac/run.ts --all"
   },
   "devDependencies": {
     "@types/node": "catalog:",

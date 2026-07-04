@@ -9,7 +9,6 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import {
   CheckCircle2,
-  PhoneMissed,
   CalendarClock,
   XCircle,
   Home,
@@ -19,10 +18,9 @@ import {
 } from "lucide-react";
 
 export const OUTCOMES = [
-  { key: "answered", label: "Answered", icon: CheckCircle2, color: "border-blue-500 data-[selected=true]:bg-blue-500" },
   { key: "not_home", label: "Not Home", icon: Home, color: "border-slate-500 data-[selected=true]:bg-slate-500" },
   { key: "callback", label: "Callback", icon: CalendarClock, color: "border-amber-500 data-[selected=true]:bg-amber-500" },
-  { key: "sale", label: "Sale", icon: CheckCircle2, color: "border-green-500 data-[selected=true]:bg-green-500" },
+  { key: "book", label: "Book", icon: CheckCircle2, color: "border-green-500 data-[selected=true]:bg-green-500" },
   { key: "not_interested", label: "Not Interested", icon: XCircle, color: "border-red-500 data-[selected=true]:bg-red-500" },
 ];
 
@@ -230,11 +228,15 @@ export function VisitLogForm({
   neighborhoodId,
   onDone,
   initialAddress = "",
+  initialLat,
+  initialLng,
   sourceLabel,
 }: {
   neighborhoodId: number;
   onDone: () => void;
   initialAddress?: string;
+  initialLat?: number;
+  initialLng?: number;
   sourceLabel?: string;
 }) {
   const [outcome, setOutcome] = useState<string | null>(null);
@@ -242,8 +244,11 @@ export function VisitLogForm({
   const [contactName, setContactName] = useState("");
   const [contactPhone, setContactPhone] = useState("");
   const [hvacAge, setHvacAge] = useState("");
+  const [hvacCondition, setHvacCondition] = useState<string>("");
+  const [roofCondition, setRoofCondition] = useState<string>("");
   const [hasGas, setHasGas] = useState<string>("");
   const [heareEligible, setHeareEligible] = useState<string>("unknown");
+  const [nextActionDate, setNextActionDate] = useState("");
   const [notes, setNotes] = useState("");
   const [createdVisitId, setCreatedVisitId] = useState<number | null>(null);
   const { toast } = useToast();
@@ -254,7 +259,9 @@ export function VisitLogForm({
       api.createVisit({ ...data, neighborhoodId } as never),
     onSuccess: (visit) => {
       queryClient.invalidateQueries({ queryKey: ["visits"] });
+      queryClient.invalidateQueries({ queryKey: ["homes"] });
       queryClient.invalidateQueries({ queryKey: ["neighborhood", neighborhoodId] });
+      queryClient.invalidateQueries({ queryKey: ["neighborhood-homes", neighborhoodId] });
       toast({ title: "Visit logged - add photos/voice below" });
       setCreatedVisitId(visit.id);
     },
@@ -268,14 +275,27 @@ export function VisitLogForm({
       toast({ title: "Select an outcome first", variant: "destructive" });
       return;
     }
+    if (!address.trim()) {
+      toast({ title: "Street address is required", variant: "destructive" });
+      return;
+    }
+    if (outcome === "book" && !nextActionDate) {
+      toast({ title: "Book requires an appointment date and time", variant: "destructive" });
+      return;
+    }
     createMutation.mutate({
       outcome,
-      streetAddress: address || undefined,
+      streetAddress: address.trim(),
       contactName: contactName || undefined,
       contactPhone: contactPhone || undefined,
       hvacAge: hvacAge || undefined,
+      hvacCondition: hvacCondition || undefined,
+      roofCondition: roofCondition || undefined,
       hasGas: hasGas === "yes" ? true : hasGas === "no" ? false : undefined,
       heareEligible,
+      latitude: initialLat,
+      longitude: initialLng,
+      nextActionDate: nextActionDate ? new Date(nextActionDate).toISOString() : undefined,
       notes: notes || undefined,
     });
   };
@@ -304,6 +324,7 @@ export function VisitLogForm({
               setCreatedVisitId(null);
               setAddress("");
               setOutcome(null);
+              setNextActionDate("");
               onDone();
             }}
           >
@@ -326,7 +347,7 @@ export function VisitLogForm({
 
       <div>
         <Label className="text-sm font-medium">Door knock outcome</Label>
-        <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-5">
+        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {OUTCOMES.map((o) => {
             const Icon = o.icon;
             const selected = outcome === o.key;
@@ -369,6 +390,25 @@ export function VisitLogForm({
           />
         </div>
       </div>
+
+      {(outcome === "callback" || outcome === "book") && (
+        <div>
+          <Label className="text-xs">
+            {outcome === "book" ? "Appointment date & time" : "Callback date & time (optional)"}
+          </Label>
+          <Input
+            type="datetime-local"
+            value={nextActionDate}
+            onChange={(e) => setNextActionDate(e.target.value)}
+            className="mt-1"
+          />
+          <p className="mt-1 text-xs text-slate-400">
+            {outcome === "book"
+              ? "Required for booked appointments."
+              : "Leave blank if the callback is open-ended for now."}
+          </p>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3">
         <div>
@@ -424,6 +464,53 @@ export function VisitLogForm({
                 style={{ minHeight: "44px" }}
               >
                 {v}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3">
+        <div>
+          <Label className="text-xs">HVAC Condition (at door)</Label>
+          <div className="mt-1 flex gap-2 flex-wrap">
+            {[
+              { v: "old_needs_replacement", label: "Old / Replace" },
+              { v: "aging", label: "Aging" },
+              { v: "good_recent", label: "Good / Recent" },
+            ].map((opt) => (
+              <button
+                key={opt.v}
+                type="button"
+                onClick={() => setHvacCondition(opt.v === hvacCondition ? "" : opt.v)}
+                className={`rounded-lg border px-3 py-2 text-xs font-medium ${
+                  hvacCondition === opt.v ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 text-slate-600"
+                }`}
+                style={{ minHeight: "44px" }}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <Label className="text-xs">Roof Condition (at door)</Label>
+          <div className="mt-1 flex gap-2 flex-wrap">
+            {[
+              { v: "needs_replacement", label: "Needs Replacement" },
+              { v: "aging", label: "Aging" },
+              { v: "good", label: "Good" },
+            ].map((opt) => (
+              <button
+                key={opt.v}
+                type="button"
+                onClick={() => setRoofCondition(opt.v === roofCondition ? "" : opt.v)}
+                className={`rounded-lg border px-3 py-2 text-xs font-medium ${
+                  roofCondition === opt.v ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 text-slate-600"
+                }`}
+                style={{ minHeight: "44px" }}
+              >
+                {opt.label}
               </button>
             ))}
           </div>

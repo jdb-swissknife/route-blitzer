@@ -10,11 +10,19 @@ import {
 
 const router: IRouter = Router();
 
+// Subdivision names that indicate multi-family / shared-HVAC developments
+// where door-to-door replacement doesn't apply.
+const CONDO_NAME_PATTERNS = /\b(CONDO|CONDOMINIUM|TOWNHOME|TOWNHOMES|TOWNHOUSE|TOWNHOUSES)\b/i;
+
+function isExcludedSubdivisionName(name: string): boolean {
+  return CONDO_NAME_PATTERNS.test(name);
+}
+
 // Get route plans for a date range
 router.get("/routes", async (req, res): Promise<void> => {
   const startDate = req.query.startDate as string;
   const endDate = req.query.endDate as string;
-  const repName = (req.query.repName as string) || "rep";
+  const repName = req.repName ?? (req.query.repName as string) ?? "rep";
 
   const conditions = [eq(routePlansTable.repName, repName)];
   if (startDate) conditions.push(gte(routePlansTable.routeDate, startDate));
@@ -51,7 +59,7 @@ router.get("/routes", async (req, res): Promise<void> => {
 // Picks top-scoring neighborhoods not knocked in last 14 days,
 // greedily routes by proximity.
 router.post("/routes/generate", async (req, res): Promise<void> => {
-  const repName = (req.body.repName as string) || "rep";
+  const repName = req.repName ?? (req.body.repName as string) ?? "rep";
   const startDateStr = req.body.startDate as string;
 
   if (!startDateStr) {
@@ -97,6 +105,9 @@ router.post("/routes/generate", async (req, res): Promise<void> => {
     )
     .orderBy(desc(neighborhoodsTable.knockScore));
 
+  // Filter out condo/townhome subdivisions (shared HVAC, not door-to-door targets)
+  candidates = candidates.filter((c) => !isExcludedSubdivisionName(c.name));
+
   if (candidates.length === 0) {
     res.status(404).json({ error: "No available neighborhoods to route. Try lowering the score threshold or waiting for the 14-day cooldown." });
     return;
@@ -104,54 +115,102 @@ router.post("/routes/generate", async (req, res): Promise<void> => {
 
   // Split into 2 days: 3 neighborhoods per day
   const neighborhoodsPerDay = 3;
-  const days = [
-    { date: startDate, stops: [] as typeof candidates },
-    { date: day2, stops: [] as typeof candidates },
+  const totalNeeded = neighborhoodsPerDay * 2;
+
+  // Take top candidates by score
+  const selected = candidates.slice(0, totalNeeded);
+
+  // --- Geographic clustering: group selected neighborhoods into 2 days by proximity ---
+  // Instead of alternating days by score rank, we cluster so each day's stops
+  // are geographically close together (minimizing drive time between stops).
+  type Candidate = (typeof selected)[number];
+  const days: { date: Date; stops: Candidate[] }[] = [
+    { date: startDate, stops: [] },
+    { date: day2, stops: [] },
   ];
 
-  // Greedy nearest-neighbor: start from highest score, pick next closest
-  const remaining = [...candidates];
-  let currentDay = 0;
-
-  while (remaining.length > 0 && days.some((d) => d.stops.length < neighborhoodsPerDay)) {
-    const day = days[currentDay];
-
-    if (day.stops.length >= neighborhoodsPerDay) {
-      currentDay++;
-      if (currentDay >= days.length) break;
-      continue;
-    }
-
-    if (day.stops.length === 0) {
-      // First stop of the day: highest remaining score
-      day.stops.push(remaining.shift()!);
-    } else {
-      // Next stop: closest to last stop in this day
-      const lastStop = day.stops[day.stops.length - 1];
-      let bestIdx = 0;
-      let bestDist = Infinity;
-
-      for (let i = 0; i < remaining.length; i++) {
-        const c = remaining[i];
-        const dist = haversineMiles(
-          lastStop.latitude!,
-          lastStop.longitude!,
-          c.latitude!,
-          c.longitude!,
+  if (selected.length <= neighborhoodsPerDay) {
+    // Fewer than perDay: all go on day 1
+    days[0].stops = [...selected];
+  } else {
+    // Find the two farthest-apart neighborhoods as day anchors
+    let maxDist = 0;
+    let anchorAIdx = 0;
+    let anchorBIdx = 1;
+    for (let i = 0; i < selected.length; i++) {
+      for (let j = i + 1; j < selected.length; j++) {
+        const d = haversineMiles(
+          selected[i].latitude!, selected[i].longitude!,
+          selected[j].latitude!, selected[j].longitude!,
         );
-        if (dist < bestDist) {
-          bestDist = dist;
-          bestIdx = i;
+        if (d > maxDist) {
+          maxDist = d;
+          anchorAIdx = i;
+          anchorBIdx = j;
         }
       }
-
-      day.stops.push(remaining.splice(bestIdx, 1)[0]);
     }
 
-    // Move to next day after filling current
-    if (day.stops.length >= neighborhoodsPerDay) {
-      currentDay++;
+    const anchorA = selected[anchorAIdx];
+    const anchorB = selected[anchorBIdx];
+
+    // Assign remaining neighborhoods to nearest anchor
+    const remaining = selected.filter((_, i) => i !== anchorAIdx && i !== anchorBIdx);
+    remaining.sort((a, b) => (b.knockScore ?? 0) - (a.knockScore ?? 0)); // higher score gets priority placement
+
+    for (const nb of remaining) {
+      const distA = haversineMiles(nb.latitude!, nb.longitude!, anchorA.latitude!, anchorA.longitude!);
+      const distB = haversineMiles(nb.latitude!, nb.longitude!, anchorB.latitude!, anchorB.longitude!);
+
+      if (distA <= distB && days[0].stops.length < neighborhoodsPerDay) {
+        days[0].stops.push(nb);
+      } else if (days[1].stops.length < neighborhoodsPerDay) {
+        days[1].stops.push(nb);
+      } else if (days[0].stops.length < neighborhoodsPerDay) {
+        days[0].stops.push(nb);
+      }
     }
+
+    // Prepend anchors
+    days[0].stops.unshift(anchorA);
+    days[1].stops.unshift(anchorB);
+  }
+
+  // Within each day, order stops by greedy nearest-neighbor
+  // Optional: start from a staging area if provided
+  const startLat = typeof req.body.startLat === "number" ? req.body.startLat : null;
+  const startLng = typeof req.body.startLng === "number" ? req.body.startLng : null;
+
+  for (const day of days) {
+    if (day.stops.length <= 1) continue;
+    const ordered: Candidate[] = [];
+    const pool = [...day.stops];
+
+    // Start from staging area if provided, else highest score
+    if (startLat != null && startLng != null) {
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < pool.length; i++) {
+        const d = haversineMiles(startLat, startLng, pool[i].latitude!, pool[i].longitude!);
+        if (d < bestDist) { bestDist = d; bestIdx = i; }
+      }
+      ordered.push(pool.splice(bestIdx, 1)[0]);
+    } else {
+      ordered.push(pool.shift()!); // highest score first
+    }
+
+    while (pool.length > 0) {
+      const last = ordered[ordered.length - 1];
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < pool.length; i++) {
+        const d = haversineMiles(last.latitude!, last.longitude!, pool[i].latitude!, pool[i].longitude!);
+        if (d < bestDist) { bestDist = d; bestIdx = i; }
+      }
+      ordered.push(pool.splice(bestIdx, 1)[0]);
+    }
+
+    day.stops = ordered;
   }
 
   // Create route plans
