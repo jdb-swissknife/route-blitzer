@@ -5,7 +5,10 @@
     "rootDir": "src",
     "types": [
       "node"
-    ]
+    ],
+    "noImplicitAny": false,
+    "skipLibCheck": true,
+    "noEmitOnError": false
   },
   "include": [
     "src"

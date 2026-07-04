@@ -72,6 +72,7 @@
     "zod": "catalog:"
   },
   "dependencies": {
+    "@clerk/react": "^6.11.3",
     "maplibre-gl": "^5.24.0"
   }
 }

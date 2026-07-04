@@ -1,14 +1,31 @@
-import { useState, useEffect, useRef } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { api, type Neighborhood } from "@/lib/api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "wouter";
+import maplibregl from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import {
+  api,
+  type ManagerTerritoryNeighborhood,
+  type Neighborhood,
+  type TerritoryCoverage,
+} from "@/lib/api";
+import { useSession } from "@/lib/use-session";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { Link } from "wouter";
-import maplibregl from "maplibre-gl";
-import "maplibre-gl/dist/maplibre-gl.css";
-import { Flame, DollarSign, Calendar, ChevronRight, MapPin } from "lucide-react";
+import {
+  AlertTriangle,
+  Calendar,
+  CheckCircle2,
+  ChevronRight,
+  ClipboardList,
+  Clock,
+  DollarSign,
+  Flame,
+  MapPin,
+  Users,
+} from "lucide-react";
 
 const TIER_LABEL: Record<string, { label: string; color: string }> = {
   priority: { label: "Priority", color: "text-emerald-700 bg-emerald-50 border-emerald-200" },
@@ -18,19 +35,44 @@ const TIER_LABEL: Record<string, { label: string; color: string }> = {
 };
 
 const TIER_MARKER_COLOR: Record<string, string> = {
-  priority: "#10b981", // emerald-500
-  strong: "#eab308", // yellow-500
-  backup: "#f97316", // orange-500
-  skip: "#94a3b8", // slate-400
+  priority: "#10b981",
+  strong: "#eab308",
+  backup: "#f97316",
+  skip: "#94a3b8",
 };
 
-type TerritoryPointFeature = {
+const OWNER_COLORS = [
+  "#0f766e",
+  "#2563eb",
+  "#7c3aed",
+  "#ea580c",
+  "#be123c",
+  "#0891b2",
+  "#65a30d",
+  "#4f46e5",
+];
+
+const COVERAGE_STATUS_META: Record<TerritoryCoverage["effectiveStatus"], { label: string; className: string }> = {
+  not_started: { label: "Not started", className: "border-slate-200 bg-slate-100 text-slate-700" },
+  active: { label: "Active", className: "border-sky-200 bg-sky-100 text-sky-800" },
+  paused: { label: "Paused", className: "border-amber-200 bg-amber-100 text-amber-800" },
+  completed: { label: "Completed", className: "border-emerald-200 bg-emerald-100 text-emerald-800" },
+  needs_revisit: { label: "Needs revisit", className: "border-rose-200 bg-rose-100 text-rose-800" },
+};
+
+const ATLANTA_ZIPS = ["30039", "30087", "30047", "30084", "30021", "30071"];
+
+type ManagerPointFeature = {
   type: "Feature";
   properties: {
     id: number;
     name: string;
-    score: number;
-    tier: string;
+    ownerName: string;
+    ownerInitials: string;
+    ownerColor: string;
+    statusLabel: string;
+    coveragePct: number;
+    pendingRequestCount: number;
   };
   geometry: {
     type: "Point";
@@ -38,16 +80,65 @@ type TerritoryPointFeature = {
   };
 };
 
-type TerritoryFeatureCollection = {
+type ManagerFeatureCollection = {
   type: "FeatureCollection";
-  features: TerritoryPointFeature[];
+  features: ManagerPointFeature[];
 };
 
-const ATLANTA_ZIPS = ["30039", "30087", "30047", "30084", "30021", "30071"];
+function formatDateTime(value: string | null | undefined): string {
+  if (!value) return "Never";
+  return new Date(value).toLocaleString([], {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
 
-function NeighborhoodMap({ neighborhoods }: { neighborhoods: Neighborhood[] }) {
+function getOwnerColor(ownerUserId: number | null | undefined): string {
+  if (!ownerUserId) return "#94a3b8";
+  return OWNER_COLORS[Math.abs(ownerUserId) % OWNER_COLORS.length] ?? OWNER_COLORS[0];
+}
+
+function TerritoryProgressBar({ pct }: { pct: number }) {
+  return (
+    <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+      <div
+        className="h-full rounded-full bg-emerald-500 transition-all"
+        style={{ width: `${Math.max(0, Math.min(100, pct))}%` }}
+      />
+    </div>
+  );
+}
+
+function ManagerTerritoryMap({ neighborhoods }: { neighborhoods: ManagerTerritoryNeighborhood[] }) {
   const mapContainer = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const popupRef = useRef<maplibregl.Popup | null>(null);
+  const hasFitRef = useRef(false);
+
+  const geojson = useMemo<ManagerFeatureCollection>(() => ({
+    type: "FeatureCollection",
+    features: neighborhoods
+      .filter((nb) => nb.latitude != null && nb.longitude != null)
+      .map((nb) => ({
+        type: "Feature" as const,
+        properties: {
+          id: nb.id,
+          name: nb.name,
+          ownerName: nb.ownerRep?.name ?? "Unassigned",
+          ownerInitials: nb.ownerRep?.initials ?? "?",
+          ownerColor: getOwnerColor(nb.ownerRep?.userId),
+          statusLabel: COVERAGE_STATUS_META[nb.coverage.effectiveStatus].label,
+          coveragePct: nb.coverage.coveragePct,
+          pendingRequestCount: nb.pendingRequestCount,
+        },
+        geometry: {
+          type: "Point" as const,
+          coordinates: [nb.longitude!, nb.latitude!],
+        },
+      })),
+  }), [neighborhoods]);
 
   useEffect(() => {
     if (!mapContainer.current || mapRef.current) return;
@@ -72,53 +163,381 @@ function NeighborhoodMap({ neighborhoods }: { neighborhoods: Neighborhood[] }) {
           },
         ],
       },
-      center: [-84.15, 33.85], // Atlanta metro centroid
+      center: [-84.15, 33.85],
+      zoom: 10,
+    });
+
+    mapRef.current = map;
+    popupRef.current = new maplibregl.Popup({ closeButton: false, closeOnClick: true });
+
+    map.on("load", () => {
+      map.addSource("manager-territory", {
+        type: "geojson",
+        data: geojson,
+      });
+
+      map.addLayer({
+        id: "territory-circles",
+        type: "circle",
+        source: "manager-territory",
+        paint: {
+          "circle-radius": 18,
+          "circle-color": ["get", "ownerColor"],
+          "circle-stroke-color": "#ffffff",
+          "circle-stroke-width": 3,
+          "circle-opacity": 0.92,
+        },
+      });
+
+      map.addLayer({
+        id: "territory-initials",
+        type: "symbol",
+        source: "manager-territory",
+        layout: {
+          "text-field": ["get", "ownerInitials"],
+          "text-size": 11,
+          "text-font": ["Open Sans Semibold", "Arial Unicode MS Bold"],
+        },
+        paint: {
+          "text-color": "#ffffff",
+        },
+      });
+
+      map.on("mouseenter", "territory-circles", () => {
+        map.getCanvas().style.cursor = "pointer";
+      });
+      map.on("mouseleave", "territory-circles", () => {
+        map.getCanvas().style.cursor = "";
+      });
+
+      map.on("click", "territory-circles", (event) => {
+        const feature = event.features?.[0] as maplibregl.MapGeoJSONFeature | undefined;
+        if (!feature) return;
+        const props = feature.properties as unknown as ManagerPointFeature["properties"];
+        const coords = feature.geometry as ManagerPointFeature["geometry"];
+
+        popupRef.current
+          ?.setLngLat(coords.coordinates)
+          .setHTML(
+            `<div style="font-weight:600;font-size:14px;">${props.name}</div>` +
+              `<div style="font-size:12px;color:#475569;margin-top:4px;">Owner: ${props.ownerName}</div>` +
+              `<div style="font-size:12px;color:#475569;">${props.statusLabel} • ${props.coveragePct}% covered</div>` +
+              `<div style="font-size:12px;color:#475569;">Pending requests: ${props.pendingRequestCount}</div>`,
+          )
+          .addTo(map);
+
+        window.location.assign(`/neighborhoods/${props.id}`);
+      });
+    });
+
+    return () => {
+      popupRef.current?.remove();
+      popupRef.current = null;
+      map.remove();
+      mapRef.current = null;
+      hasFitRef.current = false;
+    };
+  }, [geojson]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const source = map.getSource("manager-territory") as maplibregl.GeoJSONSource | undefined;
+    if (!source) return;
+    source.setData(geojson);
+
+    if (!hasFitRef.current && geojson.features.length > 1) {
+      const bounds = geojson.features.reduce((acc, feature) => {
+        acc.extend(feature.geometry.coordinates);
+        return acc;
+      }, new maplibregl.LngLatBounds(geojson.features[0]!.geometry.coordinates, geojson.features[0]!.geometry.coordinates));
+      map.fitBounds(bounds, { padding: 48, maxZoom: 11.5, duration: 0 });
+      hasFitRef.current = true;
+    }
+  }, [geojson]);
+
+  return <div ref={mapContainer} className="h-80 w-full overflow-hidden rounded-xl border border-slate-200 sm:h-[28rem]" />;
+}
+
+function CoverageOverrideSelect({
+  neighborhood,
+  onChange,
+  disabled,
+}: {
+  neighborhood: ManagerTerritoryNeighborhood;
+  onChange: (status: TerritoryCoverage["overrideStatus"]) => void;
+  disabled: boolean;
+}) {
+  return (
+    <select
+      className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700"
+      value={neighborhood.coverage.overrideStatus ?? ""}
+      onChange={(event) => onChange((event.target.value || null) as TerritoryCoverage["overrideStatus"])}
+      disabled={disabled}
+    >
+      <option value="">Use computed suggestion</option>
+      <option value="not_started">Override: Not started</option>
+      <option value="active">Override: Active</option>
+      <option value="paused">Override: Paused</option>
+      <option value="completed">Override: Completed</option>
+      <option value="needs_revisit">Override: Needs revisit</option>
+    </select>
+  );
+}
+
+function ManagerTerritoryControl() {
+  const queryClient = useQueryClient();
+  const { data, isLoading } = useQuery({
+    queryKey: ["manager-territory"],
+    queryFn: () => api.getManagerTerritory(),
+  });
+
+  const overrideMutation = useMutation({
+    mutationFn: ({ neighborhoodId, status }: { neighborhoodId: number; status: TerritoryCoverage["overrideStatus"] }) =>
+      api.setNeighborhoodCoverageOverride(neighborhoodId, status),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["manager-territory"] });
+    },
+  });
+
+  const neighborhoods = data?.neighborhoods ?? [];
+
+  const summary = useMemo(() => ({
+    total: neighborhoods.length,
+    owned: neighborhoods.filter((nb) => !!nb.ownerRep).length,
+    unassigned: neighborhoods.filter((nb) => !nb.ownerRep).length,
+    completed: neighborhoods.filter((nb) => nb.coverage.effectiveStatus === "completed").length,
+  }), [neighborhoods]);
+
+  const ownerLegend = useMemo(() => {
+    const seen = new Set<number>();
+    return neighborhoods
+      .filter((nb) => nb.ownerRep)
+      .map((nb) => nb.ownerRep!)
+      .filter((owner) => {
+        if (seen.has(owner.userId)) return false;
+        seen.add(owner.userId);
+        return true;
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [neighborhoods]);
+
+  const orderedNeighborhoods = useMemo(() => [...neighborhoods].sort((a, b) => {
+    const aUnassigned = a.ownerRep ? 1 : 0;
+    const bUnassigned = b.ownerRep ? 1 : 0;
+    if (aUnassigned !== bUnassigned) return aUnassigned - bUnassigned;
+    if (b.pendingRequestCount !== a.pendingRequestCount) return b.pendingRequestCount - a.pendingRequestCount;
+    return a.name.localeCompare(b.name);
+  }), [neighborhoods]);
+
+  const updatingId = overrideMutation.isPending ? overrideMutation.variables?.neighborhoodId ?? null : null;
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900">Team Territory Map</h1>
+        <p className="mt-1 text-sm text-slate-500">
+          One owner per neighborhood. Extra reps can be approved to knock without becoming co-owners.
+        </p>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Card className="p-4">
+          <div className="flex items-center gap-2 text-sm text-slate-500">
+            <MapPin className="h-4 w-4" /> Neighborhoods
+          </div>
+          <p className="mt-2 text-2xl font-semibold text-slate-900">{summary.total}</p>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center gap-2 text-sm text-slate-500">
+            <Users className="h-4 w-4" /> Owned zones
+          </div>
+          <p className="mt-2 text-2xl font-semibold text-slate-900">{summary.owned}</p>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center gap-2 text-sm text-slate-500">
+            <AlertTriangle className="h-4 w-4" /> Unassigned
+          </div>
+          <p className="mt-2 text-2xl font-semibold text-slate-900">{summary.unassigned}</p>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center gap-2 text-sm text-slate-500">
+            <CheckCircle2 className="h-4 w-4" /> Completed
+          </div>
+          <p className="mt-2 text-2xl font-semibold text-slate-900">{summary.completed}</p>
+        </Card>
+      </div>
+
+      <Card className="p-4">
+        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+          <span className="font-medium">Owner legend</span>
+          {ownerLegend.map((owner) => (
+            <span key={owner.userId} className="flex items-center gap-1.5 rounded-full border border-slate-200 px-2.5 py-1">
+              <span className="h-3 w-3 rounded-full" style={{ backgroundColor: getOwnerColor(owner.userId) }} />
+              {owner.name}
+            </span>
+          ))}
+          <span className="flex items-center gap-1.5 rounded-full border border-slate-200 px-2.5 py-1">
+            <span className="h-3 w-3 rounded-full" style={{ backgroundColor: getOwnerColor(null) }} />
+            Unassigned
+          </span>
+        </div>
+      </Card>
+
+      {isLoading ? (
+        <Skeleton className="h-[28rem] w-full" />
+      ) : neighborhoods.length === 0 ? (
+        <Card className="border-dashed p-8 text-center text-slate-400">
+          <MapPin className="mx-auto mb-3 h-10 w-10 text-slate-300" />
+          <p className="font-medium text-slate-500">No neighborhoods yet</p>
+        </Card>
+      ) : (
+        <>
+          <ManagerTerritoryMap neighborhoods={neighborhoods} />
+
+          <Card className="border-sky-200 bg-sky-50/60 p-4 text-sm text-sky-900">
+            Coverage suggestion uses homes with at least one logged visit. Manager override is the authoritative field status.
+          </Card>
+
+          <div className="space-y-3">
+            {orderedNeighborhoods.map((nb) => {
+              const tier = TIER_LABEL[nb.scoreTier] || TIER_LABEL.skip;
+              const statusMeta = COVERAGE_STATUS_META[nb.coverage.effectiveStatus];
+              return (
+                <Card key={nb.id} className="p-4">
+                  <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+                    <div className="min-w-0 flex-1 space-y-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-lg font-semibold text-slate-900">{nb.name}</p>
+                        <Badge variant="outline" className={tier.color}>{tier.label}</Badge>
+                        <Badge variant="outline" className={statusMeta.className}>{statusMeta.label}</Badge>
+                        {nb.pendingRequestCount > 0 && (
+                          <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-800">
+                            {nb.pendingRequestCount} pending request{nb.pendingRequestCount === 1 ? "" : "s"}
+                          </Badge>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-500">
+                        <span>{nb.city}, {nb.zip}</span>
+                        <span>Knock score {nb.knockScore ?? 0}</span>
+                        <span>{nb.doorsKnocked} doors knocked</span>
+                        <span>Last activity {formatDateTime(nb.coverage.lastVisitAt ?? nb.lastKnockedAt)}</span>
+                      </div>
+
+                      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(260px,320px)]">
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between text-sm">
+                            <span className="font-medium text-slate-700">Coverage</span>
+                            <span className="text-slate-500">
+                              {nb.coverage.visitedHomes}/{nb.coverage.totalHomes} homes • {nb.coverage.coveragePct}%
+                            </span>
+                          </div>
+                          <TerritoryProgressBar pct={nb.coverage.coveragePct} />
+                          <div className="text-xs text-slate-500">
+                            Suggested: {COVERAGE_STATUS_META[nb.coverage.suggestedStatus].label}
+                            {nb.coverage.overrideStatus && (
+                              <>
+                                {" "}• Override by {nb.coverage.overrideUpdatedByName ?? "manager"} at {formatDateTime(nb.coverage.overrideUpdatedAt)}
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                          <div>
+                            <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Zone owner</p>
+                            <p className="mt-1 text-sm font-medium text-slate-900">
+                              {nb.ownerRep?.name ?? "Unassigned"}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Approved to knock</p>
+                            <p className="mt-1 text-sm text-slate-700">
+                              {nb.approvedReps.length > 0 ? nb.approvedReps.map((rep) => rep.name).join(", ") : "No additional reps approved"}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex w-full flex-col gap-2 xl:w-[280px]">
+                      <CoverageOverrideSelect
+                        neighborhood={nb}
+                        disabled={updatingId === nb.id}
+                        onChange={(status) => overrideMutation.mutate({ neighborhoodId: nb.id, status })}
+                      />
+                      <Link href={`/neighborhoods/${nb.id}`}>
+                        <Button className="w-full bg-slate-900 text-white hover:bg-slate-800">
+                          Open neighborhood <ChevronRight className="ml-1 h-4 w-4" />
+                        </Button>
+                      </Link>
+                    </div>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function RepTerritoryMap({ neighborhoods }: { neighborhoods: Neighborhood[] }) {
+  const mapContainer = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+
+  const geojson = useMemo(() => ({
+    type: "FeatureCollection" as const,
+    features: neighborhoods
+      .filter((nb) => nb.latitude && nb.longitude)
+      .map((nb) => ({
+        type: "Feature" as const,
+        properties: {
+          id: nb.id,
+          name: nb.name,
+          score: nb.knockScore,
+          tier: nb.scoreTier,
+        },
+        geometry: {
+          type: "Point" as const,
+          coordinates: [nb.longitude!, nb.latitude!],
+        },
+      })),
+  }), [neighborhoods]);
+
+  useEffect(() => {
+    if (!mapContainer.current || mapRef.current) return;
+
+    const map = new maplibregl.Map({
+      container: mapContainer.current,
+      style: {
+        version: 8,
+        sources: {
+          "osm-tiles": {
+            type: "raster",
+            tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+            tileSize: 256,
+            attribution: "© OpenStreetMap contributors",
+          },
+        },
+        layers: [{ id: "osm", type: "raster", source: "osm-tiles" }],
+      },
+      center: [-84.15, 33.85],
       zoom: 10,
     });
 
     mapRef.current = map;
 
     map.on("load", () => {
-      // Build GeoJSON point data
-      const geojson: TerritoryFeatureCollection = {
-        type: "FeatureCollection",
-        features: neighborhoods
-          .filter((nb) => nb.latitude && nb.longitude)
-          .map((nb) => ({
-            type: "Feature" as const,
-            properties: {
-              id: nb.id,
-              name: nb.name,
-              score: nb.knockScore,
-              tier: nb.scoreTier,
-            },
-            geometry: {
-              type: "Point" as const,
-              coordinates: [nb.longitude!, nb.latitude!],
-            },
-          })),
-      };
-
-      map.addSource("neighborhoods", {
-        type: "geojson",
-        data: geojson,
-      });
-
-      // Circle markers colored by tier
+      map.addSource("rep-territory", { type: "geojson", data: geojson });
       map.addLayer({
-        id: "neighborhood-circles",
+        id: "rep-neighborhood-circles",
         type: "circle",
-        source: "neighborhoods",
+        source: "rep-territory",
         paint: {
-          "circle-radius": [
-            "interpolate",
-            ["linear"],
-            ["get", "score"],
-            70, 5,
-            80, 6,
-            90, 8,
-            95, 9,
-          ],
+          "circle-radius": 7,
           "circle-color": [
             "match",
             ["get", "tier"],
@@ -129,49 +548,7 @@ function NeighborhoodMap({ neighborhoods }: { neighborhoods: Neighborhood[] }) {
           ],
           "circle-stroke-color": "#ffffff",
           "circle-stroke-width": 2,
-          "circle-opacity": 0.85,
         },
-      });
-
-      // Labels
-      map.addLayer({
-        id: "neighborhood-labels",
-        type: "symbol",
-        source: "neighborhoods",
-        layout: {
-          "text-field": ["get", "name"],
-          "text-size": 10,
-          "text-offset": [0, 1.2],
-          "text-anchor": "top",
-        },
-        paint: {
-          "text-color": "#1e293b",
-          "text-halo-color": "#ffffff",
-          "text-halo-width": 2,
-        },
-      });
-
-      // Popup on click
-      const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: true });
-      map.on("click", "neighborhood-circles", (e) => {
-        const feature = e.features?.[0];
-        if (!feature) return;
-        const props = feature.properties as { name: string; score: number; tier: string };
-        const coords = feature.geometry as TerritoryPointFeature["geometry"];
-        popup
-          .setHTML(
-            `<div style="font-weight:600;font-size:14px;">${props.name}</div>` +
-            `<div style="font-size:12px;color:#64748b;margin-top:2px;">Score: ${props.score} - ${props.tier}</div>`,
-          )
-          .setLngLat(coords.coordinates as [number, number])
-          .addTo(map);
-      });
-
-      map.on("mouseenter", "neighborhood-circles", () => {
-        map.getCanvas().style.cursor = "pointer";
-      });
-      map.on("mouseleave", "neighborhood-circles", () => {
-        map.getCanvas().style.cursor = "";
       });
     });
 
@@ -179,12 +556,17 @@ function NeighborhoodMap({ neighborhoods }: { neighborhoods: Neighborhood[] }) {
       map.remove();
       mapRef.current = null;
     };
-  }, [neighborhoods]);
+  }, [geojson]);
 
-  return <div ref={mapContainer} className="h-80 sm:h-96 w-full rounded-xl overflow-hidden border border-slate-200" />;
+  useEffect(() => {
+    const source = mapRef.current?.getSource("rep-territory") as maplibregl.GeoJSONSource | undefined;
+    source?.setData(geojson);
+  }, [geojson]);
+
+  return <div ref={mapContainer} className="h-80 w-full overflow-hidden rounded-xl border border-slate-200 sm:h-96" />;
 }
 
-export default function Territory() {
+function RepTerritoryExplorer() {
   const [zipFilter, setZipFilter] = useState<string>("");
   const [tierFilter, setTierFilter] = useState<string>("");
 
@@ -211,10 +593,11 @@ export default function Territory() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Territory</h1>
-        <p className="text-sm text-slate-500 mt-1">All scored neighborhoods in Erica's Atlanta area</p>
+        <p className="mt-1 text-sm text-slate-500">
+          Scored neighborhoods and drill-down access. Assignment rules still apply when logging doors.
+        </p>
       </div>
 
-      {/* Legend */}
       <div className="flex flex-wrap items-center gap-3 text-xs">
         <span className="font-medium text-slate-600">Legend:</span>
         {Object.entries(TIER_MARKER_COLOR).map(([tier, color]) => (
@@ -225,7 +608,6 @@ export default function Territory() {
         ))}
       </div>
 
-      {/* Filters */}
       <div className="flex flex-wrap gap-2">
         <select
           className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
@@ -263,16 +645,12 @@ export default function Territory() {
         </div>
       ) : !neighborhoods || neighborhoods.length === 0 ? (
         <Card className="p-8 text-center border-dashed">
-          <MapPin className="mx-auto h-10 w-10 text-slate-300 mb-2" />
+          <MapPin className="mx-auto mb-2 h-10 w-10 text-slate-300" />
           <p className="text-slate-500">No neighborhoods found with the current filters.</p>
-          <p className="text-xs text-slate-400 mt-1">Run the seed script to populate neighborhood data.</p>
         </Card>
       ) : (
         <div className="space-y-6">
-          {/* Map */}
-          <NeighborhoodMap neighborhoods={neighborhoods} />
-
-          {/* List grouped by zip */}
+          <RepTerritoryMap neighborhoods={neighborhoods} />
           {Object.entries(grouped)
             .sort(([a], [b]) => a.localeCompare(b))
             .map(([zip, nbhds]) => (
@@ -286,13 +664,13 @@ export default function Territory() {
                     const tier = TIER_LABEL[nb.scoreTier] || TIER_LABEL.skip;
                     return (
                       <Link key={nb.id} href={`/neighborhoods/${nb.id}`}>
-                        <Card className="p-3 flex items-center gap-3 hover:shadow-md transition-shadow cursor-pointer">
-                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white font-bold">
+                        <Card className="flex cursor-pointer items-center gap-3 p-3 transition-shadow hover:shadow-md">
+                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-slate-900 font-bold text-white">
                             {nb.knockScore}
                           </div>
-                          <div className="flex-1 min-w-0">
+                          <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2">
-                              <p className="font-medium text-slate-900 truncate">{nb.name}</p>
+                              <p className="truncate font-medium text-slate-900">{nb.name}</p>
                               <Badge variant="outline" className={`shrink-0 ${tier.color}`}>{tier.label}</Badge>
                             </div>
                             <div className="mt-1 flex flex-wrap gap-1.5 text-xs text-slate-500">
@@ -314,7 +692,7 @@ export default function Territory() {
                               <span>{nb.doorsKnocked} knocked</span>
                             </div>
                           </div>
-                          <ChevronRight className="h-5 w-5 text-slate-300 shrink-0" />
+                          <ChevronRight className="h-5 w-5 shrink-0 text-slate-300" />
                         </Card>
                       </Link>
                     );
@@ -326,4 +704,14 @@ export default function Territory() {
       )}
     </div>
   );
+}
+
+export default function Territory() {
+  const { session } = useSession();
+
+  if (session?.role === "manager") {
+    return <ManagerTerritoryControl />;
+  }
+
+  return <RepTerritoryExplorer />;
 }

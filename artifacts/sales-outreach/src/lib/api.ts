@@ -1,11 +1,34 @@
 const API_BASE = "/api";
 
 async function fetchAPI<T>(path: string, options?: RequestInit): Promise<T> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (options?.headers) {
+    if (options.headers instanceof Headers) {
+      options.headers.forEach((v, k) => {
+        headers[k] = v;
+      });
+    } else if (Array.isArray(options.headers)) {
+      for (const [k, v] of options.headers) {
+        headers[k] = v;
+      }
+    } else {
+      Object.assign(headers, options.headers);
+    }
+  }
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: { "Content-Type": "application/json", ...options?.headers },
     ...options,
+    credentials: "include",
+    headers,
   });
   if (!res.ok) {
+    const contentType = res.headers.get("content-type") || "";
+    if (contentType.includes("application/json")) {
+      const json = await res.json().catch(() => null as { error?: string } | null);
+      const message = json?.error || JSON.stringify(json) || `Request failed (${res.status})`;
+      throw new Error(`${res.status}: ${message}`);
+    }
     const text = await res.text().catch(() => "Unknown error");
     throw new Error(`${res.status}: ${text}`);
   }
@@ -13,14 +36,8 @@ async function fetchAPI<T>(path: string, options?: RequestInit): Promise<T> {
   return res.json();
 }
 
-// --- Rep name (localStorage, no auth) ---
-const REP_KEY = "rb_rep_name";
-export function getRepName(): string {
-  return localStorage.getItem(REP_KEY) || "Erica";
-}
-export function setRepName(name: string): void {
-  localStorage.setItem(REP_KEY, name);
-}
+// Rep name flows from the local auth session (chosen at sign-in) via the
+// session cookie, which the API middleware attaches to req.userId/repName.
 
 // Types
 export interface Neighborhood {
@@ -48,6 +65,67 @@ export interface Neighborhood {
   notes: string | null;
 }
 
+export interface NeighborhoodAssignee {
+  assignmentId: number;
+  userId: number;
+  name: string;
+  assignmentType: "primary" | "shared";
+}
+
+export interface NeighborhoodAccessRequest {
+  requestId: number;
+  requestedByUserId: number;
+  requestedByName: string;
+  requestedAt: string;
+  note: string | null;
+}
+
+export interface NeighborhoodAssignmentSummary {
+  primaryRep: NeighborhoodAssignee | null;
+  sharedReps: NeighborhoodAssignee[];
+  pendingRequests: NeighborhoodAccessRequest[];
+  currentUserCanLogDoors: boolean;
+  currentUserIsAssigned: boolean;
+  currentUserHasPendingRequest: boolean;
+}
+
+export interface TerritoryCoverage {
+  totalHomes: number;
+  visitedHomes: number;
+  remainingHomes: number;
+  coveragePct: number;
+  suggestedStatus: "not_started" | "active" | "paused" | "completed" | "needs_revisit";
+  overrideStatus: "not_started" | "active" | "paused" | "completed" | "needs_revisit" | null;
+  effectiveStatus: "not_started" | "active" | "paused" | "completed" | "needs_revisit";
+  overrideUpdatedAt: string | null;
+  overrideUpdatedByName: string | null;
+  lastVisitAt: string | null;
+}
+
+export interface TerritoryRepSummary {
+  userId: number;
+  name: string;
+  initials: string | null;
+}
+
+export interface ManagerTerritoryNeighborhood {
+  id: number;
+  name: string;
+  city: string;
+  zip: string;
+  county: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  knockScore: number | null;
+  scoreTier: string;
+  doorsKnocked: number;
+  lastKnockedAt: string | null;
+  ownerRep: TerritoryRepSummary | null;
+  approvedReps: TerritoryRepSummary[];
+  pendingRequestCount: number;
+  coverage: TerritoryCoverage;
+}
+
 export interface RouteStop {
   stopOrder: number;
   driveTimeFromPrevMin: number | null;
@@ -66,6 +144,7 @@ export interface RoutePlan {
 export interface HomeVisit {
   id: number;
   neighborhoodId: number;
+  homeId: number | null;
   neighborhoodName?: string;
   repName: string | null;
   streetAddress: string | null;
@@ -81,6 +160,48 @@ export interface HomeVisit {
   nextActionDate: string | null;
   notes: string | null;
   noteCount?: number;
+}
+
+export interface HomeTask {
+  id: number;
+  homeId: number;
+  sourceVisitId?: number | null;
+  repName?: string | null;
+  taskType: string;
+  status: string;
+  title: string;
+  details: string | null;
+  dueAt: string | null;
+  createdAt: string;
+}
+
+export interface HomeRecord {
+  id: number;
+  neighborhoodId: number;
+  displayAddress: string;
+  normalizedAddress: string;
+  currentStatus: string;
+  currentStatusUpdatedAt: string;
+  lastVisitedAt: string | null;
+  lastOutcome: string | null;
+  bookedForAt: string | null;
+  lastRepName: string | null;
+  contactName: string | null;
+  contactPhone: string | null;
+  heareEligible: string | null;
+  hasGas: boolean | null;
+  hvacAge: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  notesSummary: string | null;
+  neighborhoodName: string;
+  openTask: HomeTask | null;
+  openTaskCount: number;
+}
+
+export interface HomeDetail extends Omit<HomeRecord, "openTask" | "openTaskCount"> {
+  tasks: HomeTask[];
+  visits: HomeVisit[];
 }
 
 export interface VisitNote {
@@ -110,6 +231,119 @@ export interface VisitDetail extends Omit<HomeVisit, "notes"> {
   media: VisitMedia[];
 }
 
+// --- Manager summary types ---
+export interface ManagerOverview {
+  totalVisits: number;
+  bookedCount: number;
+  callbackCount: number;
+  notHomeCount: number;
+  notInterestedCount: number;
+  conversionRate: number;
+  contactRate: number;
+  distinctHomes: number;
+  distinctNeighborhoods: number;
+  openTaskCount: number;
+  overdueTaskCount: number;
+  upcomingAppointmentCount: number;
+}
+
+export interface ManagerRepStat {
+  repName: string;
+  visits: number;
+  booked: number;
+  callbacks: number;
+  conversion: number;
+  distinctHomes: number;
+}
+
+export interface ManagerNeighborhoodStat {
+  neighborhoodId: number;
+  name: string;
+  zip: string;
+  knockScore: number;
+  scoreTier: string;
+  doorsKnocked: number;
+  visits: number;
+  booked: number;
+  callbacks: number;
+  conversion: number;
+  lastVisit: string | null;
+}
+
+export interface ManagerAppointment {
+  id: number;
+  displayAddress: string;
+  neighborhoodName: string;
+  neighborhoodId: number;
+  bookedForAt: string;
+  contactName: string | null;
+  contactPhone: string | null;
+  lastRepName: string | null;
+}
+
+export interface ManagerTask {
+  id: number;
+  homeId: number;
+  taskType: string;
+  title: string;
+  dueAt: string | null;
+  createdAt: string;
+  displayAddress: string;
+  neighborhoodName: string;
+}
+
+export interface ManagerSummary {
+  overview: ManagerOverview;
+  byRep: ManagerRepStat[];
+  byNeighborhood: ManagerNeighborhoodStat[];
+  upcomingAppointments: ManagerAppointment[];
+  openTasks: ManagerTask[];
+  overdueTasks: ManagerTask[];
+}
+
+// --- Invite types ---
+export interface InviteInfo {
+  firstName: string;
+  lastName: string;
+  role: "manager" | "rep";
+  expiresAt: string;
+}
+
+// --- Team management types ---
+export interface TeamUser {
+  id: number;
+  username: string;
+  firstName: string | null;
+  lastName: string | null;
+  role: "manager" | "rep";
+  mustReset: boolean;
+  lastLoginAt: string | null;
+  deactivatedAt: string | null;
+  createdAt: string;
+}
+
+export interface PendingInvite {
+  id: number;
+  firstName: string;
+  lastName: string;
+  role: "manager" | "rep";
+  shortCode: string;
+  expiresAt: string;
+}
+
+export interface TeamData {
+  users: TeamUser[];
+  pendingInvites: PendingInvite[];
+}
+
+export interface InviteResult {
+  inviteId: number;
+  username: string;
+  shortCode: string;
+  token: string;
+  expiresAt: string;
+}
+
 // API functions
 export const api = {
   // Neighborhoods
@@ -124,7 +358,57 @@ export const api = {
 
   getNeighborhood: (id: number) => fetchAPI<Neighborhood & { visits: HomeVisit[] }>(`/neighborhoods/${id}`),
 
+  getNeighborhoodAssignments: (id: number) =>
+    fetchAPI<NeighborhoodAssignmentSummary>(`/neighborhoods/${id}/assignments`),
+
+  requestNeighborhoodAccess: (id: number, note?: string) =>
+    fetchAPI<{ requestId: number; status: string }>(`/neighborhoods/${id}/access-requests`, {
+      method: "POST",
+      body: JSON.stringify(note ? { note } : {}),
+    }),
+
+  assignNeighborhoodRep: (
+    neighborhoodId: number,
+    data: { repUserId: number; assignmentType: "primary" | "shared" },
+  ) =>
+    fetchAPI<NeighborhoodAssignmentSummary>(`/manager/neighborhoods/${neighborhoodId}/assignments`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  removeNeighborhoodAssignment: (neighborhoodId: number, assignmentId: number) =>
+    fetchAPI<void>(`/manager/neighborhoods/${neighborhoodId}/assignments/${assignmentId}`, {
+      method: "DELETE",
+    }),
+
+  approveNeighborhoodRequest: (
+    requestId: number,
+    assignmentType: "primary" | "shared" = "shared",
+  ) =>
+    fetchAPI<NeighborhoodAssignmentSummary>(`/manager/neighborhood-requests/${requestId}/approve`, {
+      method: "POST",
+      body: JSON.stringify({ assignmentType }),
+    }),
+
+  denyNeighborhoodRequest: (requestId: number) =>
+    fetchAPI<{ ok: true }>(`/manager/neighborhood-requests/${requestId}/deny`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
   getZips: () => fetchAPI<string[]>("/neighborhoods/meta/zips"),
+
+  // Homes / board state
+  getHomes: (params?: { neighborhoodId?: number; status?: string; repName?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.neighborhoodId != null) qs.set("neighborhoodId", String(params.neighborhoodId));
+    if (params?.status) qs.set("status", params.status);
+    if (params?.repName) qs.set("repName", params.repName);
+    const q = qs.toString();
+    return fetchAPI<HomeRecord[]>(`/homes${q ? `?${q}` : ""}`);
+  },
+
+  getHome: (id: number) => fetchAPI<HomeDetail>(`/homes/${id}`),
 
   // Routes
   getRoutes: (startDate: string, endDate?: string) => {
@@ -133,10 +417,10 @@ export const api = {
     return fetchAPI<RoutePlan[]>(`/routes?${qs}`);
   },
 
-  generateRoutes: (startDate: string, repName?: string) =>
+  generateRoutes: (startDate: string) =>
     fetchAPI<RoutePlan[]>("/routes/generate", {
       method: "POST",
-      body: JSON.stringify({ startDate, repName: repName || getRepName() }),
+      body: JSON.stringify({ startDate }),
     }),
 
   updateRouteStatus: (id: number, status: string) =>
@@ -156,7 +440,7 @@ export const api = {
   createVisit: (data: Partial<HomeVisit> & { neighborhoodId: number }) =>
     fetchAPI<HomeVisit>("/visits", {
       method: "POST",
-      body: JSON.stringify({ ...data, repName: getRepName() }),
+      body: JSON.stringify(data),
     }),
 
   updateVisit: (id: number, data: Partial<HomeVisit>) =>
@@ -192,6 +476,34 @@ export const api = {
       body: JSON.stringify(data),
     }),
 
+  // Home tasks
+  updateHomeTask: (id: number, data: { status?: string; dueAt?: string | null }) =>
+    fetchAPI<HomeTask>(`/home-tasks/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+
+  // Manager summary
+  getManagerSummary: (params?: { since?: string; repName?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.since) qs.set("since", params.since);
+    if (params?.repName) qs.set("repName", params.repName);
+    const q = qs.toString();
+    return fetchAPI<ManagerSummary>(`/manager/summary${q ? `?${q}` : ""}`);
+  },
+
+  getManagerTerritory: () =>
+    fetchAPI<{ neighborhoods: ManagerTerritoryNeighborhood[] }>("/manager/territory"),
+
+  setNeighborhoodCoverageOverride: (
+    neighborhoodId: number,
+    status: TerritoryCoverage["overrideStatus"],
+  ) =>
+    fetchAPI<ManagerTerritoryNeighborhood>(`/manager/neighborhoods/${neighborhoodId}/coverage-override`, {
+      method: "POST",
+      body: JSON.stringify({ status }),
+    }),
+
   // Geocode
   geocode: (address: string) =>
     fetchAPI<{ latitude: number; longitude: number }>("/geocode", {
@@ -204,4 +516,54 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ latitude, longitude }),
     }),
+
+  // Auth helpers (mirror use-session.ts for non-hook contexts)
+  getInvite: (tokenOrCode: string) =>
+    fetchAPI<InviteInfo>(`/auth/invite/${encodeURIComponent(tokenOrCode)}`),
+
+  redeemInvite: (tokenOrCode: string, password: string) =>
+    fetchAPI<{ userId: number; username: string; role: string; mustReset: boolean }>(
+      "/auth/redeem",
+      {
+        method: "POST",
+        body: JSON.stringify({ tokenOrCode, password }),
+      },
+    ),
+
+  changePassword: (currentPassword: string | undefined, newPassword: string) => {
+    const body: Record<string, string> = { newPassword };
+    if (currentPassword !== undefined) {
+      body.currentPassword = currentPassword;
+    }
+    return fetchAPI<{ userId: number; username: string; role: string; mustReset: boolean }>(
+      "/auth/change-password",
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    );
+  },
+
+  // --- Team management ---
+  getTeamData: () => fetchAPI<TeamData>("/manager/users"),
+
+  updateTeamUser: (userId: number, data: { deactivated?: boolean; role?: string }) =>
+    fetchAPI<{ user: TeamUser }>(`/manager/users/${userId}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+
+  createInvite: (data: { firstName: string; lastName: string; role: "manager" | "rep" }) =>
+    fetchAPI<InviteResult>("/manager/invites", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  resendInvite: (inviteId: number) =>
+    fetchAPI<{ shortCode: string; expiresAt: string }>(`/manager/invites/${inviteId}/resend`, {
+      method: "POST",
+    }),
+
+  revokeInvite: (inviteId: number) =>
+    fetchAPI<void>(`/manager/invites/${inviteId}`, { method: "DELETE" }),
 };

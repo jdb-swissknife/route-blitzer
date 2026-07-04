@@ -17,7 +17,7 @@ export default function DoorLog() {
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Visit History</h1>
         <p className="text-sm text-slate-500 mt-1">
-          All door knocks logged across neighborhoods
+          All door knocks logged across subdivisions
         </p>
       </div>
 
@@ -27,10 +27,10 @@ export default function DoorLog() {
           <ClipboardList className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
           <div>
             <p className="text-sm font-medium text-emerald-900">
-              Log doors from the neighborhood page
+              Log doors from the subdivision page
             </p>
             <p className="text-xs text-emerald-700 mt-1">
-              Open a neighborhood from Today's Route or Territory to use GPS door logging.
+              Open a subdivision from Today's Route or Territory to use GPS door logging.
               This page shows all visits recorded so far.
             </p>
           </div>
@@ -81,7 +81,7 @@ export default function DoorLog() {
           <ClipboardList className="h-10 w-10 text-slate-300 mx-auto mb-3" />
           <p className="font-medium text-slate-500">No visits logged yet</p>
           <p className="text-sm mt-1">
-            Open a neighborhood and tap "Log This Door" to get started
+            Open a subdivision and tap "Log This Door" to get started
           </p>
         </Card>
       )}

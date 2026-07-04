@@ -1,20 +1,39 @@
 import { Router, type IRouter } from "express";
 import healthRouter from "./health";
+import authRouter from "./auth-local";
 import neighborhoodsRouter from "./neighborhoods";
 import routePlansRouter from "./route-plans";
+import homesRouter from "./homes";
+import homeTasksRouter from "./home-tasks";
 import homeVisitsRouter from "./home-visits";
 import notesRouter from "./notes";
 import mediaRouter from "./media";
 import geocodeRouter from "./geocode";
+import managerRouter from "./manager";
+import coachRouter from "./coach";
+import neighborhoodAssignmentsRouter from "./neighborhood-assignments";
+import { requireAuth } from "../middlewares/local-auth";
 
 const router: IRouter = Router();
 
+// Public routes (no auth needed)
 router.use(healthRouter);
+router.use(coachRouter);
+
+// Auth routes (requireAuth applied inside for /auth/me)
+router.use(authRouter);
+
+// All app routes below require a valid session
+router.use(requireAuth);
 router.use(neighborhoodsRouter);
 router.use(routePlansRouter);
+router.use(homesRouter);
+router.use(homeTasksRouter);
 router.use(homeVisitsRouter);
+router.use(neighborhoodAssignmentsRouter);
 router.use(notesRouter);
 router.use(mediaRouter);
 router.use(geocodeRouter);
+router.use(managerRouter);
 
 export default router;

@@ -11,6 +11,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@clerk/backend": "^3.9.0",
+    "@clerk/express": "^2.1.34",
     "@workspace/db": "workspace:*",
     "cors": "^2",
     "drizzle-orm": "catalog:",
