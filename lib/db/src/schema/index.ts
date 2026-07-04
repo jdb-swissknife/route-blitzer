@@ -8,3 +8,4 @@ export * from "./media";
 export * from "./users";
 export * from "./invites";
 export * from "./neighborhood-assignments";
+export * from "./zones";

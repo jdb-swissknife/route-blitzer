@@ -8,7 +8,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "geocode": "tsx ./src/geocode-businesses.ts",
     "parcel-pilot": "tsx ./src/parcel-subdivision-pilot.ts",
-    "dekalb-hvac": "tsx ./src/dekalb-hvac/run.ts --all"
+    "dekalb-hvac": "tsx ./src/dekalb-hvac/run.ts --all",
+    "seed:test-zones": "tsx ./src/seed-test-zones.ts"
   },
   "devDependencies": {
     "@types/node": "catalog:",
