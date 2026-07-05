@@ -11,6 +11,7 @@ import {
 } from "@workspace/db";
 import { requireAgentKey } from "../middlewares/agent-auth";
 import { suggestionBus } from "../lib/suggestion-bus";
+import { runCalendarAgent, runWeeklyLoadBalance } from "../lib/calendar-agent";
 
 /**
  * Agent-facing surface for the coaching agent. Everything here requires
@@ -346,6 +347,26 @@ router.post("/agent/rep-insights", async (req, res): Promise<void> => {
     })
     .returning();
   res.status(200).json(row);
+});
+
+// ---------------------------------------------------------------------------
+// Calendar coordinator (cron-triggered)
+// ---------------------------------------------------------------------------
+
+router.post("/agent/calendar-check", async (req, res): Promise<void> => {
+  const weekly = req.query.weekly === "true" || req.query.weekly === "1";
+  const now = new Date();
+  try {
+    const result = weekly
+      ? await runWeeklyLoadBalance(now)
+      : await runCalendarAgent(now);
+    res.json({ triggered: true, result, generatedAt: now.toISOString() });
+  } catch (err) {
+    res.status(500).json({
+      error: "Calendar check failed",
+      detail: err instanceof Error ? err.message : String(err),
+    });
+  }
 });
 
 export default router;

@@ -21,6 +21,8 @@ const TYPE_META: Record<string, { icon: typeof Sparkles; color: string; label: s
   callback_reminder: { icon: Calendar, color: "text-amber-500", label: "Callback" },
   nearby_prospect: { icon: MapPin, color: "text-blue-500", label: "Nearby" },
   debrief: { icon: Sparkles, color: "text-emerald-500", label: "Debrief" },
+  calendar_alert: { icon: Calendar, color: "text-red-500", label: "Calendar Alert" },
+  calendar_reminder: { icon: Bell, color: "text-orange-500", label: "Reminder" },
   other: { icon: Bell, color: "text-slate-500", label: "Update" },
 };
 
@@ -112,7 +114,7 @@ export function CoachingFeed() {
   useSuggestionStream(onIncoming);
   const updateStatus = useUpdateSuggestionStatus(refetch);
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<"active" | "history">("active");
+  const [tab, setTab] = useState<"booked" | "coaching" | "history">("booked");
 
   // Merge incoming SSE suggestions into local state
   const allSuggestions = useMemo(() => {
@@ -132,6 +134,20 @@ export function CoachingFeed() {
     };
   }, [now]);
 
+  const bookedTypes = new Set(["closer_handoff", "calendar_alert", "calendar_reminder"]);
+  const coachingTypes = new Set(["coaching", "callback_reminder", "nearby_prospect", "debrief"]);
+
+  const { bookedCount, coachingCount } = useMemo(() => {
+    const active = allSuggestions.filter(isActive);
+    const booked = active.filter((s) => bookedTypes.has(s.type));
+    const coaching = active.filter((s) => coachingTypes.has(s.type));
+    return {
+      bookedCount: booked.length,
+      coachingCount: coaching.length,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allSuggestions, isActive]);
+
   const filtered = useMemo(() => {
     const sorted = [...allSuggestions].sort((a, b) => {
       const statusOrder = { unread: 0, read: 1, acted: 2, dismissed: 3 };
@@ -139,14 +155,10 @@ export function CoachingFeed() {
         return statusOrder[a.status] - statusOrder[b.status];
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
-    if (tab === "active") return sorted.filter(isActive);
+    if (tab === "booked") return sorted.filter((s) => bookedTypes.has(s.type) && isActive(s));
+    if (tab === "coaching") return sorted.filter((s) => coachingTypes.has(s.type) && isActive(s));
     return sorted;
   }, [allSuggestions, tab, isActive]);
-
-  const activeCount = useMemo(
-    () => allSuggestions.filter(isActive).length,
-    [allSuggestions, isActive],
-  );
 
   const grouped = useMemo(() => {
     const groups: Record<string, Suggestion[]> = {};
@@ -162,6 +174,8 @@ export function CoachingFeed() {
   const isManager = session?.role === "manager";
   const [running, setRunning] = useState(false);
   const [runResult, setRunResult] = useState<string | null>(null);
+  const [runningCalendar, setRunningCalendar] = useState(false);
+  const [calendarResult, setCalendarResult] = useState<string | null>(null);
   const handleRunCoaching = useCallback(async () => {
     setRunning(true);
     setRunResult(null);
@@ -179,6 +193,27 @@ export function CoachingFeed() {
       setRunResult(`Error: ${err instanceof Error ? err.message : "failed"}`);
     } finally {
       setRunning(false);
+    }
+  }, [refetch]);
+
+  const handleRunCalendar = useCallback(async () => {
+    setRunningCalendar(true);
+    setCalendarResult(null);
+    try {
+      const res = await fetchAPI<{
+        result: { unassignedAlerts: number; closerReminders: number; noShowAlerts: number; errors: string[] };
+      }>("/coach/run-calendar-agent", { method: "POST" });
+      const { unassignedAlerts, closerReminders, noShowAlerts } = res.result;
+      const parts: string[] = [];
+      if (unassignedAlerts > 0) parts.push(`${unassignedAlerts} unassigned`);
+      if (closerReminders > 0) parts.push(`${closerReminders} reminders`);
+      if (noShowAlerts > 0) parts.push(`${noShowAlerts} no-shows`);
+      setCalendarResult(parts.length > 0 ? `Found: ${parts.join(", ")}` : "All clear - no issues found");
+      refetch();
+    } catch (err) {
+      setCalendarResult(`Error: ${err instanceof Error ? err.message : "failed"}`);
+    } finally {
+      setRunningCalendar(false);
     }
   }, [refetch]);
 
@@ -214,14 +249,27 @@ export function CoachingFeed() {
         <div className="flex gap-1 mt-4 mb-3">
           <Button
             size="sm"
-            variant={tab === "active" ? "default" : "ghost"}
-            onClick={() => setTab("active")}
+            variant={tab === "booked" ? "default" : "ghost"}
+            onClick={() => setTab("booked")}
             className="text-xs"
           >
-            Active{" "}
-            {activeCount > 0 && (
+            Booked{" "}
+            {bookedCount > 0 && (
               <Badge variant="secondary" className="ml-1 text-[10px]">
-                {activeCount}
+                {bookedCount}
+              </Badge>
+            )}
+          </Button>
+          <Button
+            size="sm"
+            variant={tab === "coaching" ? "default" : "ghost"}
+            onClick={() => setTab("coaching")}
+            className="text-xs"
+          >
+            Coaching{" "}
+            {coachingCount > 0 && (
+              <Badge variant="secondary" className="ml-1 text-[10px]">
+                {coachingCount}
               </Badge>
             )}
           </Button>
@@ -243,15 +291,23 @@ export function CoachingFeed() {
             <div className="text-center py-12 text-muted-foreground">
               <Sparkles className="h-8 w-8 mx-auto mb-2 opacity-40" />
               <p className="text-sm">
-                {tab === "active" ? "No active suggestions." : "No history yet."}
+                {tab === "history"
+                  ? "No history yet."
+                  : tab === "booked"
+                    ? "No booked appointments."
+                    : "No coaching suggestions."}
               </p>
-              {tab === "active" && (
-                <p className="text-xs mt-1">Suggestions appear as you log visits.</p>
+              {tab !== "history" && (
+                <p className="text-xs mt-1">
+                  {tab === "booked"
+                    ? "Closer briefs appear when visits are booked."
+                    : "Coaching cards appear as you log visits."}
+                </p>
               )}
             </div>
           )}
 
-          {tab === "active"
+          {(tab === "booked" || tab === "coaching")
             ? GROUP_ORDER.filter((g) => grouped[g]?.length).map((type) => (
                 <div key={type} className="space-y-2">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wide pt-2">
@@ -282,18 +338,33 @@ export function CoachingFeed() {
 
         {isManager && (
           <div className="mt-6 border-t pt-4 space-y-2">
-            <Button
-              size="sm"
-              variant="outline"
-              className="w-full"
-              disabled={running}
-              onClick={() => void handleRunCoaching()}
-            >
-              <Zap className="h-3.5 w-3.5 mr-1.5" />
-              {running ? "Running..." : "Run coaching now"}
-            </Button>
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                className="flex-1"
+                disabled={running}
+                onClick={() => void handleRunCoaching()}
+              >
+                <Zap className="h-3.5 w-3.5 mr-1.5" />
+                {running ? "Running..." : "Run coaching"}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="flex-1"
+                disabled={runningCalendar}
+                onClick={() => void handleRunCalendar()}
+              >
+                <Calendar className="h-3.5 w-3.5 mr-1.5" />
+                {runningCalendar ? "Checking..." : "Calendar check"}
+              </Button>
+            </div>
             {runResult && (
               <p className="text-[11px] text-muted-foreground text-center">{runResult}</p>
+            )}
+            {calendarResult && (
+              <p className="text-[11px] text-muted-foreground text-center">{calendarResult}</p>
             )}
           </div>
         )}

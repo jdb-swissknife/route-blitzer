@@ -17,12 +17,49 @@ import {
   neighborhoodsTable,
   agentSuggestionsTable,
   agentRunsTable,
+  appointmentsTable,
+  usersTable,
 } from "@workspace/db";
 import { suggestionBus } from "./suggestion-bus";
 import { generateVisitCoaching } from "./llm-coaching";
 import { generateCloserHandoff } from "./llm-handoff";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Look up the assigned closer for a visit's appointment.
+ * Returns the closer's repName (username) and appointment details, or null
+ * if no appointment exists or no closer is assigned.
+ */
+async function findAssignedCloserForVisit(
+  visitId: number,
+): Promise<{
+  closerRepName: string;
+  appointmentId: number;
+  scheduledAt: Date;
+  status: string;
+} | null> {
+  const [row] = await db
+    .select({
+      appointmentId: appointmentsTable.id,
+      scheduledAt: appointmentsTable.scheduledAt,
+      status: appointmentsTable.status,
+      closerUsername: usersTable.username,
+    })
+    .from(appointmentsTable)
+    .innerJoin(usersTable, eq(appointmentsTable.closerUserId, usersTable.id))
+    .where(and(eq(appointmentsTable.homeVisitId, visitId), isNotNull(appointmentsTable.closerUserId)))
+    .orderBy(desc(appointmentsTable.scheduledAt))
+    .limit(1);
+
+  if (!row) return null;
+  return {
+    closerRepName: row.closerUsername,
+    appointmentId: row.appointmentId,
+    scheduledAt: row.scheduledAt,
+    status: row.status,
+  };
+}
 
 export interface VisitCoachingInput {
   visitId: number;
@@ -175,6 +212,32 @@ export async function runCoachingForRep(
           const handoff = await generateCloserHandoff(visit);
           if (handoff) {
             const handoffDedupeKey = `closer-handoff:${visit.visitId}`;
+
+            // Look up assigned closer for this visit's appointment
+            const assignment = await findAssignedCloserForVisit(visit.visitId);
+
+            // Format appointment details for the card
+            const apptInfo = assignment
+              ? {
+                  appointmentId: assignment.appointmentId,
+                  scheduledAt: assignment.scheduledAt.toISOString(),
+                  status: assignment.status,
+                  formatted: assignment.scheduledAt.toLocaleString("en-US", {
+                    weekday: "short",
+                    month: "short",
+                    day: "numeric",
+                    hour: "numeric",
+                    minute: "2-digit",
+                  }),
+                }
+              : null;
+
+            // Build enriched card body with appointment details
+            const apptLine = apptInfo
+              ? `\n\nAppointments: ${apptInfo.formatted} (${apptInfo.status})`
+              : "";
+            const enrichedBody = `${handoff.body}${apptLine}`;
+
             const [handoffRun] = await db
               .insert(agentRunsTable)
               .values({
@@ -186,35 +249,31 @@ export async function runCoachingForRep(
               })
               .returning();
 
-            const [handoffCard] = await db
-              .insert(agentSuggestionsTable)
-              .values({
-                type: "closer_handoff",
-                title: handoff.title,
-                body: handoff.body,
-                repName,
-                priority: "high",
-                dedupeKey: handoffDedupeKey,
-                agentRunId: handoffRun.id,
-                source: "agent",
-                data: {
-                  visitId: visit.visitId,
-                  outcome: visit.outcome,
-                  contactName: visit.contactName,
-                  streetAddress: visit.streetAddress,
-                  neighborhoodName: visit.neighborhoodName,
-                  systemSummary: handoff.systemSummary,
-                  homeownerPriorities: handoff.homeownerPriorities,
-                  objections: handoff.objections,
-                  recommendedApproach: handoff.recommendedApproach,
-                },
-              })
-              .onConflictDoUpdate({
-                target: agentSuggestionsTable.dedupeKey,
-                set: {
+            // Route to assigned closer if one exists.
+            // The knocker ALWAYS sees the handoff card too (vested interest).
+            const targetRepNames = new Set<string>([repName]);
+            if (assignment && assignment.closerRepName !== repName) {
+              targetRepNames.add(assignment.closerRepName);
+            }
+
+            for (const targetRepName of targetRepNames) {
+              // Each target gets its own dedupeKey suffix so they don't collide
+              const targetDedupeKey =
+                targetRepName === repName
+                  ? handoffDedupeKey
+                  : `${handoffDedupeKey}:closer:${assignment!.closerRepName}`;
+
+              const [handoffCard] = await db
+                .insert(agentSuggestionsTable)
+                .values({
+                  type: "closer_handoff",
                   title: handoff.title,
-                  body: handoff.body,
+                  body: enrichedBody,
+                  repName: targetRepName,
+                  priority: "high",
+                  dedupeKey: targetDedupeKey,
                   agentRunId: handoffRun.id,
+                  source: "agent",
                   data: {
                     visitId: visit.visitId,
                     outcome: visit.outcome,
@@ -225,12 +284,35 @@ export async function runCoachingForRep(
                     homeownerPriorities: handoff.homeownerPriorities,
                     objections: handoff.objections,
                     recommendedApproach: handoff.recommendedApproach,
+                    appointment: apptInfo,
+                    routedToCloser: targetRepName !== repName,
                   },
-                },
-              })
-              .returning();
+                })
+                .onConflictDoUpdate({
+                  target: agentSuggestionsTable.dedupeKey,
+                  set: {
+                    title: handoff.title,
+                    body: enrichedBody,
+                    agentRunId: handoffRun.id,
+                    data: {
+                      visitId: visit.visitId,
+                      outcome: visit.outcome,
+                      contactName: visit.contactName,
+                      streetAddress: visit.streetAddress,
+                      neighborhoodName: visit.neighborhoodName,
+                      systemSummary: handoff.systemSummary,
+                      homeownerPriorities: handoff.homeownerPriorities,
+                      objections: handoff.objections,
+                      recommendedApproach: handoff.recommendedApproach,
+                      appointment: apptInfo,
+                      routedToCloser: targetRepName !== repName,
+                    },
+                  },
+                })
+                .returning();
 
-            suggestionBus.publish(handoffCard);
+              suggestionBus.publish(handoffCard);
+            }
             result.handoffs++;
           }
         } catch {

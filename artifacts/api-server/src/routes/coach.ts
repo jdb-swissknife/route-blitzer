@@ -3,6 +3,7 @@ import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { db, homeTasksTable, homeVisitsTable, neighborhoodsTable, usersTable } from "@workspace/db";
 import { canSeeAllReps, requireManager, sessionContext, requireAuth } from "../middlewares/local-auth";
 import { runCoachingForRep, runCoachingAll } from "../lib/coaching-runner";
+import { runCalendarAgent, runWeeklyLoadBalance } from "../lib/calendar-agent";
 
 const router: IRouter = Router();
 
@@ -285,6 +286,37 @@ router.post("/coach/run-coaching", requireAuth, requireManager, async (req, res)
   } catch (err) {
     res.status(500).json({
       error: "Coaching run failed",
+      detail: err instanceof Error ? err.message : String(err),
+    });
+  }
+});
+
+// POST /api/coach/run-calendar-agent  (manager only)
+// Manually trigger the calendar coordinator agent.
+// Checks unassigned appts, sends closer reminders, detects no-shows.
+router.post("/coach/run-calendar-agent", requireAuth, requireManager, async (req, res): Promise<void> => {
+  const now = new Date();
+  try {
+    const result = await runCalendarAgent(now);
+    res.json({ triggered: true, result, generatedAt: now.toISOString() });
+  } catch (err) {
+    res.status(500).json({
+      error: "Calendar agent failed",
+      detail: err instanceof Error ? err.message : String(err),
+    });
+  }
+});
+
+// POST /api/coach/run-weekly-balance  (manager only)
+// Generate the weekly load balance summary card.
+router.post("/coach/run-weekly-balance", requireAuth, requireManager, async (req, res): Promise<void> => {
+  const now = new Date();
+  try {
+    const result = await runWeeklyLoadBalance(now);
+    res.json({ triggered: true, ...result, generatedAt: now.toISOString() });
+  } catch (err) {
+    res.status(500).json({
+      error: "Weekly balance failed",
       detail: err instanceof Error ? err.message : String(err),
     });
   }
