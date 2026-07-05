@@ -279,8 +279,8 @@ router.post("/coach/run-coaching", requireAuth, requireManager, async (req, res)
 
   try {
     const results = repName
-      ? [await runCoachingForRep(repName, now)]
-      : await runCoachingAll(now);
+      ? [await runCoachingForRep(repName)]
+      : await runCoachingAll();
     res.json({ triggered: true, results, generatedAt: now.toISOString() });
   } catch (err) {
     res.status(500).json({
