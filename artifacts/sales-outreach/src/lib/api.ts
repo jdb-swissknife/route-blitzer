@@ -724,4 +724,12 @@ export const api = {
 
   removeUnavailability: (id: number) =>
     fetchAPI<void>(`/unavailability/${id}`, { method: "DELETE" }),
+
+  // --- Closers (for visit form picker) ---
+  getClosers: () =>
+    fetchAPI<{
+      closers: Array<{ id: number; username: string; firstName: string; lastName: string; role: string }>;
+      currentUserId: number;
+      currentRepName: string | null;
+    }>("/closers"),
 };

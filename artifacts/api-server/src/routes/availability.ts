@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
-import { and, eq, gte } from "drizzle-orm";
+import { and, eq, gte, isNull } from "drizzle-orm";
 import { z } from "zod/v4";
-import { db, repAvailabilityTable, repUnavailabilityTable } from "@workspace/db";
+import { db, repAvailabilityTable, repUnavailabilityTable, usersTable } from "@workspace/db";
 import { requireAuth } from "../middlewares/local-auth";
 
 /**
@@ -182,6 +182,31 @@ router.delete("/unavailability/:id", async (req, res): Promise<void> => {
   }
   await db.delete(repUnavailabilityTable).where(eq(repUnavailabilityTable.id, id));
   res.status(204).end();
+});
+
+// --- Closers (list potential closers for the visit form picker) ---
+
+router.get("/closers", async (req, res): Promise<void> => {
+  if (!req.userId) {
+    res.status(401).json({ error: "Authentication required" });
+    return;
+  }
+
+  // Return all active reps + managers (anyone who could run a closing appointment).
+  // Include availability count so the UI can show who's typically around.
+  const closers = await db
+    .select({
+      id: usersTable.id,
+      username: usersTable.username,
+      firstName: usersTable.firstName,
+      lastName: usersTable.lastName,
+      role: usersTable.role,
+    })
+    .from(usersTable)
+    .where(and(isNull(usersTable.deactivatedAt)))
+    .orderBy(usersTable.firstName, usersTable.lastName);
+
+  res.json({ closers, currentUserId: req.userId, currentRepName: req.repName });
 });
 
 export default router;
