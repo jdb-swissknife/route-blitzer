@@ -1,0 +1,434 @@
+import { Router, type IRouter } from "express";
+import { and, desc, eq, gte, lte, or, type SQL } from "drizzle-orm";
+import { z } from "zod/v4";
+import {
+  db,
+  appointmentsTable,
+  homeVisitsTable,
+  homesTable,
+  repAvailabilityTable,
+  repUnavailabilityTable,
+  usersTable,
+} from "@workspace/db";
+import { canSeeAllReps, requireAuth } from "../middlewares/local-auth";
+
+/**
+ * Appointment scheduling -- assigns closers to booked visits.
+ * All routes require a session.
+ *
+ *   GET    /api/appointments                 -- list (filters: closerUserId, status, from, to)
+ *   POST   /api/appointments                 -- create from a booked visit
+ *   GET    /api/appointments/:id             -- details
+ *   PATCH  /api/appointments/:id             -- update (status, closer, time, notes)
+ *   DELETE /api/appointments/:id             -- cancel (soft: status -> cancelled)
+ */
+const router: IRouter = Router();
+router.use(requireAuth);
+
+// --- Conflict check ---------------------------------------------------------
+// Soft warnings (not hard blocks): is the closer's weekly default set for this
+// window? Are they in an unavailability block? Returns null if no conflicts.
+
+const WINDOW_RANGES: Record<string, { startHour: number; endHour: number }> = {
+  morning: { startHour: 8, endHour: 12 },
+  afternoon: { startHour: 12, endHour: 17 },
+  evening: { startHour: 17, endHour: 20 },
+};
+
+function windowForHour(hour: number): string | null {
+  for (const [name, range] of Object.entries(WINDOW_RANGES)) {
+    if (hour >= range.startHour && hour < range.endHour) return name;
+  }
+  return null; // Outside 8am-8pm -- no default window covers it
+}
+
+/**
+ * Check if a rep is available for an appointment at the given time.
+ * Returns { available: boolean, reasons: string[] }.
+ * Never throws -- conflict is a soft warning.
+ */
+async function checkCloserAvailability(
+  closerUserId: number,
+  scheduledAt: Date,
+): Promise<{ available: boolean; reasons: string[] }> {
+  const reasons: string[] = [];
+
+  // 1. Weekly default check
+  const dayOfWeek = scheduledAt.getDay();
+  const hour = scheduledAt.getHours();
+  const window = windowForHour(hour);
+
+  if (window) {
+    const [defaultRow] = await db
+      .select({ id: repAvailabilityTable.id })
+      .from(repAvailabilityTable)
+      .where(
+        and(
+          eq(repAvailabilityTable.userId, closerUserId),
+          eq(repAvailabilityTable.dayOfWeek, dayOfWeek),
+          eq(repAvailabilityTable.window, window),
+        ),
+      )
+      .limit(1);
+
+    if (!defaultRow) {
+      reasons.push(
+        `No weekly default set for ${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][dayOfWeek]} ${window}`,
+      );
+    }
+  } else {
+    reasons.push(`Appointment is outside standard windows (8am-8pm local)`);
+  }
+
+  // 2. Unavailability block check (overlapping)
+  const apptEnd = new Date(scheduledAt.getTime() + 90 * 60 * 1000); // assume default duration
+  const [block] = await db
+    .select({ id: repUnavailabilityTable.id, reason: repUnavailabilityTable.reason })
+    .from(repUnavailabilityTable)
+    .where(
+      and(
+        eq(repUnavailabilityTable.userId, closerUserId),
+        lte(repUnavailabilityTable.startAt, apptEnd),
+        gte(repUnavailabilityTable.endAt, scheduledAt),
+      ),
+    )
+    .limit(1);
+
+  if (block) {
+    reasons.push(`Marked unavailable${block.reason ? ` (${block.reason})` : ""}`);
+  }
+
+  return { available: reasons.length === 0, reasons };
+}
+
+// --- List -------------------------------------------------------------------
+
+const ListQuery = z.object({
+  closerUserId: z.coerce.number().int().positive().optional(),
+  status: z.enum(["scheduled", "completed", "cancelled", "no_show", "rescheduled"]).optional(),
+  from: z.iso.datetime().optional(),
+  to: z.iso.datetime().optional(),
+});
+
+router.get("/appointments", async (req, res): Promise<void> => {
+  const parsed = ListQuery.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  const conditions: SQL[] = [];
+
+  // Reps see appointments they're closing + ones they created.
+  // Managers see all.
+  if (!canSeeAllReps(req.userRole) && req.userId) {
+    conditions.push(
+      or(
+        eq(appointmentsTable.closerUserId, req.userId),
+        eq(appointmentsTable.createdByUserId, req.userId),
+      )!,
+    );
+  }
+
+  if (parsed.data.closerUserId) {
+    conditions.push(eq(appointmentsTable.closerUserId, parsed.data.closerUserId));
+  }
+  if (parsed.data.status) {
+    conditions.push(eq(appointmentsTable.status, parsed.data.status));
+  }
+  if (parsed.data.from) {
+    conditions.push(gte(appointmentsTable.scheduledAt, new Date(parsed.data.from)));
+  }
+  if (parsed.data.to) {
+    conditions.push(lte(appointmentsTable.scheduledAt, new Date(parsed.data.to)));
+  }
+
+  const rows = await db
+    .select({
+      id: appointmentsTable.id,
+      homeVisitId: appointmentsTable.homeVisitId,
+      homeId: appointmentsTable.homeId,
+      closerUserId: appointmentsTable.closerUserId,
+      closerName: usersTable.username,
+      scheduledAt: appointmentsTable.scheduledAt,
+      durationMinutes: appointmentsTable.durationMinutes,
+      status: appointmentsTable.status,
+      locationAddress: appointmentsTable.locationAddress,
+      notes: appointmentsTable.notes,
+      createdByUserId: appointmentsTable.createdByUserId,
+      createdAt: appointmentsTable.createdAt,
+      updatedAt: appointmentsTable.updatedAt,
+    })
+    .from(appointmentsTable)
+    .leftJoin(usersTable, eq(appointmentsTable.closerUserId, usersTable.id))
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .orderBy(desc(appointmentsTable.scheduledAt));
+
+  res.json(rows);
+});
+
+// --- Create -----------------------------------------------------------------
+
+const CreateBody = z.object({
+  homeVisitId: z.number().int().positive(),
+  closerUserId: z.number().int().positive().optional(),
+  scheduledAt: z.iso.datetime(),
+  durationMinutes: z.number().int().positive().max(480).optional(),
+  notes: z.string().trim().max(2000).optional(),
+});
+
+router.post("/appointments", async (req, res): Promise<void> => {
+  if (!req.userId) {
+    res.status(401).json({ error: "Authentication required" });
+    return;
+  }
+  const parsed = CreateBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  // Validate the source visit exists and is bookable.
+  const [visit] = await db
+    .select({
+      id: homeVisitsTable.id,
+      homeId: homeVisitsTable.homeId,
+      outcome: homeVisitsTable.outcome,
+      streetAddress: homeVisitsTable.streetAddress,
+    })
+    .from(homeVisitsTable)
+    .where(eq(homeVisitsTable.id, parsed.data.homeVisitId))
+    .limit(1);
+
+  if (!visit) {
+    res.status(404).json({ error: "Home visit not found" });
+    return;
+  }
+  if (visit.outcome !== "book" && visit.outcome !== "callback") {
+    res.status(400).json({ error: `Visit outcome is '${visit.outcome}', must be 'book' or 'callback'` });
+    return;
+  }
+
+  const closerUserId = parsed.data.closerUserId ?? null;
+  const scheduledAt = new Date(parsed.data.scheduledAt);
+
+  // Denormalize address from visit (fallback to home) for calendar display.
+  let locationAddress = visit.streetAddress;
+  if (!locationAddress && visit.homeId) {
+    const [home] = await db
+      .select({ address: homesTable.displayAddress })
+      .from(homesTable)
+      .where(eq(homesTable.id, visit.homeId))
+      .limit(1);
+    locationAddress = home?.address ?? null;
+  }
+
+  const [appt] = await db
+    .insert(appointmentsTable)
+    .values({
+      homeVisitId: parsed.data.homeVisitId,
+      homeId: visit.homeId ?? null,
+      closerUserId,
+      scheduledAt,
+      durationMinutes: parsed.data.durationMinutes ?? 90,
+      status: "scheduled",
+      locationAddress,
+      notes: parsed.data.notes ?? null,
+      createdByUserId: req.userId,
+    })
+    .returning();
+
+  // Soft conflict check -- return warning alongside the created row.
+  let conflict: { available: boolean; reasons: string[] } | null = null;
+  if (closerUserId) {
+    conflict = await checkCloserAvailability(closerUserId, scheduledAt);
+  }
+
+  res.status(201).json({ appointment: appt, conflict });
+});
+
+// --- Detail -----------------------------------------------------------------
+
+router.get("/appointments/:id", async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(404).json({ error: "Appointment not found" });
+    return;
+  }
+  const [appt] = await db
+    .select({
+      id: appointmentsTable.id,
+      homeVisitId: appointmentsTable.homeVisitId,
+      homeId: appointmentsTable.homeId,
+      closerUserId: appointmentsTable.closerUserId,
+      closerName: usersTable.username,
+      scheduledAt: appointmentsTable.scheduledAt,
+      durationMinutes: appointmentsTable.durationMinutes,
+      status: appointmentsTable.status,
+      locationAddress: appointmentsTable.locationAddress,
+      notes: appointmentsTable.notes,
+      createdByUserId: appointmentsTable.createdByUserId,
+      createdAt: appointmentsTable.createdAt,
+      updatedAt: appointmentsTable.updatedAt,
+    })
+    .from(appointmentsTable)
+    .leftJoin(usersTable, eq(appointmentsTable.closerUserId, usersTable.id))
+    .where(eq(appointmentsTable.id, id))
+    .limit(1);
+
+  if (!appt) {
+    res.status(404).json({ error: "Appointment not found" });
+    return;
+  }
+
+  // Reps can only view appointments they're closing or created.
+  if (!canSeeAllReps(req.userRole) && req.userId) {
+    if (appt.closerUserId !== req.userId && appt.createdByUserId !== req.userId) {
+      res.status(404).json({ error: "Appointment not found" });
+      return;
+    }
+  }
+
+  res.json(appt);
+});
+
+// --- Update -----------------------------------------------------------------
+
+const PatchBody = z.object({
+  closerUserId: z.number().int().positive().nullable().optional(),
+  scheduledAt: z.iso.datetime().optional(),
+  durationMinutes: z.number().int().positive().max(480).optional(),
+  status: z.enum(["scheduled", "completed", "cancelled", "no_show", "rescheduled"]).optional(),
+  notes: z.string().trim().max(2000).nullable().optional(),
+});
+
+router.patch("/appointments/:id", async (req, res): Promise<void> => {
+  if (!req.userId) {
+    res.status(401).json({ error: "Authentication required" });
+    return;
+  }
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(404).json({ error: "Appointment not found" });
+    return;
+  }
+  const parsed = PatchBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  // Load to check ownership.
+  const [existing] = await db
+    .select({
+      id: appointmentsTable.id,
+      closerUserId: appointmentsTable.closerUserId,
+      createdByUserId: appointmentsTable.createdByUserId,
+    })
+    .from(appointmentsTable)
+    .where(eq(appointmentsTable.id, id))
+    .limit(1);
+
+  if (!existing) {
+    res.status(404).json({ error: "Appointment not found" });
+    return;
+  }
+
+  const isManager = canSeeAllReps(req.userRole);
+  const isCloser = existing.closerUserId === req.userId;
+  const isCreator = existing.createdByUserId === req.userId;
+
+  if (!isManager && !isCloser && !isCreator) {
+    res.status(403).json({ error: "Not authorized to update this appointment" });
+    return;
+  }
+
+  // Non-managers can only update status on their own appointments,
+  // not reassign closer or reschedule.
+  const updates: Record<string, unknown> = { updatedAt: new Date() };
+  const data = parsed.data;
+  if (data.notes !== undefined) updates.notes = data.notes;
+
+  if (isManager || isCloser) {
+    if (data.status !== undefined) updates.status = data.status;
+    if (data.scheduledAt !== undefined) updates.scheduledAt = new Date(data.scheduledAt);
+    if (data.durationMinutes !== undefined) updates.durationMinutes = data.durationMinutes;
+  }
+  // Only managers can reassign the closer.
+  if (isManager && data.closerUserId !== undefined) {
+    updates.closerUserId = data.closerUserId;
+  }
+
+  const [updated] = await db
+    .update(appointmentsTable)
+    .set(updates)
+    .where(eq(appointmentsTable.id, id))
+    .returning();
+
+  // Re-check conflict if closer or time changed.
+  let conflict: { available: boolean; reasons: string[] } | null = null;
+  const finalCloser = updates.closerUserId !== undefined ? updates.closerUserId : existing.closerUserId;
+  const finalTime = updates.scheduledAt ?? null;
+  if (finalCloser && finalTime instanceof Date) {
+    conflict = await checkCloserAvailability(finalCloser as number, finalTime);
+  } else if (finalCloser && finalTime === null) {
+    // Re-check at existing time if only closer changed
+    const [current] = await db
+      .select({ scheduledAt: appointmentsTable.scheduledAt })
+      .from(appointmentsTable)
+      .where(eq(appointmentsTable.id, id))
+      .limit(1);
+    if (current) {
+      conflict = await checkCloserAvailability(finalCloser as number, current.scheduledAt);
+    }
+  }
+
+  res.json({ appointment: updated, conflict });
+});
+
+// --- Cancel (soft delete) ---------------------------------------------------
+
+router.delete("/appointments/:id", async (req, res): Promise<void> => {
+  if (!req.userId) {
+    res.status(401).json({ error: "Authentication required" });
+    return;
+  }
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(404).json({ error: "Appointment not found" });
+    return;
+  }
+
+  const [existing] = await db
+    .select({
+      id: appointmentsTable.id,
+      closerUserId: appointmentsTable.closerUserId,
+      createdByUserId: appointmentsTable.createdByUserId,
+    })
+    .from(appointmentsTable)
+    .where(eq(appointmentsTable.id, id))
+    .limit(1);
+
+  if (!existing) {
+    res.status(404).json({ error: "Appointment not found" });
+    return;
+  }
+
+  const isManager = canSeeAllReps(req.userRole);
+  const isCloser = existing.closerUserId === req.userId;
+  const isCreator = existing.createdByUserId === req.userId;
+
+  if (!isManager && !isCloser && !isCreator) {
+    res.status(403).json({ error: "Not authorized to cancel this appointment" });
+    return;
+  }
+
+  await db
+    .update(appointmentsTable)
+    .set({ status: "cancelled", updatedAt: new Date() })
+    .where(eq(appointmentsTable.id, id));
+
+  res.status(204).end();
+});
+
+export default router;

@@ -362,6 +362,46 @@ export interface TeamData {
   pendingInvites: PendingInvite[];
 }
 
+// --- Calendar / Appointments / Availability types ---
+export type AvailabilityWindow = "morning" | "afternoon" | "evening";
+
+export interface AvailabilitySlot {
+  id: number;
+  dayOfWeek: number; // 0=Sun .. 6=Sat
+  window: AvailabilityWindow;
+}
+
+export interface UnavailabilityBlock {
+  id: number;
+  userId: number;
+  startAt: string;
+  endAt: string;
+  reason: string | null;
+}
+
+export type AppointmentStatus = "scheduled" | "completed" | "cancelled" | "no_show" | "rescheduled";
+
+export interface Appointment {
+  id: number;
+  homeVisitId: number | null;
+  homeId: number | null;
+  closerUserId: number | null;
+  closerName: string | null;
+  scheduledAt: string;
+  durationMinutes: number;
+  status: AppointmentStatus;
+  locationAddress: string | null;
+  notes: string | null;
+  createdByUserId: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AppointmentConflict {
+  available: boolean;
+  reasons: string[];
+}
+
 export interface InviteResult {
   inviteId: number;
   username: string;
@@ -607,4 +647,78 @@ export const api = {
 
   revokeInvite: (inviteId: number) =>
     fetchAPI<void>(`/manager/invites/${inviteId}`, { method: "DELETE" }),
+
+  // --- Calendar: Appointments ---
+  getAppointments: (params?: {
+    closerUserId?: number;
+    status?: AppointmentStatus;
+    from?: string;
+    to?: string;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.closerUserId != null) qs.set("closerUserId", String(params.closerUserId));
+    if (params?.status) qs.set("status", params.status);
+    if (params?.from) qs.set("from", params.from);
+    if (params?.to) qs.set("to", params.to);
+    const q = qs.toString();
+    return fetchAPI<Appointment[]>(`/appointments${q ? `?${q}` : ""}`);
+  },
+
+  getAppointment: (id: number) => fetchAPI<Appointment>(`/appointments/${id}`),
+
+  createAppointment: (data: {
+    homeVisitId: number;
+    closerUserId?: number;
+    scheduledAt: string;
+    durationMinutes?: number;
+    notes?: string;
+  }) =>
+    fetchAPI<{ appointment: Appointment; conflict: AppointmentConflict | null }>("/appointments", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  updateAppointment: (
+    id: number,
+    data: {
+      closerUserId?: number | null;
+      scheduledAt?: string;
+      durationMinutes?: number;
+      status?: AppointmentStatus;
+      notes?: string | null;
+    },
+  ) =>
+    fetchAPI<{ appointment: Appointment; conflict: AppointmentConflict | null }>(
+      `/appointments/${id}`,
+      { method: "PATCH", body: JSON.stringify(data) },
+    ),
+
+  cancelAppointment: (id: number) =>
+    fetchAPI<void>(`/appointments/${id}`, { method: "DELETE" }),
+
+  // --- Calendar: Availability ---
+  getAvailability: (userId?: number) =>
+    fetchAPI<AvailabilitySlot[]>(userId ? `/availability/${userId}` : "/availability"),
+
+  updateAvailability: (slots: { dayOfWeek: number; window: AvailabilityWindow }[]) =>
+    fetchAPI<AvailabilitySlot[]>("/availability", {
+      method: "PUT",
+      body: JSON.stringify({ slots }),
+    }),
+
+  getUnavailability: (userId?: number) => {
+    const qs = new URLSearchParams();
+    if (userId != null) qs.set("userId", String(userId));
+    const q = qs.toString();
+    return fetchAPI<UnavailabilityBlock[]>(`/unavailability${q ? `?${q}` : ""}`);
+  },
+
+  addUnavailability: (data: { startAt: string; endAt: string; reason?: string }) =>
+    fetchAPI<UnavailabilityBlock>("/unavailability", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  removeUnavailability: (id: number) =>
+    fetchAPI<void>(`/unavailability/${id}`, { method: "DELETE" }),
 };
