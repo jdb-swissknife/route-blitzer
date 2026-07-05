@@ -2,7 +2,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Bell, Check, X, Sparkles, MapPin, Calendar, Lightbulb } from "lucide-react";
+import { Bell, Check, X, Sparkles, MapPin, Calendar, Lightbulb, Zap } from "lucide-react";
 import { useLocation } from "wouter";
 import {
   useSuggestionStream,
@@ -10,6 +10,8 @@ import {
   useUpdateSuggestionStatus,
   type Suggestion,
 } from "@/hooks/use-suggestions";
+import { useSession } from "@/lib/use-session";
+import { fetchAPI } from "@/lib/api";
 import { formatDistanceToNow } from "date-fns";
 import { useState, useMemo, useCallback } from "react";
 
@@ -155,6 +157,30 @@ export function CoachingFeed() {
     return groups;
   }, [filtered]);
 
+  const { session } = useSession();
+  const isManager = session?.role === "manager";
+  const [running, setRunning] = useState(false);
+  const [runResult, setRunResult] = useState<string | null>(null);
+  const handleRunCoaching = useCallback(async () => {
+    setRunning(true);
+    setRunResult(null);
+    try {
+      const res = await fetchAPI<{ results: Array<{ rep: string; coaching: string; debrief: string; pattern?: string }> }>(
+        "/coach/run-coaching",
+        { method: "POST" },
+      );
+      const summary = res.results
+        .map((r) => `${r.rep}: ${r.coaching}${r.pattern ? ` (${r.pattern})` : ""}`)
+        .join(", ");
+      setRunResult(summary || "No reps found");
+      refetch();
+    } catch (err) {
+      setRunResult(`Error: ${err instanceof Error ? err.message : "failed"}`);
+    } finally {
+      setRunning(false);
+    }
+  }, [refetch]);
+
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
@@ -252,6 +278,24 @@ export function CoachingFeed() {
                 />
               ))}
         </div>
+
+        {isManager && (
+          <div className="mt-6 border-t pt-4 space-y-2">
+            <Button
+              size="sm"
+              variant="outline"
+              className="w-full"
+              disabled={running}
+              onClick={() => void handleRunCoaching()}
+            >
+              <Zap className="h-3.5 w-3.5 mr-1.5" />
+              {running ? "Running..." : "Run coaching now"}
+            </Button>
+            {runResult && (
+              <p className="text-[11px] text-muted-foreground text-center">{runResult}</p>
+            )}
+          </div>
+        )}
       </SheetContent>
     </Sheet>
   );

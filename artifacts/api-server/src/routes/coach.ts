@@ -1,7 +1,8 @@
 import { Router, type IRouter, type Request } from "express";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { db, homeTasksTable, homeVisitsTable, neighborhoodsTable, usersTable } from "@workspace/db";
-import { canSeeAllReps, sessionContext } from "../middlewares/local-auth";
+import { canSeeAllReps, requireManager, sessionContext, requireAuth } from "../middlewares/local-auth";
+import { runCoachingForRep, runCoachingAll } from "../lib/coaching-runner";
 
 const router: IRouter = Router();
 
@@ -268,6 +269,25 @@ router.get("/coach/visits", sessionContext, async (req, res): Promise<void> => {
     visits,
     generatedAt: new Date().toISOString(),
   });
+});
+
+// POST /api/coach/run-coaching  (manager only)
+// Manually trigger the coaching agent for all reps or a single rep.
+router.post("/coach/run-coaching", requireAuth, requireManager, async (req, res): Promise<void> => {
+  const repName = typeof req.query.repName === "string" ? req.query.repName.trim() : null;
+  const now = new Date();
+
+  try {
+    const results = repName
+      ? [await runCoachingForRep(repName, now)]
+      : await runCoachingAll(now);
+    res.json({ triggered: true, results, generatedAt: now.toISOString() });
+  } catch (err) {
+    res.status(500).json({
+      error: "Coaching run failed",
+      detail: err instanceof Error ? err.message : String(err),
+    });
+  }
 });
 
 export default router;
