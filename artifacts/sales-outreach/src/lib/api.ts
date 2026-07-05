@@ -148,6 +148,7 @@ export interface ManagerZone {
   neighborhoodCount: number;
   estimatedKnocks: number;
   neighborhoods: ManagerZoneNeighborhood[];
+  hullPolygon: number[][] | null;
 }
 
 export interface RouteStop {
@@ -381,6 +382,8 @@ export const api = {
   },
 
   getNeighborhood: (id: number) => fetchAPI<Neighborhood & { visits: HomeVisit[] }>(`/neighborhoods/${id}`),
+
+  getMyZones: () => fetchAPI<{ zones: ManagerZone[] }>("/my-zones"),
 
   getNeighborhoodAssignments: (id: number) =>
     fetchAPI<NeighborhoodAssignmentSummary>(`/neighborhoods/${id}/assignments`),

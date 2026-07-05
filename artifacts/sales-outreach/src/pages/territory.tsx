@@ -16,6 +16,13 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   AlertTriangle,
   Calendar,
   CheckCircle2,
@@ -166,6 +173,20 @@ function ManagerZonesMap({ zones }: { zones: ManagerZone[] }) {
       }))),
   }), [zones]);
 
+  const hullGeoJson = useMemo(() => ({
+    type: "FeatureCollection" as const,
+    features: zones
+      .filter((z) => z.hullPolygon && z.hullPolygon.length >= 3)
+      .map((z) => ({
+        type: "Feature" as const,
+        properties: { zoneName: z.name, zoneColor: z.color },
+        geometry: {
+          type: "Polygon" as const,
+          coordinates: [[...z.hullPolygon!, z.hullPolygon![0]]],
+        },
+      })),
+  }), [zones]);
+
   useEffect(() => {
     if (!mapContainer.current || mapRef.current) return;
 
@@ -191,6 +212,32 @@ function ManagerZonesMap({ zones }: { zones: ManagerZone[] }) {
     popupRef.current = new maplibregl.Popup({ closeButton: false, closeOnClick: true });
 
     map.on("load", () => {
+      map.addSource("zone-hulls", {
+        type: "geojson",
+        data: hullGeoJson,
+      });
+
+      map.addLayer({
+        id: "zone-hull-fill",
+        type: "fill",
+        source: "zone-hulls",
+        paint: {
+          "fill-color": ["get", "zoneColor"],
+          "fill-opacity": 0.18,
+        },
+      });
+
+      map.addLayer({
+        id: "zone-hull-outline",
+        type: "line",
+        source: "zone-hulls",
+        paint: {
+          "line-color": ["get", "zoneColor"],
+          "line-width": 1.5,
+          "line-opacity": 0.6,
+        },
+      });
+
       map.addSource("manager-zones", {
         type: "geojson",
         data: geojson,
@@ -255,7 +302,7 @@ function ManagerZonesMap({ zones }: { zones: ManagerZone[] }) {
       mapRef.current = null;
       hasFitRef.current = false;
     };
-  }, [geojson]);
+  }, [geojson, hullGeoJson]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -263,6 +310,9 @@ function ManagerZonesMap({ zones }: { zones: ManagerZone[] }) {
     const source = map.getSource("manager-zones") as maplibregl.GeoJSONSource | undefined;
     if (!source) return;
     source.setData(geojson);
+
+    const hullSource = map.getSource("zone-hulls") as maplibregl.GeoJSONSource | undefined;
+    hullSource?.setData(hullGeoJson);
 
     if (!hasFitRef.current && geojson.features.length > 1) {
       const bounds = geojson.features.reduce((acc, feature) => {
@@ -272,12 +322,22 @@ function ManagerZonesMap({ zones }: { zones: ManagerZone[] }) {
       map.fitBounds(bounds, { padding: 52, maxZoom: 12, duration: 0 });
       hasFitRef.current = true;
     }
-  }, [geojson]);
+  }, [geojson, hullGeoJson]);
 
   return <div ref={mapContainer} className="h-80 w-full overflow-hidden rounded-xl border border-slate-200 sm:h-[28rem]" />;
 }
 
-function ZonePlanningBuckets({ zones, isLoading }: { zones: ManagerZone[]; isLoading: boolean }) {
+function ZonePlanningBuckets({
+  zones,
+  isLoading,
+  reps,
+  onOwnerChange,
+}: {
+  zones: ManagerZone[];
+  isLoading: boolean;
+  reps: { id: number; name: string }[];
+  onOwnerChange: (zoneId: number, repUserId: number | null) => void;
+}) {
   const sortedZones = useMemo(() => [...zones].sort((a, b) => a.sortOrder - b.sortOrder), [zones]);
   const summary = useMemo(() => ({
     zones: sortedZones.length,
@@ -352,7 +412,28 @@ function ZonePlanningBuckets({ zones, isLoading }: { zones: ManagerZone[]; isLoa
                 </div>
                 <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
                   <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Zone owner</p>
-                  <p className="font-medium text-slate-900">{zone.ownerRep?.name ?? "Unassigned"}</p>
+                  <Select
+                    value={zone.ownerRep ? String(zone.ownerRep.userId) : "__unassigned__"}
+                    onValueChange={(val) => {
+                      if (val === "__unassigned__") {
+                        onOwnerChange(zone.id, null);
+                      } else {
+                        onOwnerChange(zone.id, Number(val));
+                      }
+                    }}
+                  >
+                    <SelectTrigger className="mt-0.5 h-8 w-44 border-slate-200 bg-white px-2 text-sm font-medium">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__unassigned__" className="text-slate-400">Unassigned</SelectItem>
+                      {reps.map((rep) => (
+                        <SelectItem key={rep.id} value={String(rep.id)}>
+                          {rep.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
 
@@ -584,6 +665,29 @@ function ManagerTerritoryControl() {
     queryKey: ["manager-zones"],
     queryFn: () => api.getManagerZones(),
   });
+  const { data: teamData } = useQuery({
+    queryKey: ["team-data"],
+    queryFn: () => api.getTeamData(),
+  });
+
+  const zoneOwnerMutation = useMutation({
+    mutationFn: ({ zoneId, repUserId }: { zoneId: number; repUserId: number | null }) =>
+      api.setZoneOwner(zoneId, repUserId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["manager-zones"] });
+    },
+  });
+
+  const reps = useMemo(() => {
+    const all = teamData?.users ?? [];
+    return all
+      .filter((u) => u.role === "rep" && !u.deactivatedAt)
+      .map((u) => ({ id: u.id, name: `${u.firstName} ${u.lastName}`.trim() }));
+  }, [teamData]);
+
+  const handleOwnerChange = (zoneId: number, repUserId: number | null) => {
+    zoneOwnerMutation.mutate({ zoneId, repUserId });
+  };
 
   const overrideMutation = useMutation({
     mutationFn: ({ neighborhoodId, status }: { neighborhoodId: number; status: TerritoryCoverage["overrideStatus"] }) =>
@@ -635,7 +739,12 @@ function ManagerTerritoryControl() {
         </p>
       </div>
 
-      <ZonePlanningBuckets zones={zones} isLoading={zonesLoading} />
+      <ZonePlanningBuckets
+        zones={zones}
+        isLoading={zonesLoading}
+        reps={reps}
+        onOwnerChange={handleOwnerChange}
+      />
 
       <div>
         <h2 className="text-lg font-semibold text-slate-900">Neighborhood controls</h2>
@@ -869,141 +978,94 @@ function RepTerritoryMap({ neighborhoods }: { neighborhoods: Neighborhood[] }) {
   return <div ref={mapContainer} className="h-80 w-full overflow-hidden rounded-xl border border-slate-200 sm:h-96" />;
 }
 
-function RepTerritoryExplorer() {
-  const [zipFilter, setZipFilter] = useState<string>("");
-  const [tierFilter, setTierFilter] = useState<string>("");
+function RepZoneView({ zones }: { zones: ManagerZone[] }) {
+  const sortedZones = useMemo(() => [...zones].sort((a, b) => a.sortOrder - b.sortOrder), [zones]);
 
-  const { data: neighborhoods, isLoading } = useQuery({
-    queryKey: ["neighborhoods", zipFilter, tierFilter],
-    queryFn: () => {
-      const params: { zip?: string; tier?: string } = {};
-      if (zipFilter) params.zip = zipFilter;
-      if (tierFilter) params.tier = tierFilter;
-      return api.getNeighborhoods(params);
-    },
+  return (
+    <div className="space-y-5">
+      <ManagerZonesMap zones={sortedZones} />
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        {sortedZones.map((zone) => (
+          <Card key={zone.id} className="overflow-hidden border-slate-200">
+            <div className="h-2" style={{ backgroundColor: zone.color }} />
+            <div className="space-y-4 p-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="h-3 w-3 rounded-full" style={{ backgroundColor: zone.color }} />
+                    <h2 className="text-lg font-semibold text-slate-900">{zone.name}</h2>
+                    <Badge variant="outline" className="border-slate-200 bg-slate-50 text-slate-700">
+                      {zone.status}
+                    </Badge>
+                  </div>
+                  <p className="mt-1 text-sm text-slate-500">{zone.neighborhoodCount} neighborhoods</p>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+                  <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Estimated knocks</p>
+                  <p className="text-lg font-semibold text-slate-900">{formatCount(zone.estimatedKnocks)}</p>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Neighborhood detail</p>
+                {zone.neighborhoods.map((nb) => {
+                  const tier = TIER_LABEL[nb.scoreTier] || TIER_LABEL.skip;
+                  return (
+                    <Link key={nb.id} href={`/neighborhoods/${nb.id}`}>
+                      <div className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 transition-shadow hover:shadow-sm">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-sm font-bold text-white" style={{ backgroundColor: zone.color }}>
+                          {nb.knockScore ?? "--"}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="truncate font-medium text-slate-900">{nb.name}</p>
+                            <Badge variant="outline" className={`shrink-0 ${tier.color}`}>{tier.label}</Badge>
+                          </div>
+                          <p className="mt-1 text-xs text-slate-500">
+                            Zip {nb.zip} - {formatCount(nb.estimatedKnocks)} estimated knocks
+                          </p>
+                        </div>
+                        <ChevronRight className="h-5 w-5 shrink-0 text-slate-300" />
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function RepTerritoryExplorer() {
+  const { data: zonesData, isLoading } = useQuery({
+    queryKey: ["my-zones"],
+    queryFn: () => api.getMyZones(),
   });
 
-  const grouped = (neighborhoods || []).reduce(
-    (acc, nb) => {
-      if (!acc[nb.zip]) acc[nb.zip] = [];
-      acc[nb.zip].push(nb);
-      return acc;
-    },
-    {} as Record<string, NonNullable<typeof neighborhoods>>,
-  );
+  const zones = zonesData?.zones ?? [];
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Territory</h1>
+        <h1 className="text-2xl font-bold text-slate-900">My Territory</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Scored neighborhoods and drill-down access. Assignment rules still apply when logging doors.
+          Your assigned zones and neighborhoods. Click a neighborhood to start knocking.
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 text-xs">
-        <span className="font-medium text-slate-600">Legend:</span>
-        {Object.entries(TIER_MARKER_COLOR).map(([tier, color]) => (
-          <span key={tier} className="flex items-center gap-1.5 capitalize text-slate-600">
-            <span className="h-3 w-3 rounded-full" style={{ backgroundColor: color }} />
-            {tier}
-          </span>
-        ))}
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        <select
-          className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
-          value={zipFilter}
-          onChange={(e) => setZipFilter(e.target.value)}
-        >
-          <option value="">All Zips</option>
-          {ATLANTA_ZIPS.map((z) => (
-            <option key={z} value={z}>{z}</option>
-          ))}
-        </select>
-        <select
-          className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
-          value={tierFilter}
-          onChange={(e) => setTierFilter(e.target.value)}
-        >
-          <option value="">All Tiers</option>
-          <option value="priority">Priority</option>
-          <option value="strong">Strong</option>
-          <option value="backup">Backup</option>
-          <option value="skip">Skip</option>
-        </select>
-        {(zipFilter || tierFilter) && (
-          <Button variant="ghost" size="sm" onClick={() => { setZipFilter(""); setTierFilter(""); }}>
-            Clear
-          </Button>
-        )}
-      </div>
-
       {isLoading ? (
-        <div className="space-y-3">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-20 w-full" />
-          ))}
-        </div>
-      ) : !neighborhoods || neighborhoods.length === 0 ? (
+        <Skeleton className="h-[28rem] w-full" />
+      ) : zones.length === 0 ? (
         <Card className="p-8 text-center border-dashed">
           <MapPin className="mx-auto mb-2 h-10 w-10 text-slate-300" />
-          <p className="text-slate-500">No neighborhoods found with the current filters.</p>
+          <p className="text-slate-500">No zones assigned to you yet. Ask your manager to assign a zone.</p>
         </Card>
       ) : (
-        <div className="space-y-6">
-          <RepTerritoryMap neighborhoods={neighborhoods} />
-          {Object.entries(grouped)
-            .sort(([a], [b]) => a.localeCompare(b))
-            .map(([zip, nbhds]) => (
-              <div key={zip}>
-                <div className="mb-2 flex items-center gap-2">
-                  <h2 className="font-semibold text-slate-700">Zip {zip}</h2>
-                  <Badge variant="secondary">{nbhds!.length} neighborhoods</Badge>
-                </div>
-                <div className="space-y-2">
-                  {nbhds!.sort((a, b) => b.knockScore - a.knockScore).map((nb) => {
-                    const tier = TIER_LABEL[nb.scoreTier] || TIER_LABEL.skip;
-                    return (
-                      <Link key={nb.id} href={`/neighborhoods/${nb.id}`}>
-                        <Card className="flex cursor-pointer items-center gap-3 p-3 transition-shadow hover:shadow-md">
-                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-slate-900 font-bold text-white">
-                            {nb.knockScore}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2">
-                              <p className="truncate font-medium text-slate-900">{nb.name}</p>
-                              <Badge variant="outline" className={`shrink-0 ${tier.color}`}>{tier.label}</Badge>
-                            </div>
-                            <div className="mt-1 flex flex-wrap gap-1.5 text-xs text-slate-500">
-                              {nb.yearBuiltAvg && (
-                                <span className="flex items-center gap-0.5">
-                                  <Calendar className="h-3 w-3" /> {nb.yearBuiltAvg}
-                                </span>
-                              )}
-                              {nb.isGas && (
-                                <span className="flex items-center gap-0.5 text-orange-600">
-                                  <Flame className="h-3 w-3" /> Gas
-                                </span>
-                              )}
-                              {nb.medianIncome && (
-                                <span className="flex items-center gap-0.5">
-                                  <DollarSign className="h-3 w-3" /> ${(nb.medianIncome / 1000).toFixed(0)}K
-                                </span>
-                              )}
-                              <span>{nb.doorsKnocked} knocked</span>
-                            </div>
-                          </div>
-                          <ChevronRight className="h-5 w-5 shrink-0 text-slate-300" />
-                        </Card>
-                      </Link>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-        </div>
+        <RepZoneView zones={zones} />
       )}
     </div>
   );

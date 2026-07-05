@@ -35,9 +35,41 @@ export interface ManagerZoneSummary {
   neighborhoodCount: number;
   estimatedKnocks: number;
   neighborhoods: ZoneNeighborhoodSummary[];
+  hullPolygon: number[][] | null;
 }
 
 type DbLike = Pick<typeof db, "select" | "update" | "insert" | "delete">;
+
+// Andrew's monotone chain convex hull.
+// Points are [lng, lat] pairs. Returns ordered hull ring (closed).
+function convexHull(points: number[][]): number[][] {
+  if (points.length < 3) return points;
+  const pts = [...points].sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]));
+  const cross = (o: number[], a: number[], b: number[]): number =>
+    (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower: number[][] = [];
+  for (const p of pts) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2]!, lower[lower.length - 1]!, p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  const upper: number[][] = [];
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const p = pts[i]!;
+    while (upper.length >= 2 && cross(upper[upper.length - 2]!, upper[upper.length - 1]!, p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  lower.pop();
+  upper.pop();
+  return lower.concat(upper);
+}
+
+function computeZoneHull(neighborhoods: ZoneNeighborhoodSummary[]): number[][] | null {
+  const pts = neighborhoods
+    .filter((nb) => nb.latitude != null && nb.longitude != null)
+    .map((nb) => [nb.longitude!, nb.latitude!]);
+  if (pts.length < 3) return null;
+  return convexHull(pts);
+}
 
 function getRepInitials(name: string | null | undefined): string | null {
   if (!name) return null;
@@ -125,6 +157,7 @@ export async function buildManagerZoneRows(options?: {
       neighborhoodCount: 0,
       estimatedKnocks: 0,
       neighborhoods: [],
+      hullPolygon: null,
     };
 
     if (row.neighborhoodId && row.neighborhoodName) {
@@ -144,6 +177,10 @@ export async function buildManagerZoneRows(options?: {
     }
 
     zones.set(row.zoneId, existing);
+  }
+
+  for (const zone of zones.values()) {
+    zone.hullPolygon = computeZoneHull(zone.neighborhoods);
   }
 
   return [...zones.values()];
