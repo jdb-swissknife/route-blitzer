@@ -2,6 +2,7 @@ import { Link, useLocation } from "wouter";
 import { MapPin, Map as MapIcon, ClipboardList, BarChart3, GraduationCap, LogOut } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useSession } from "@/lib/use-session";
+import { CoachingFeed } from "@/components/coaching-feed";
 
 type NavItem = {
   path: string;
@@ -104,6 +105,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               <GraduationCap className="h-4 w-4" />
               <span className="hidden sm:inline">Coach</span>
             </a>
+            <CoachingFeed />
             <UserBadge />
           </nav>
         </div>

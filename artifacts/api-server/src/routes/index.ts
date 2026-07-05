@@ -11,6 +11,8 @@ import mediaRouter from "./media";
 import geocodeRouter from "./geocode";
 import managerRouter from "./manager";
 import coachRouter from "./coach";
+import agentRouter from "./agent";
+import suggestionsRouter from "./suggestions";
 import neighborhoodAssignmentsRouter from "./neighborhood-assignments";
 import { requireAuth } from "../middlewares/local-auth";
 
@@ -20,11 +22,15 @@ const router: IRouter = Router();
 router.use(healthRouter);
 router.use(coachRouter);
 
+// Agent API surface (API-key auth applied inside agent router)
+router.use(agentRouter);
+
 // Auth routes (requireAuth applied inside for /auth/me)
 router.use(authRouter);
 
 // All app routes below require a valid session
 router.use(requireAuth);
+router.use(suggestionsRouter);
 router.use(neighborhoodsRouter);
 router.use(routePlansRouter);
 router.use(homesRouter);
