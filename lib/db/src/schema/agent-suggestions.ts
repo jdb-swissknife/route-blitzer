@@ -17,7 +17,7 @@ export const agentSuggestionsTable = pgTable(
     externalId: text("external_id"),
     /** References agent_runs.id when from a tracked run */
     agentRunId: integer("agent_run_id"),
-    /** callback_reminder | coaching | debrief | nearby_prospect | other */
+    /** callback_reminder | coaching | debrief | closer_handoff | nearby_prospect | other */
     type: text("type").notNull().default("other"),
     title: text("title").notNull(),
     body: text("body").notNull(),

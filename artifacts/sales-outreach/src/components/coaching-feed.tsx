@@ -2,7 +2,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Bell, Check, X, Sparkles, MapPin, Calendar, Lightbulb, Zap } from "lucide-react";
+import { Bell, Check, X, Sparkles, MapPin, Calendar, Lightbulb, Zap, FileText } from "lucide-react";
 import { useLocation } from "wouter";
 import {
   useSuggestionStream,
@@ -17,6 +17,7 @@ import { useState, useMemo, useCallback } from "react";
 
 const TYPE_META: Record<string, { icon: typeof Sparkles; color: string; label: string }> = {
   coaching: { icon: Lightbulb, color: "text-violet-500", label: "Coaching" },
+  closer_handoff: { icon: FileText, color: "text-cyan-500", label: "Closer Brief" },
   callback_reminder: { icon: Calendar, color: "text-amber-500", label: "Callback" },
   nearby_prospect: { icon: MapPin, color: "text-blue-500", label: "Nearby" },
   debrief: { icon: Sparkles, color: "text-emerald-500", label: "Debrief" },
@@ -102,7 +103,7 @@ function SuggestionCard({
   );
 }
 
-const GROUP_ORDER = ["coaching", "callback_reminder", "nearby_prospect", "debrief", "other"];
+const GROUP_ORDER = ["closer_handoff", "coaching", "callback_reminder", "nearby_prospect", "debrief", "other"];
 
 export function CoachingFeed() {
   const { suggestions, isLoading, refetch } = useSuggestions();

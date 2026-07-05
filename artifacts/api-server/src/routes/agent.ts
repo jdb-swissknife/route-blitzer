@@ -147,7 +147,7 @@ const CreateSuggestionBody = z.object({
   externalId: z.string().max(200).optional(),
   agentRunId: z.number().int().positive().optional(),
   type: z
-    .enum(["callback_reminder", "nearby_prospect", "coaching", "debrief", "other"])
+    .enum(["callback_reminder", "nearby_prospect", "coaching", "debrief", "closer_handoff", "other"])
     .default("other"),
   title: z.string().min(1).max(200),
   body: z.string().min(1).max(5000),

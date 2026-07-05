@@ -20,6 +20,7 @@ import {
 } from "@workspace/db";
 import { suggestionBus } from "./suggestion-bus";
 import { generateVisitCoaching } from "./llm-coaching";
+import { generateCloserHandoff } from "./llm-handoff";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -43,6 +44,7 @@ export interface RepRunResult {
   rep: string;
   reviewed: number;
   coached: number;
+  handoffs: number;
   skipped: number;
 }
 
@@ -80,7 +82,7 @@ export async function runCoachingForRep(
     .orderBy(desc(homeVisitsTable.visitedAt))
     .limit(30);
 
-  const result: RepRunResult = { rep: repName, reviewed: 0, coached: 0, skipped: 0 };
+  const result: RepRunResult = { rep: repName, reviewed: 0, coached: 0, handoffs: 0, skipped: 0 };
 
   for (const visit of visits) {
     // Skip visits with no notes -- nothing to coach on
@@ -166,6 +168,75 @@ export async function runCoachingForRep(
         .where(eq(agentRunsTable.id, run.id));
 
       result.coached++;
+
+      // --- Closer handoff for booked visits ---
+      if (visit.outcome === "book") {
+        try {
+          const handoff = await generateCloserHandoff(visit);
+          if (handoff) {
+            const handoffDedupeKey = `closer-handoff:${visit.visitId}`;
+            const [handoffRun] = await db
+              .insert(agentRunsTable)
+              .values({
+                eventType: "closer_handoff",
+                eventId: `closer-handoff:${repName}:${visit.visitId}`,
+                status: "completed",
+                startedAt: now,
+                finishedAt: new Date(),
+              })
+              .returning();
+
+            const [handoffCard] = await db
+              .insert(agentSuggestionsTable)
+              .values({
+                type: "closer_handoff",
+                title: handoff.title,
+                body: handoff.body,
+                repName,
+                priority: "high",
+                dedupeKey: handoffDedupeKey,
+                agentRunId: handoffRun.id,
+                source: "agent",
+                data: {
+                  visitId: visit.visitId,
+                  outcome: visit.outcome,
+                  contactName: visit.contactName,
+                  streetAddress: visit.streetAddress,
+                  neighborhoodName: visit.neighborhoodName,
+                  systemSummary: handoff.systemSummary,
+                  homeownerPriorities: handoff.homeownerPriorities,
+                  objections: handoff.objections,
+                  recommendedApproach: handoff.recommendedApproach,
+                },
+              })
+              .onConflictDoUpdate({
+                target: agentSuggestionsTable.dedupeKey,
+                set: {
+                  title: handoff.title,
+                  body: handoff.body,
+                  agentRunId: handoffRun.id,
+                  data: {
+                    visitId: visit.visitId,
+                    outcome: visit.outcome,
+                    contactName: visit.contactName,
+                    streetAddress: visit.streetAddress,
+                    neighborhoodName: visit.neighborhoodName,
+                    systemSummary: handoff.systemSummary,
+                    homeownerPriorities: handoff.homeownerPriorities,
+                    objections: handoff.objections,
+                    recommendedApproach: handoff.recommendedApproach,
+                  },
+                },
+              })
+              .returning();
+
+            suggestionBus.publish(handoffCard);
+            result.handoffs++;
+          }
+        } catch {
+          // Closer handoff is best-effort; don't fail the coaching run
+        }
+      }
     } catch (err) {
       await db
         .update(agentRunsTable)
