@@ -150,10 +150,13 @@ router.get("/appointments", async (req, res): Promise<void> => {
       homeId: appointmentsTable.homeId,
       closerUserId: appointmentsTable.closerUserId,
       closerName: usersTable.username,
+      closerFirstName: usersTable.firstName,
+      closerLastName: usersTable.lastName,
       scheduledAt: appointmentsTable.scheduledAt,
       durationMinutes: appointmentsTable.durationMinutes,
       status: appointmentsTable.status,
       locationAddress: appointmentsTable.locationAddress,
+      contactName: homeVisitsTable.contactName,
       notes: appointmentsTable.notes,
       createdByUserId: appointmentsTable.createdByUserId,
       createdAt: appointmentsTable.createdAt,
@@ -161,6 +164,7 @@ router.get("/appointments", async (req, res): Promise<void> => {
     })
     .from(appointmentsTable)
     .leftJoin(usersTable, eq(appointmentsTable.closerUserId, usersTable.id))
+    .leftJoin(homeVisitsTable, eq(appointmentsTable.homeVisitId, homeVisitsTable.id))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(appointmentsTable.scheduledAt));
 
@@ -262,10 +266,13 @@ router.get("/appointments/:id", async (req, res): Promise<void> => {
       homeId: appointmentsTable.homeId,
       closerUserId: appointmentsTable.closerUserId,
       closerName: usersTable.username,
+      closerFirstName: usersTable.firstName,
+      closerLastName: usersTable.lastName,
       scheduledAt: appointmentsTable.scheduledAt,
       durationMinutes: appointmentsTable.durationMinutes,
       status: appointmentsTable.status,
       locationAddress: appointmentsTable.locationAddress,
+      contactName: homeVisitsTable.contactName,
       notes: appointmentsTable.notes,
       createdByUserId: appointmentsTable.createdByUserId,
       createdAt: appointmentsTable.createdAt,
@@ -273,6 +280,7 @@ router.get("/appointments/:id", async (req, res): Promise<void> => {
     })
     .from(appointmentsTable)
     .leftJoin(usersTable, eq(appointmentsTable.closerUserId, usersTable.id))
+    .leftJoin(homeVisitsTable, eq(appointmentsTable.homeVisitId, homeVisitsTable.id))
     .where(eq(appointmentsTable.id, id))
     .limit(1);
 

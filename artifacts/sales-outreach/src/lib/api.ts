@@ -387,10 +387,13 @@ export interface Appointment {
   homeId: number | null;
   closerUserId: number | null;
   closerName: string | null;
+  closerFirstName: string | null;
+  closerLastName: string | null;
   scheduledAt: string;
   durationMinutes: number;
   status: AppointmentStatus;
   locationAddress: string | null;
+  contactName: string | null;
   notes: string | null;
   createdByUserId: number;
   createdAt: string;
