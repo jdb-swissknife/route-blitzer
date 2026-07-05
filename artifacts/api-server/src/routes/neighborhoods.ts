@@ -9,6 +9,7 @@ import {
 } from "@workspace/db";
 import { zonesTable, zoneNeighborhoodsTable } from "../../../../lib/db/src/schema/zones";
 import { buildManagerZoneRows, type ManagerZoneSummary } from "../lib/zones";
+import { getNeighborhoodHull } from "../lib/parcel-hulls";
 
 const router: IRouter = Router();
 
@@ -76,7 +77,7 @@ router.get("/neighborhoods", async (req, res): Promise<void> => {
   res.json(neighborhoods);
 });
 
-// Get single neighborhood with visit history
+// Get single neighborhood with visit history, hull polygon, and zone color
 router.get("/neighborhoods/:id", async (req, res): Promise<void> => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) {
@@ -111,7 +112,27 @@ router.get("/neighborhoods/:id", async (req, res): Promise<void> => {
     .where(eq(homeVisitsTable.neighborhoodId, id))
     .orderBy(desc(homeVisitsTable.visitedAt));
 
-  res.json({ ...neighborhood, visits });
+  // Look up zone color for this neighborhood
+  const [zoneLink] = await db
+    .select({
+      zoneId: zoneNeighborhoodsTable.zoneId,
+      zoneColor: zonesTable.color,
+      zoneName: zonesTable.name,
+    })
+    .from(zoneNeighborhoodsTable)
+    .innerJoin(zonesTable, eq(zoneNeighborhoodsTable.zoneId, zonesTable.id))
+    .where(eq(zoneNeighborhoodsTable.neighborhoodId, id));
+
+  // Look up parcel hull for this neighborhood
+  const hull = getNeighborhoodHull(neighborhood.name);
+
+  res.json({
+    ...neighborhood,
+    visits,
+    hull: hull,
+    zoneColor: zoneLink?.zoneColor ?? null,
+    zoneName: zoneLink?.zoneName ?? null,
+  });
 });
 
 // Create neighborhood

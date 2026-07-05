@@ -173,7 +173,7 @@ function ManagerZonesMap({ zones }: { zones: ManagerZone[] }) {
       }))),
   }), [zones]);
 
-  const hullGeoJson = useMemo(() => ({
+  const zoneHullGeoJson = useMemo(() => ({
     type: "FeatureCollection" as const,
     features: zones
       .filter((z) => z.hullPolygon && z.hullPolygon.length >= 3)
@@ -185,6 +185,27 @@ function ManagerZonesMap({ zones }: { zones: ManagerZone[] }) {
           coordinates: [[...z.hullPolygon!, z.hullPolygon![0]]],
         },
       })),
+  }), [zones]);
+
+  const nbHullGeoJson = useMemo(() => ({
+    type: "FeatureCollection" as const,
+    features: zones.flatMap((z) =>
+      z.neighborhoods
+        .filter((nb) => nb.hull && nb.hull.length >= 3)
+        .map((nb) => ({
+          type: "Feature" as const,
+          properties: {
+            id: nb.id,
+            name: nb.name,
+            zoneName: z.name,
+            zoneColor: z.color,
+          },
+          geometry: {
+            type: "Polygon" as const,
+            coordinates: [[...nb.hull!, nb.hull![0]]],
+          },
+        })),
+    ),
   }), [zones]);
 
   useEffect(() => {
@@ -212,9 +233,10 @@ function ManagerZonesMap({ zones }: { zones: ManagerZone[] }) {
     popupRef.current = new maplibregl.Popup({ closeButton: false, closeOnClick: true });
 
     map.on("load", () => {
+      // Zone-level hull (from centroid outline)
       map.addSource("zone-hulls", {
         type: "geojson",
-        data: hullGeoJson,
+        data: zoneHullGeoJson,
       });
 
       map.addLayer({
@@ -223,7 +245,7 @@ function ManagerZonesMap({ zones }: { zones: ManagerZone[] }) {
         source: "zone-hulls",
         paint: {
           "fill-color": ["get", "zoneColor"],
-          "fill-opacity": 0.18,
+          "fill-opacity": 0.1,
         },
       });
 
@@ -234,7 +256,35 @@ function ManagerZonesMap({ zones }: { zones: ManagerZone[] }) {
         paint: {
           "line-color": ["get", "zoneColor"],
           "line-width": 1.5,
-          "line-opacity": 0.6,
+          "line-opacity": 0.4,
+          "line-dasharray": [3, 2],
+        },
+      });
+
+      // Per-neighborhood parcel hulls (detailed, parcel-level)
+      map.addSource("nb-hulls", {
+        type: "geojson",
+        data: nbHullGeoJson,
+      });
+
+      map.addLayer({
+        id: "nb-hull-fill",
+        type: "fill",
+        source: "nb-hulls",
+        paint: {
+          "fill-color": ["get", "zoneColor"],
+          "fill-opacity": 0.2,
+        },
+      });
+
+      map.addLayer({
+        id: "nb-hull-outline",
+        type: "line",
+        source: "nb-hulls",
+        paint: {
+          "line-color": ["get", "zoneColor"],
+          "line-width": 1.5,
+          "line-opacity": 0.7,
         },
       });
 
@@ -302,7 +352,7 @@ function ManagerZonesMap({ zones }: { zones: ManagerZone[] }) {
       mapRef.current = null;
       hasFitRef.current = false;
     };
-  }, [geojson, hullGeoJson]);
+  }, [geojson, zoneHullGeoJson, nbHullGeoJson]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -312,7 +362,10 @@ function ManagerZonesMap({ zones }: { zones: ManagerZone[] }) {
     source.setData(geojson);
 
     const hullSource = map.getSource("zone-hulls") as maplibregl.GeoJSONSource | undefined;
-    hullSource?.setData(hullGeoJson);
+    hullSource?.setData(zoneHullGeoJson);
+
+    const nbHullSource = map.getSource("nb-hulls") as maplibregl.GeoJSONSource | undefined;
+    nbHullSource?.setData(nbHullGeoJson);
 
     if (!hasFitRef.current && geojson.features.length > 1) {
       const bounds = geojson.features.reduce((acc, feature) => {
@@ -322,7 +375,7 @@ function ManagerZonesMap({ zones }: { zones: ManagerZone[] }) {
       map.fitBounds(bounds, { padding: 52, maxZoom: 12, duration: 0 });
       hasFitRef.current = true;
     }
-  }, [geojson, hullGeoJson]);
+  }, [geojson, zoneHullGeoJson, nbHullGeoJson]);
 
   return <div ref={mapContainer} className="h-80 w-full overflow-hidden rounded-xl border border-slate-200 sm:h-[28rem]" />;
 }

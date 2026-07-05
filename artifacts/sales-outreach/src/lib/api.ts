@@ -135,6 +135,7 @@ export interface ManagerZoneNeighborhood {
   scoreTier: string;
   knockScore: number | null;
   estimatedKnocks: number;
+  hull: number[][] | null; // [lng, lat][] parcel-level polygon ring
 }
 
 export interface ManagerZone {
@@ -381,7 +382,7 @@ export const api = {
     return fetchAPI<Neighborhood[]>(`/neighborhoods${q ? `?${q}` : ""}`);
   },
 
-  getNeighborhood: (id: number) => fetchAPI<Neighborhood & { visits: HomeVisit[] }>(`/neighborhoods/${id}`),
+  getNeighborhood: (id: number) => fetchAPI<Neighborhood & { visits: HomeVisit[]; hull: number[][] | null; zoneColor: string | null; zoneName: string | null }>(`/neighborhoods/${id}`),
 
   getMyZones: () => fetchAPI<{ zones: ManagerZone[] }>("/my-zones"),
 

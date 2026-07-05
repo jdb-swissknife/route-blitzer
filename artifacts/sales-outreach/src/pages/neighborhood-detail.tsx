@@ -35,12 +35,16 @@ function NeighborhoodDetailMap({
   centerLat,
   nb,
   homes,
+  hull,
+  zoneColor,
   onMapClick,
 }: {
   centerLng: number;
   centerLat: number;
   nb: Neighborhood;
   homes: HomeRecord[];
+  hull: number[][] | null;
+  zoneColor: string | null;
   onMapClick?: (lat: number, lng: number) => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -79,7 +83,53 @@ function NeighborhoodDetailMap({
     });
     mapRef.current = map;
 
+    // Build hull GeoJSON source data
+    const hullFeature = hull && hull.length >= 3
+      ? {
+          type: "FeatureCollection" as const,
+          features: [
+            {
+              type: "Feature" as const,
+              properties: { zoneColor: zoneColor ?? "#3b82f6" },
+              geometry: {
+                type: "Polygon" as const,
+                coordinates: [[...hull, hull[0]]],
+              },
+            },
+          ],
+        }
+      : null;
+
     map.on("load", () => {
+      // Hull fill + outline (under everything)
+      if (hullFeature) {
+        map.addSource("nb-hull", {
+          type: "geojson",
+          data: hullFeature,
+        });
+
+        map.addLayer({
+          id: "nb-hull-fill",
+          type: "fill",
+          source: "nb-hull",
+          paint: {
+            "fill-color": ["get", "zoneColor"],
+            "fill-opacity": 0.2,
+          },
+        });
+
+        map.addLayer({
+          id: "nb-hull-outline",
+          type: "line",
+          source: "nb-hull",
+          paint: {
+            "line-color": ["get", "zoneColor"],
+            "line-width": 2,
+            "line-opacity": 0.8,
+          },
+        });
+      }
+
       // Marker at neighborhood center
       const el = document.createElement("div");
       el.style.cssText = `
@@ -180,7 +230,7 @@ function NeighborhoodDetailMap({
       mapRef.current = null;
       clickMarkerRef.current = null;
     };
-  }, [centerLat, centerLng, nb, homes, onMapClick]);
+  }, [centerLat, centerLng, nb, homes, hull, zoneColor, onMapClick]);
 
   return (
     <div
@@ -913,6 +963,8 @@ export default function NeighborhoodDetail({
             centerLng={mapCenter?.lng ?? data.longitude!}
             nb={data}
             homes={neighborhoodHomes ?? []}
+            hull={data.hull}
+            zoneColor={data.zoneColor}
             onMapClick={handleMapClick}
           />
 

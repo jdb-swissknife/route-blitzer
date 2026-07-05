@@ -6,6 +6,7 @@ import {
   usersTable,
 } from "@workspace/db";
 import { zoneNeighborhoodsTable, zonesTable } from "../../../../lib/db/src/schema/zones";
+import { getNeighborhoodHulls } from "./parcel-hulls";
 
 export interface ZoneOwnerSummary {
   userId: number;
@@ -22,6 +23,7 @@ export interface ZoneNeighborhoodSummary {
   scoreTier: string;
   knockScore: number | null;
   estimatedKnocks: number;
+  hull: number[][] | null; // [lng, lat][] polygon ring from parcel data
 }
 
 export interface ManagerZoneSummary {
@@ -171,6 +173,7 @@ export async function buildManagerZoneRows(options?: {
         scoreTier: row.scoreTier ?? "skip",
         knockScore: row.knockScore,
         estimatedKnocks,
+        hull: null, // populated after all zones are built
       });
       existing.neighborhoodCount += 1;
       existing.estimatedKnocks += estimatedKnocks;
@@ -179,7 +182,22 @@ export async function buildManagerZoneRows(options?: {
     zones.set(row.zoneId, existing);
   }
 
+  // Collect all unique neighborhood IDs and names for hull lookup
+  const allNeighborhoods: Array<{ id: number; name: string }> = [];
   for (const zone of zones.values()) {
+    for (const nb of zone.neighborhoods) {
+      allNeighborhoods.push({ id: nb.id, name: nb.name });
+    }
+  }
+
+  // Batch load parcel hulls for all neighborhoods
+  const hullMap = getNeighborhoodHulls(allNeighborhoods);
+
+  // Attach hulls + compute zone-level hull from neighborhood centroids
+  for (const zone of zones.values()) {
+    for (const nb of zone.neighborhoods) {
+      nb.hull = hullMap.get(nb.id) ?? null;
+    }
     zone.hullPolygon = computeZoneHull(zone.neighborhoods);
   }
 
