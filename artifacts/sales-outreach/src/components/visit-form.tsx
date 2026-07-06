@@ -283,26 +283,33 @@ export function VisitLogForm({
       queryClient.invalidateQueries({ queryKey: ["neighborhood", neighborhoodId] });
       queryClient.invalidateQueries({ queryKey: ["neighborhood-homes", neighborhoodId] });
 
-      // If booking with a closer assignment, create the appointment
-      if (visit.outcome === "book" && visit.nextActionDate && closerChoice !== "manager") {
+      // If booking, always create the appointment. closerChoice determines who gets assigned:
+      // - "self" => assign to current user
+      // - "user:N" => assign to that user
+      // - "manager" => no closer (triggers real-time manager alert)
+      if (visit.outcome === "book" && visit.nextActionDate) {
         try {
           const closerUserId =
             closerChoice === "self"
               ? closersData?.currentUserId
               : closerChoice.startsWith("user:")
                 ? Number(closerChoice.slice(5))
-                : undefined;
+                : undefined; // "manager" => null closer
           await api.createAppointment({
             homeVisitId: visit.id,
             closerUserId,
             scheduledAt: visit.nextActionDate,
           });
           queryClient.invalidateQueries({ queryKey: ["appointments"] });
-          toast({ title: "Booked - appointment created" });
+          const msg =
+            closerChoice === "manager"
+              ? "Booked - manager will assign closer"
+              : "Booked - appointment created";
+          toast({ title: msg });
         } catch (err) {
           toast({
             title: "Visit logged, appointment failed",
-            description: err instanceof Error ? err.message : "Closer not assigned",
+            description: err instanceof Error ? err.message : "Appointment not created",
             variant: "destructive",
           });
         }
