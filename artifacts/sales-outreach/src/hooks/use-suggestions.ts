@@ -10,6 +10,8 @@ export type SuggestionType =
   | "closer_handoff"
   | "calendar_alert"
   | "calendar_reminder"
+  | "stage_reminder"
+  | "stage_overdue"
   | "other";
 
 export interface Suggestion {

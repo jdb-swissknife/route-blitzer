@@ -11,7 +11,7 @@
  *
  * Triggered manually by managers or via cron (POST /api/agent/calendar-check).
  */
-import { and, eq, gte, lte, isNull, sql } from "drizzle-orm";
+import { and, eq, gte, lte, isNull, sql, lt } from "drizzle-orm";
 import {
   db,
   appointmentsTable,
@@ -22,6 +22,7 @@ import {
   agentRunsTable,
   neighborhoodAssignmentsTable,
   repAvailabilityTable,
+  jobStagesTable,
 } from "@workspace/db";
 import { suggestionBus } from "./suggestion-bus";
 
@@ -32,6 +33,8 @@ export interface CalendarAgentResult {
   unassignedAlerts: number;
   closerReminders: number;
   noShowAlerts: number;
+  stageReminders: number;
+  stageOverdueAlerts: number;
   errors: string[];
 }
 
@@ -166,6 +169,7 @@ async function upsertSuggestion(values: {
   dedupeKey: string;
   agentRunId: number;
   data: Record<string, unknown>;
+  actionUrl?: string | null;
 }) {
   const [card] = await db
     .insert(agentSuggestionsTable)
@@ -179,6 +183,7 @@ async function upsertSuggestion(values: {
       agentRunId: values.agentRunId,
       source: "agent",
       data: values.data,
+      actionUrl: values.actionUrl ?? null,
     })
     .onConflictDoUpdate({
       target: agentSuggestionsTable.dedupeKey,
@@ -187,6 +192,7 @@ async function upsertSuggestion(values: {
         body: values.body,
         agentRunId: values.agentRunId,
         data: values.data,
+        actionUrl: values.actionUrl ?? null,
       },
     })
     .returning();
@@ -204,6 +210,8 @@ export async function runCalendarAgent(now: Date = new Date()): Promise<Calendar
     unassignedAlerts: 0,
     closerReminders: 0,
     noShowAlerts: 0,
+    stageReminders: 0,
+    stageOverdueAlerts: 0,
     errors: [],
   };
 
@@ -466,6 +474,184 @@ export async function runCalendarAgent(now: Date = new Date()): Promise<Calendar
       }
     }
 
+    // --- 4. Job stage reminders (site_survey / installation in next 24h) ---
+    // Remind the owning closer about upcoming survey/install appointments.
+    const stageReminderEnd = new Date(now.getTime() + DAY_MS);
+    const upcomingStages = await db
+      .select({
+        id: jobStagesTable.id,
+        appointmentId: jobStagesTable.appointmentId,
+        stageType: jobStagesTable.stageType,
+        scheduledAt: jobStagesTable.scheduledAt,
+        locationAddress: appointmentsTable.locationAddress,
+        contactName: homeVisitsTable.contactName,
+        ownerUsername: usersTable.username,
+        ownerFirstName: usersTable.firstName,
+        ownerLastName: usersTable.lastName,
+      })
+      .from(jobStagesTable)
+      .innerJoin(appointmentsTable, eq(jobStagesTable.appointmentId, appointmentsTable.id))
+      .leftJoin(homeVisitsTable, eq(appointmentsTable.homeVisitId, homeVisitsTable.id))
+      .innerJoin(usersTable, eq(jobStagesTable.ownerUserId, usersTable.id))
+      .where(
+        and(
+          eq(jobStagesTable.status, "scheduled"),
+          gte(jobStagesTable.scheduledAt, now),
+          lte(jobStagesTable.scheduledAt, stageReminderEnd),
+        ),
+      )
+      .orderBy(jobStagesTable.scheduledAt);
+
+    const STAGE_LABEL: Record<string, string> = {
+      site_survey: "Site Survey",
+      installation: "Installation",
+    };
+
+    for (const st of upcomingStages) {
+      if (!st.ownerUsername) continue;
+      try {
+        const timeStr = st.scheduledAt.toLocaleString("en-US", {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+        });
+        const addr = st.locationAddress ?? "Unknown address";
+        const label = STAGE_LABEL[st.stageType] ?? st.stageType;
+        const ownerName = `${st.ownerFirstName} ${st.ownerLastName?.[0] ?? ""}.`;
+        let body = `${label} at ${addr} is scheduled for ${timeStr}.`;
+        if (st.contactName) body += `\nHomeowner: ${st.contactName}`;
+        body += `\nOwner: ${ownerName}`;
+
+        await upsertSuggestion({
+          type: "stage_reminder",
+          title: `${label}: ${st.contactName ?? addr}`,
+          body,
+          repName: st.ownerUsername,
+          priority: "normal",
+          dedupeKey: `stage-reminder:${st.id}`,
+          agentRunId: run.id,
+          actionUrl: "/jobs",
+          data: {
+            stageId: st.id,
+            appointmentId: st.appointmentId,
+            stageType: st.stageType,
+            scheduledAt: st.scheduledAt.toISOString(),
+            address: addr,
+            contactName: st.contactName,
+            actionUrl: "/jobs",
+            alertType: "stage_reminder",
+          },
+        });
+        result.stageReminders++;
+      } catch (err) {
+        result.errors.push(`Stage reminder ${st.id}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+
+    // --- 5. Job stage overdue (scheduled past + 2h, not completed) ---
+    // Rep gets a reminder. Manager gets a high-priority alert if overdue > 24h.
+    const overdueThreshold = new Date(now.getTime() - 2 * HOUR_MS);
+    const managerAlertThreshold = new Date(now.getTime() - DAY_MS);
+    const overdueStages = await db
+      .select({
+        id: jobStagesTable.id,
+        appointmentId: jobStagesTable.appointmentId,
+        stageType: jobStagesTable.stageType,
+        scheduledAt: jobStagesTable.scheduledAt,
+        locationAddress: appointmentsTable.locationAddress,
+        contactName: homeVisitsTable.contactName,
+        ownerUsername: usersTable.username,
+      })
+      .from(jobStagesTable)
+      .innerJoin(appointmentsTable, eq(jobStagesTable.appointmentId, appointmentsTable.id))
+      .leftJoin(homeVisitsTable, eq(appointmentsTable.homeVisitId, homeVisitsTable.id))
+      .innerJoin(usersTable, eq(jobStagesTable.ownerUserId, usersTable.id))
+      .where(
+        and(
+          eq(jobStagesTable.status, "scheduled"),
+          lt(jobStagesTable.scheduledAt, overdueThreshold),
+        ),
+      )
+      .orderBy(jobStagesTable.scheduledAt);
+
+    const [stageManager] = await db
+      .select({ username: usersTable.username })
+      .from(usersTable)
+      .where(and(eq(usersTable.role, "manager"), isNull(usersTable.deactivatedAt)))
+      .limit(1);
+
+    for (const st of overdueStages) {
+      try {
+        const timeStr = st.scheduledAt.toLocaleString("en-US", {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+        });
+        const addr = st.locationAddress ?? "Unknown address";
+        const label = STAGE_LABEL[st.stageType] ?? st.stageType;
+        const isSeverelyOverdue = st.scheduledAt < managerAlertThreshold;
+
+        // Reminder to the owning rep (normal priority)
+        if (st.ownerUsername) {
+          let repBody = `Your ${label} at ${addr} was scheduled for ${timeStr} and hasn't been marked complete.`;
+          if (st.contactName) repBody += `\nHomeowner: ${st.contactName}`;
+          await upsertSuggestion({
+            type: "stage_overdue",
+            title: `Overdue: ${label} — ${st.contactName ?? addr}`,
+            body: repBody,
+            repName: st.ownerUsername,
+            priority: "normal",
+            dedupeKey: `stage-overdue:${st.id}:rep`,
+            agentRunId: run.id,
+            actionUrl: "/jobs",
+            data: {
+              stageId: st.id,
+              appointmentId: st.appointmentId,
+              stageType: st.stageType,
+              scheduledAt: st.scheduledAt.toISOString(),
+              address: addr,
+              contactName: st.contactName,
+              actionUrl: "/jobs",
+              alertType: "stage_overdue",
+            },
+          });
+        }
+
+        // High-priority manager alert only if severely overdue (> 24h past)
+        if (isSeverelyOverdue && stageManager) {
+          let mgrBody = `${label} at ${addr} was scheduled for ${timeStr} — over 24h overdue and still not complete.`;
+          if (st.contactName) mgrBody += `\nHomeowner: ${st.contactName}`;
+          await upsertSuggestion({
+            type: "stage_overdue",
+            title: `OVERDUE ${label}: ${st.contactName ?? addr}`,
+            body: mgrBody,
+            repName: stageManager.username,
+            priority: "high",
+            dedupeKey: `stage-overdue:${st.id}:mgr`,
+            agentRunId: run.id,
+            actionUrl: "/jobs",
+            data: {
+              stageId: st.id,
+              appointmentId: st.appointmentId,
+              stageType: st.stageType,
+              scheduledAt: st.scheduledAt.toISOString(),
+              address: addr,
+              contactName: st.contactName,
+              actionUrl: "/jobs",
+              alertType: "stage_overdue",
+            },
+          });
+        }
+        result.stageOverdueAlerts++;
+      } catch (err) {
+        result.errors.push(`Stage overdue ${st.id}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+
     await db
       .update(agentRunsTable)
       .set({
@@ -475,6 +661,8 @@ export async function runCalendarAgent(now: Date = new Date()): Promise<Calendar
           unassignedAlerts: result.unassignedAlerts,
           closerReminders: result.closerReminders,
           noShowAlerts: result.noShowAlerts,
+          stageReminders: result.stageReminders,
+          stageOverdueAlerts: result.stageOverdueAlerts,
           errors: result.errors,
         },
       })

@@ -2,7 +2,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Bell, Check, X, Calendar, Lightbulb } from "lucide-react";
+import { Bell, Check, X, Calendar, Lightbulb, Briefcase, AlertTriangle } from "lucide-react";
 import { useLocation } from "wouter";
 import {
   useSuggestionStream,
@@ -19,12 +19,16 @@ const ACTIONABLE_TYPES = new Set([
   "calendar_alert",
   "calendar_reminder",
   "callback_reminder",
+  "stage_reminder",
+  "stage_overdue",
 ]);
 
 const TYPE_META: Record<string, { icon: typeof Calendar; color: string; label: string }> = {
   calendar_alert: { icon: Calendar, color: "text-red-500", label: "Calendar Alert" },
   calendar_reminder: { icon: Bell, color: "text-orange-500", label: "Reminder" },
   callback_reminder: { icon: Calendar, color: "text-amber-500", label: "Callback" },
+  stage_reminder: { icon: Briefcase, color: "text-blue-500", label: "Job Stage" },
+  stage_overdue: { icon: AlertTriangle, color: "text-red-500", label: "Stage Overdue" },
   other: { icon: Bell, color: "text-slate-500", label: "Alert" },
 };
 
