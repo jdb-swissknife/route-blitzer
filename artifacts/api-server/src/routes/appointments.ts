@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, desc, eq, gte, lte, or, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, lte, or, isNull, type SQL } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
   db,
@@ -9,8 +9,11 @@ import {
   repAvailabilityTable,
   repUnavailabilityTable,
   usersTable,
+  agentSuggestionsTable,
+  agentRunsTable,
 } from "@workspace/db";
 import { canSeeAllReps, requireAuth } from "../middlewares/local-auth";
+import { suggestionBus } from "../lib/suggestion-bus";
 
 /**
  * Appointment scheduling -- assigns closers to booked visits.
@@ -246,6 +249,88 @@ router.post("/appointments", async (req, res): Promise<void> => {
   let conflict: { available: boolean; reasons: string[] } | null = null;
   if (closerUserId) {
     conflict = await checkCloserAvailability(closerUserId, scheduledAt);
+  }
+
+  // --- Real-time alert to manager when appointment is unassigned ---
+  if (!closerUserId) {
+    try {
+      // Find active manager
+      const [manager] = await db
+        .select({ username: usersTable.username })
+        .from(usersTable)
+        .where(and(eq(usersTable.role, "manager"), isNull(usersTable.deactivatedAt)))
+        .limit(1);
+
+      if (manager) {
+        const [booker] = await db
+          .select({ username: usersTable.username })
+          .from(usersTable)
+          .where(eq(usersTable.id, req.userId))
+          .limit(1);
+
+        const timeStr = scheduledAt.toLocaleString("en-US", {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+        });
+
+        const bookerName = booker?.username ?? "A rep";
+        const [run] = await db
+          .insert(agentRunsTable)
+          .values({
+            eventType: "calendar_alert",
+            eventId: `unassigned-booking:${appt.id}`,
+            status: "completed",
+            startedAt: new Date(),
+            finishedAt: new Date(),
+          })
+          .returning();
+
+        const [alert] = await db
+          .insert(agentSuggestionsTable)
+          .values({
+            type: "calendar_alert",
+            title: `Assign closer: ${locationAddress ?? "Unknown"}`,
+            body: `${bookerName} booked a visit and left it for you to assign.\n${locationAddress ? `Address: ${locationAddress}\n` : ""}Appointment: ${timeStr}`,
+            repName: manager.username,
+            priority: "high",
+            dedupeKey: `calendar-unassigned:${appt.id}`,
+            agentRunId: run.id,
+            source: "agent",
+            data: {
+              appointmentId: appt.id,
+              address: locationAddress,
+              scheduledAt: scheduledAt.toISOString(),
+              bookedBy: bookerName,
+              alertType: "unassigned_booking",
+            },
+            actionUrl: `/calendar`,
+            actionLabel: "Open Calendar",
+          })
+          .onConflictDoUpdate({
+            target: agentSuggestionsTable.dedupeKey,
+            set: {
+              title: `Assign closer: ${locationAddress ?? "Unknown"}`,
+              body: `${bookerName} booked a visit and left it for you to assign.\n${locationAddress ? `Address: ${locationAddress}\n` : ""}Appointment: ${timeStr}`,
+              agentRunId: run.id,
+              data: {
+                appointmentId: appt.id,
+                address: locationAddress,
+                scheduledAt: scheduledAt.toISOString(),
+                bookedBy: bookerName,
+                alertType: "unassigned_booking",
+              },
+            },
+          })
+          .returning();
+
+        suggestionBus.publish(alert);
+      }
+    } catch {
+      // Alert is best-effort -- don't fail the appointment creation
+    }
   }
 
   res.status(201).json({ appointment: appt, conflict });
