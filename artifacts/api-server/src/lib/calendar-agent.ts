@@ -429,7 +429,7 @@ export async function runCalendarAgent(now: Date = new Date()): Promise<Calendar
           title: `No-show check: ${addr}`,
           body,
           repName: manager?.username ?? null,
-          priority: "normal",
+          priority: "high",
           dedupeKey: `calendar-noshow:${appt.id}`,
           agentRunId: run.id,
           data: {
