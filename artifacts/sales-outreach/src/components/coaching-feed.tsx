@@ -114,7 +114,7 @@ export function CoachingFeed() {
   useSuggestionStream(onIncoming);
   const updateStatus = useUpdateSuggestionStatus(refetch);
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<"booked" | "coaching" | "history">("booked");
+  const [tab, setTab] = useState<"urgent" | "booked" | "coaching" | "history">("booked");
 
   // Merge incoming SSE suggestions into local state
   const allSuggestions = useMemo(() => {
@@ -137,16 +137,28 @@ export function CoachingFeed() {
   const bookedTypes = new Set(["closer_handoff", "calendar_alert", "calendar_reminder"]);
   const coachingTypes = new Set(["coaching", "callback_reminder", "nearby_prospect", "debrief"]);
 
-  const { bookedCount, coachingCount } = useMemo(() => {
+  // Urgent = high-priority calendar_alert or calendar_reminder that are still unread
+  // These are items that need manager attention NOW (unassigned appointments, no-shows, 2h reminders)
+  const isUrgent = useMemo(() => {
+    return (s: Suggestion) => {
+      if (s.status !== "unread") return false;
+      if (s.priority !== "high") return false;
+      return s.type === "calendar_alert" || s.type === "calendar_reminder";
+    };
+  }, []);
+
+  const { bookedCount, coachingCount, urgentCount } = useMemo(() => {
     const active = allSuggestions.filter(isActive);
     const booked = active.filter((s) => bookedTypes.has(s.type));
     const coaching = active.filter((s) => coachingTypes.has(s.type));
+    const urgent = allSuggestions.filter(isUrgent);
     return {
       bookedCount: booked.length,
       coachingCount: coaching.length,
+      urgentCount: urgent.length,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allSuggestions, isActive]);
+  }, [allSuggestions, isActive, isUrgent]);
 
   const filtered = useMemo(() => {
     const sorted = [...allSuggestions].sort((a, b) => {
@@ -155,10 +167,11 @@ export function CoachingFeed() {
         return statusOrder[a.status] - statusOrder[b.status];
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
+    if (tab === "urgent") return sorted.filter(isUrgent);
     if (tab === "booked") return sorted.filter((s) => bookedTypes.has(s.type) && isActive(s));
     if (tab === "coaching") return sorted.filter((s) => coachingTypes.has(s.type) && isActive(s));
     return sorted;
-  }, [allSuggestions, tab, isActive]);
+  }, [allSuggestions, tab, isActive, isUrgent]);
 
   const grouped = useMemo(() => {
     const groups: Record<string, Suggestion[]> = {};
@@ -225,8 +238,13 @@ export function CoachingFeed() {
           className="relative rounded-full p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           aria-label="Coaching suggestions"
         >
-          <Bell className="h-5 w-5 text-slate-500 dark:text-slate-400" />
-          {unread > 0 && (
+          <Bell className={`h-5 w-5 ${urgentCount > 0 ? "text-red-500" : "text-slate-500 dark:text-slate-400"}`} />
+          {urgentCount > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white animate-pulse">
+              {urgentCount > 9 ? "9+" : urgentCount}
+            </span>
+          )}
+          {urgentCount === 0 && unread > 0 && (
             <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-600 px-1 text-[10px] font-bold text-white">
               {unread > 9 ? "9+" : unread}
             </span>
@@ -247,6 +265,23 @@ export function CoachingFeed() {
         </SheetHeader>
 
         <div className="flex gap-1 mt-4 mb-3">
+          <Button
+            size="sm"
+            variant={tab === "urgent" ? "default" : "ghost"}
+            onClick={() => setTab("urgent")}
+            className={`text-xs ${urgentCount > 0 ? "bg-red-500 text-white hover:bg-red-600" : ""}`}
+          >
+            <Bell className="h-3 w-3 mr-1" />
+            Urgent{" "}
+            {urgentCount > 0 && (
+              <Badge
+                variant="secondary"
+                className={`ml-1 text-[10px] ${urgentCount > 0 ? "bg-white text-red-600 hover:bg-white" : ""}`}
+              >
+                {urgentCount}
+              </Badge>
+            )}
+          </Button>
           <Button
             size="sm"
             variant={tab === "booked" ? "default" : "ghost"}
@@ -295,19 +330,23 @@ export function CoachingFeed() {
                   ? "No history yet."
                   : tab === "booked"
                     ? "No booked appointments."
-                    : "No coaching suggestions."}
+                    : tab === "urgent"
+                      ? "All caught up. No urgent items."
+                      : "No coaching suggestions."}
               </p>
               {tab !== "history" && (
                 <p className="text-xs mt-1">
                   {tab === "booked"
                     ? "Closer briefs appear when visits are booked."
-                    : "Coaching cards appear as you log visits."}
+                    : tab === "urgent"
+                      ? "Urgent items appear here when manager action is needed."
+                      : "Coaching cards appear as you log visits."}
                 </p>
               )}
             </div>
           )}
 
-          {(tab === "booked" || tab === "coaching")
+          {(tab === "booked" || tab === "coaching" || tab === "urgent")
             ? GROUP_ORDER.filter((g) => grouped[g]?.length).map((type) => (
                 <div key={type} className="space-y-2">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wide pt-2">

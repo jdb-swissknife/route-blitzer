@@ -2,7 +2,15 @@ import { useEffect, useState, useCallback } from "react";
 import { fetchAPI } from "@/lib/api";
 
 export type SuggestionStatus = "unread" | "read" | "acted" | "dismissed";
-export type SuggestionType = "callback_reminder" | "nearby_prospect" | "coaching" | "debrief" | "closer_handoff" | "other";
+export type SuggestionType =
+  | "callback_reminder"
+  | "nearby_prospect"
+  | "coaching"
+  | "debrief"
+  | "closer_handoff"
+  | "calendar_alert"
+  | "calendar_reminder"
+  | "other";
 
 export interface Suggestion {
   id: number;
