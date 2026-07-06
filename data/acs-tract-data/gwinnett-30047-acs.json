@@ -1,0 +1,1280 @@
+{
+  "metadata": {
+    "source": "Census Reporter API (https://api.censusreporter.org)",
+    "release": "ACS 2024 5-year",
+    "fetchedAt": "2026-06-30",
+    "zip": "30047",
+    "county": "gwinnett",
+    "tables": {
+      "B25034": "Year Structure Built",
+      "B25040": "House Heating Fuel",
+      "B19001": "Household Income",
+      "B25038": "Year Householder Moved In by Tenure"
+    },
+    "note": "Tract-level estimates (~4K people per tract). Not parcel-level."
+  },
+  "subdivisionTracts": {
+    "LEE ACRES 2": "13135050427",
+    "EAST HIGHLANDS": "13135050427",
+    "KINGSTON": "13135050441",
+    "PARK - PB162-156": "13135050461",
+    "ESTATES AT NASH LAKE": "13135050760",
+    "GLENN HILLS #2": "13135050447",
+    "LEGENDS AT PARKVIEW": "13135050461",
+    "EAST PH2 - PB152-46": "13135050425",
+    "PARKVIEW FOREST #2": "13135050462",
+    "NORTH FORK UN 1": "13135050465",
+    "GARNER CREEK AT PARKVIEW PHASE 1": "13135050425",
+    "YOUNG ESTATES": "13135050459",
+    "CHARLTON IVES #1": "13135050441",
+    "FOXMOOR #2": "13135050427",
+    "MANCHESTER": "13135050765",
+    "NANTUCKET": "13135050461",
+    "BRADSTONE #2": "13135050440",
+    "BROOKS FARM #1": "13135050764",
+    "BRADSTONE # 1": "13135050440",
+    "INDIAN SPRINGS #7": "13135050454",
+    "RIDGELAND FOREST PH2 UN3": "13135050458",
+    "INDIAN SPRINGS #6": "13135050435",
+    "MAYFAIR": "13135050765",
+    "GLENN HILLS #1": "13135050447",
+    "KILLIAN WOODS #1": "13135050457",
+    "HARALSON HILLS": "13135050425",
+    "RIVERMIST 2": "13135050765",
+    "ARBORS": "13135050425",
+    "BROOKWOOD LANDING #1": "13135050760",
+    "DICKENS MILL #4": "13135050448",
+    "HALES TRACE IV": "13135050462",
+    "LARK VIEW MANOR #1": "13135050457",
+    "CARREFOUR PLACE UN 2": "13135050465",
+    "CARTER WOODS UN2 - PBQ-33A": "13135050441",
+    "HAVERFORD PLACE #1": "13135050459",
+    "HALES TRACE #3": "13135050462",
+    "DURHAM RIDGE #1": "13135050460",
+    "KILLIAN FOREST #1": "13135050765",
+    "MOUNTAIN LAUREL": "13135050415",
+    "THE GROVE": "13135050443",
+    "EVERGREEN LAKES #2": "13135050430",
+    "MICHELLE ESTATES #1": "13135050435",
+    "BEAVER HILLS #1": "13135050440",
+    "NASH LEE ESTATES UNIT 1": "13135050457",
+    "TARA #2 - PB9-11": "13135050458",
+    "CLOVERWOOD": "13135050444",
+    "PARK FOREST": "13135050454",
+    "BRANDLWOOD #1": "13135050460",
+    "BROOKWOOD CORNERS #2": "13135050715",
+    "BURNT CREEK #2": "13135050440",
+    "ENCLAVE II": "13135050457",
+    "HANARRY ESTATES WEST #1": "13135050461",
+    "EVERGREEN CROSSING #1": "13135050458",
+    "GRIFFITH-HEATH UN 1": "13135050464",
+    "HALES TRACE #1": "13135050462",
+    "HARMONY GROVE ESTATES #2 - PBN-160": "13135050464",
+    "RIVERCLIFF PLACE": "13135050415",
+    "RIVERMIST #10": "13135050765",
+    "ROCKBRIDGE RD": "13135050465",
+    "TERRASOL PH 1": "13135050765",
+    "AMBERLEAF": "13135050462",
+    "GWENS RIDGE WEST #1": "13135050457",
+    "HALES TRACE #2": "13135050462",
+    "SCARLET WOODS UNIT 1": "13135050430",
+    "STONEMONT 2": "13135050764",
+    "CEDAR CREEK CROSSING #5": "13135050462",
+    "CHARLTON IVES #2": "13135050441",
+    "HANARRY ESTATES 10": "13135050427",
+    "HANARRY ESTATES WEST #2 - PBX-59": "13135050461",
+    "WESTCHESTER SD 1": "13135050425",
+    "BEECHWOOD FOREST #1": "13135050466",
+    "PLEASANT GLEN": "13135050441",
+    "CARREFOUR PLACE UN 6": "13135050465",
+    "FIVE OAKS SD": "13135050715",
+    "HAMPTON LAKES PH #1": "13135050462",
+    "HARBINS POINT": "13135050448",
+    "KILLIAN HILL MANOR 4": "13135050461",
+    "SHADYCREST": "13135050440",
+    "VILLAGE GREEN #1": "13135050461",
+    "BENT RIVER 3": "13135050457",
+    "DICKENS TRAIL UN 1": "13135050459",
+    "EAST PH1 - PB151-139": "13135050425",
+    "KETTLEWOOD SD": "13135050425",
+    "MCDANIELS BLUFF": "13135050457",
+    "MOCKINGBIRD LAKE ESTATES #3 - PB22-1": "13135050460",
+    "PINE MANOR": "13135050462",
+    "RIVERMIST #6": "13135050765",
+    "BRANDLWOOD WEST #1": "13135050460",
+    "CALGARY DOWNS S/D": "13135050765",
+    "CASCO FOREST #2 PBN-60": "13135050454",
+    "DICKENS TRAIL UN 2": "13135050459",
+    "FIELDSTONE": "13135050427",
+    "HAMPTON LAKES #2": "13135050462",
+    "BRANDLWOOD #2": "13135050460",
+    "BROOKS ENCLAVE - PB149-47": "13135050764",
+    "COLD SPRINGS #2": "13135050447",
+    "ENCLAVE AT NASH SPRINGS": "13135050765",
+    "KILLIAN HILL MANOR 1": "13135050461",
+    "LAKE LUCERNE EST 1": "13135050430",
+    "CEDAR CREEK ESTATES": "13135050462",
+    "HABERSHAM RIDGE UNIT 1": "13135050430",
+    "OLD DOMINION SD 1": "13135050760",
+    "RIVERMIST 1": "13135050765",
+    "WILLOW WALK #1": "13135050764",
+    "WOODS OF PARKVIEW #1": "13135050425",
+    "CASA LOMA #4 - PB10-233": "13135050425",
+    "LUXOMNI PLACE #1 SEC #2": "13135050442",
+    "LUXOMNI PLACE #2": "13135050442",
+    "PARKVIEW FOREST #1": "13135050462",
+    "RIVERMIST 11": "13135050765",
+    "SPRING MILL UNIT 1": "13135050466",
+    "WINDEMERE PLACE": "13135050448",
+    "BEAVER HILLS #2": "13135050440",
+    "DURHAM RIDGE #2": "13135050460",
+    "FOUR WINDS UN 1B": "13135050465",
+    "GROVE PLACE #3": "13135050465",
+    "HANARRY ESTATES 4": "13135050427",
+    "KILLIAN HILL MANOR 6": "13135050461",
+    "LINCOLNSHIRE ESTATES UNIT 1": "13135050458",
+    "OLDE MARYLAND #2": "13135050457",
+    "STONEMONT 1": "13135050764",
+    "ARROWIND SD": "13135050459",
+    "CARREFOUR PLACE UN 3": "13135050465",
+    "EAST KENSINGTON 1": "13135050764",
+    "ENCLAVE": "13135050457",
+    "KILLIAN WOODS #2": "13135050457",
+    "RIDGELAND FOREST #4": "13135050458",
+    "RIVERMIST #9": "13135050765",
+    "BENT RIVER 2": "13135050457",
+    "BROOKWOOD OAKS #1": "13135050715",
+    "CHESAPEAKE #1": "13135050457",
+    "EVERGREEN LAKES #1": "13135050430",
+    "FOUR WINDS UN 4": "13135050465",
+    "HAVERFORD PLACE #2": "13135050459",
+    "RIDGELAND FOREST 1": "13135050458",
+    "RIVERMIST #5": "13135050765",
+    "TERRASOL PH4": "13135050765",
+    "WOODFALL #2": "13135050425",
+    "BROOKWOOD LAUREL PLANTATION #2 - PB25-89": "13135050715",
+    "EMBASSY WALK PH 1": "13135050764",
+    "GARNER CREEK AT PARKVIEW PH 5": "13135050425",
+    "HARBINS LANDING": "13135050444",
+    "MICHELLE ESTATES #2": "13135050435",
+    "PARKVIEW CROSSING": "13135050458",
+    "STONE WALK": "13135050441",
+    "BEVERLY WOODS #3": "13135050415",
+    "BROOKWOOD LANDING UN3": "13135050760",
+    "BURNTWOOD #1": "13135050435",
+    "CHEROKEE WOODS 2": "13135050461",
+    "COLD SPRINGS #1": "13135050447",
+    "HARBINS PLACE #3": "13135050459",
+    "HIGHLAND RIDGE #1": "13135050427",
+    "KELLEYS MILL #1": "13135050435",
+    "MILLER RD": "13135050425",
+    "NOTTINGHAM #1": "13135050443",
+    "OLD DOMINION #2 - PB5-125": "13135050760",
+    "WESLEY RIDGE #1": "13135050462",
+    "WOODBRIDGE ESTATES": "13135050458",
+    "BROOKSTONE PRESERVE PH 1": "13135050715",
+    "BROOKWOOD PLACE #1": "13135050715",
+    "BURNS ESTATES (FKA GATES AT FERCLIFF)": "13135050454",
+    "CAMBRIDGE FARMS #1": "13135050466",
+    "CASCO FOREST #3 PBS-173": "13135050454",
+    "HAMPTON RHOADES #3": "13135050425",
+    "LUXOMNI PLACE #1 SEC #1": "13135050442",
+    "LYNNWOOD FOREST #2": "13135050462",
+    "MOONROCK ACRES UNIT 1": "13135050430",
+    "ST MARKS #1": "13135050461",
+    "STERLING TRACE PH #2": "13135050459",
+    "ASHLEY SPRINGS": "13135050466",
+    "BROOKWOOD LAUREL PLANTATION #1 - PB15-153": "13135050715",
+    "BURNSIDE": "13135050440",
+    "CARREFOUR PLACE UN 1": "13135050465",
+    "CHESTNUT LAKE #1": "13135050425",
+    "FERNCLIFF PLACE": "13135050441",
+    "WASH LEE ESTATES #1": "13135050457",
+    "WHISPERING FOREST": "13135050764",
+    "WYDELLA ESTATES": "13135050425",
+    "CREEKWOOD FARMS #1": "13135050435",
+    "GOOSE BAY #1": "13135050457",
+    "GROVE PLACE #2": "13135050465",
+    "HANARRY ESTATES WEST #3": "13135050461",
+    "LUCERNE VALLEY ESTATES": "13135050458",
+    "OLEANDER DR": "13135050457",
+    "STERLING TRACE #1": "13135050459",
+    "CEDAR CREEK CROSSING #3": "13135050462",
+    "CHEROKEE WOODS COVE #1": "13135050415",
+    "CHEROKEE WOODS EAST": "13135050415",
+    "DEERBROOK #1": "13135050457",
+    "HUNTINGTON #9": "13135050440",
+    "KILLIAN RIDGE #1": "13135050764",
+    "MOONROCK ACRES UNIT 2": "13135050430",
+    "SPRINGWOOD ACRES #3": "13135050435",
+    "HARBINS PLACE #6": "13135050459",
+    "JACKSONS MILL #2": "13135050435",
+    "KENION FOREST #4": "13135050462",
+    "LUCERNE LANDING": "13135050457",
+    "ROUNDTREE UN 1": "13135050425",
+    "ASHFORD COVE #2": "13135050435",
+    "ENCHANTED WOODS": "13135050425",
+    "HAMPTON LAKES #3": "13135050462",
+    "RIDGELAND FOREST 2": "13135050458",
+    "STILLWOOD FOREST UNIT 1": "13135050458",
+    "TOWN & COUNTRY ESTATES": "13135050459",
+    "CEDAR CREEK ESTATES #6 - PB4-281": "13135050462",
+    "GWENS RIDGE #2": "13135050457",
+    "HANARRY ESTATES 9": "13135050427",
+    "KELLOGG WOODS UNIT 1": "13135050458",
+    "KILLIAN HILL RD": "13135050427",
+    "MAPLE FOREST UNIT 4": "13135050458",
+    "NEWCASTLE #1": "13135050425",
+    "RIVERCLIFF TRACE #2": "13135050415",
+    "CEDAR CREEK ESTATES #7": "13135050462",
+    "CHANTERELLA": "13135050465",
+    "CHEROKEE WOODS EAST #3 - PB11-71": "13135050415",
+    "CROSS CREEK #1": "13135050425",
+    "EAST ROCKBRIDGE FOREST 1": "13135050466",
+    "HUNTINGTON #1 - PB9-39": "13135050440",
+    "KENION FOREST #1": "13135050462",
+    "KING DAVID MANOR #1 - PBS-159": "13135050461",
+    "MOUNTAIN VILLA UNIT 1": "13135050430",
+    "OLEANDER TRAILS #2": "13135050457",
+    "PINE COVE #2": "13135050715",
+    "PINERIDGE MANOR": "13135050457",
+    "RIVERMIST #8": "13135050765",
+    "ROYAL GARDEN ESTATES #1": "13135050444",
+    "ST ALBANS #1": "13135050459",
+    "WALNUT CREEK CROSSING 1": "13135050444",
+    "WALNUT CREEK CROSSING 2": "13135050444",
+    "BENT WILLOW #1": "13135050764",
+    "BROOKWOOD COMMONS": "13135050715",
+    "BURNT CREEK #1": "13135050440",
+    "CLEARVIEW #1": "13135050425",
+    "HANARRY ESTATES 2": "13135050427",
+    "HEWATT RD": "13135050765",
+    "JACKSON FARMS #2": "13135050444",
+    "JAMESTOWN #1": "13135050461",
+    "PARK FOREST #4": "13135050454",
+    "STONEVIEW ACRES #2": "13135050425",
+    "TOM SMITH RD": "13135050427",
+    "WEST POINT #1": "13135050435",
+    "WOODS OF PARKVIEW #2": "13135050425",
+    "BROOKWOOD PLACE #4": "13135050715",
+    "CREEKSIDE AT PLEASANT HILL": "13135050441",
+    "DEERBROOK #4": "13135050457",
+    "EVERGREEN LAKES #3": "13135050430",
+    "FIELDWOOD": "13135050460",
+    "FOX FOREST UNIT 3": "13135050458",
+    "FOXMOOR #1": "13135050427",
+    "HANARRY ESTATES 11": "13135050427",
+    "HIDDEN LAKE MANOR": "13135050425",
+    "HILLCREST #1": "13135050460",
+    "HUDSON DR": "13135050415",
+    "KENION FOREST #2": "13135050462",
+    "LAKE LUCERNE EST 6": "13135050430",
+    "RIDGELAND FOREST PH1 #4": "13135050458",
+    "RIVERCLIFF MANOR #2": "13135050415",
+    "ST ALBANS #3": "13135050459",
+    "STONEVIEW ACRES #1": "13135050425",
+    "TERRASOL PH 2": "13135050765",
+    "ARCADO RD": "13135050461",
+    "BEAVER LODGE SD #1": "13135050440",
+    "EASTBURN 1": "13135050461",
+    "HAMPTON RHOADES #2 - PB23-169": "13135050425",
+    "HANARRY ESTATES 7": "13135050427",
+    "HANARRY ESTATES UNIT 5": "13135050427",
+    "HIGHLAND RIDGE #2": "13135050427",
+    "HUNTINGTON #4": "13135050440",
+    "JACKSON FARMS #1": "13135050444",
+    "NANTUCKET #4": "13135050461",
+    "NEWPORT #1": "13135050427",
+    "OVERLOOK AT PARKVIEW - PB145-80": "13135050461",
+    "RIVERMEADE": "13135050427",
+    "SAWGRASS #5": "13135050715",
+    "VILLAGE CREEK SD": "13135050461",
+    "WOODFIELD CROSSING #1": "13135050715",
+    "WOODS OF PARKVIEW #6": "13135050425",
+    "BEAVER LODGE #2": "13135050440",
+    "BENT RIVER 1": "13135050457",
+    "EVERGREEN CROSSING #3": "13135050458",
+    "FALCONHURST FOREST": "13135050715",
+    "GWENS RIDGE #1": "13135050457",
+    "HUNTERS HILL #1": "13135050425",
+    "LAKE LUCERNE EST 9": "13135050430",
+    "MOCKINGBIRD LAKE EST": "13135050460",
+    "PINE COVE #1": "13135050715",
+    "PIONEER CROSSING #1": "13135050435",
+    "WOODS OF PARKVIEW #8": "13135050425",
+    "AMBER HILLS #2": "13135050715",
+    "BROOKSHIRE #2": "13135050427",
+    "BURNS VALLEY #1": "13135050435",
+    "CHEROKEE WOODS EAST #4 - PB13-169": "13135050415",
+    "CHESTNUT LAKE #3": "13135050425",
+    "COLONIAL EST #2": "13135050457",
+    "FALLING LEAF EST": "13135050435",
+    "FOX FOREST UNIT 2": "13135050458",
+    "GALILEE GROVE #1": "13135050464",
+    "HANARRY ESTATES 3": "13135050427",
+    "KENION FOREST #3": "13135050462",
+    "PARK FOREST #2 SEC 2": "13135050454",
+    "RIVERCLIFF 2": "13135050415",
+    "RIVERCLIFF SD 3": "13135050415",
+    "THORNWOODE EST #1": "13135050457",
+    "WINDING VALLEY": "13135050427",
+    "WOODS OF PARKVIEW #5": "13135050425",
+    "AMBER HILLS #1": "13135050715",
+    "ASHFORD COVE #1": "13135050435",
+    "CAMP CREEK RD": "13135050425",
+    "CASA LOMA #3": "13135050425",
+    "CEDAR CREEK EST 3": "13135050462",
+    "CHEROKEE WOODS 4": "13135050462",
+    "FIVE FORKS TRICKUM RD": "13135050457",
+    "FOX FOREST UNIT 1": "13135050458",
+    "HUNTINGTON #6": "13135050440",
+    "LAKE LUCERNE RD": "13135050458",
+    "LANFORD SPRINGS #2": "13135050466",
+    "LINROD ACRES #2": "13135050425",
+    "MOCKINGBIRD LAKE ESTATES #1": "13135050460",
+    "MOUNTAIN VIEW 1": "13135050430",
+    "SMITH VALLEY 3": "13135050427",
+    "ST ALBANS #2": "13135050459",
+    "TIMBER GLEN FOREST": "13135050457",
+    "WOODS AT RIVERMIST #1": "13135050765",
+    "WOODS OF PARKVIEW #7": "13135050425",
+    "CASA LOMA #2 - PB6-28": "13135050425",
+    "CREEK AT PARKVIEW PH 4": "13135050425",
+    "DEERBROOK #2": "13135050457",
+    "DICKENS MILL #2": "13135050447",
+    "INDIAN SPRINGS #5": "13135050447",
+    "LAKE LUCERNE EST 2": "13135050430",
+    "NEW CASTLE #2": "13135050425",
+    "NEWCASTLE #3": "13135050425",
+    "NOTTINGHAM 4": "13135050443",
+    "RIDGE": "13135050466",
+    "SHADOW RIDGE #2": "13135050427",
+    "WOODFALL #1": "13135050425",
+    "CARREFOUR PLACE UN 4": "13135050465",
+    "CASEY OAKS": "13135050457",
+    "CEDAR CREEK CROSSING #2": "13135050462",
+    "CHEROKEE WOODS #1": "13135050461",
+    "CRICKET WALK #1": "13135050425",
+    "EMBASSY WALK #2": "13135050764",
+    "FOUR WINDS UN 2": "13135050465",
+    "HIDDEN RIVER #1": "13135050764",
+    "LOST SPRINGS #1 - PBV-38": "13135050464",
+    "ORCHARD PLACE": "13135050465",
+    "RIVERCLIFF MANOR #1": "13135050415",
+    "RIVERMIST #7": "13135050765",
+    "ROUNDTREE UN 4": "13135050425",
+    "SMITH VALLEY 1": "13135050427",
+    "STERLING OAKS": "13135050435",
+    "VILLAGE GREEN #2": "13135050461",
+    "BROOKWOOD LAUREL PLANTATION #3 - PB33-165": "13135050715",
+    "CREEKLAUREL": "13135050465",
+    "EVERGREEN LAKES #4": "13135050430",
+    "GWENS RIDGE #3": "13135050457",
+    "HUNTINGTON #3": "13135050440",
+    "HUNTINGTON #5": "13135050440",
+    "MAIN ST": "13135050459",
+    "MARY DALE UNIT 2": "13135050458",
+    "PARKVIEW MEADOWS #1": "13135050458",
+    "RUSSET RIDGE #1": "13135050764",
+    "SUBURBAN FOREST UN 2": "13135050465",
+    "ASHFORD DOWNS": "13135050466",
+    "BRYSON COVE #1": "13135050461",
+    "CHEROKEE WOODS #7": "13135050462",
+    "CREEKWOOD FARMS #2": "13135050435",
+    "EVERGREEN COMMONS": "13135050458",
+    "HANARRY ESTATES 6": "13135050427",
+    "KILLIAN RIDGE #2": "13135050764",
+    "MANITU #1": "13135050466",
+    "PARK FOREST #2 SEC": "13135050454",
+    "RIVERCLIFF MANOR #3": "13135050415",
+    "ROUNDTREE UN 5": "13135050425",
+    "SARANN WOODS 4": "13135050435",
+    "WINDRIDGE #1": "13135050457",
+    "CAMBRIA SPRINGS #1": "13135050427",
+    "CAMP CREEK ESTATES #3": "13135050425",
+    "CASA LOMA SD": "13135050425",
+    "CASTLE WALK #1": "13135050425",
+    "CHEROKEE WOODS EAST #11 - PB24-132": "13135050415",
+    "COLE DR": "13135050425",
+    "COURT": "13135050465",
+    "GLOBAL GARDENS #2 PB6-209A": "13135050440",
+    "HARBINS PLACE #4": "13135050459",
+    "JOE HEWATT RD": "13135050715",
+    "LAKE OSNER #1": "13135050435",
+    "LANFORD ESTATES": "13135050466",
+    "OLEANDER TRAILS #1": "13135050457",
+    "SMITH VALLEY 2": "13135050427",
+    "STONE DR": "13135050415",
+    "STONEMONT 3": "13135050764",
+    "CHEROKEE WOODS EAST #9": "13135050415",
+    "ENCLAVE AT NASH SPRINGS PH 2": "13135050765",
+    "EVERGREEN LAKES #5": "13135050430",
+    "FOUR WINDS UN 1A": "13135050465",
+    "HARBINS PL #4": "13135050459",
+    "HARMONY POINT": "13135050464",
+    "HILLS OF BROOKWOOD #1": "13135050765",
+    "KILLIAN RIDGE #4": "13135050764",
+    "MAPLE FOREST": "13135050458",
+    "MINOR WOODS 1": "13135050427",
+    "PARK FOREST #3": "13135050454",
+    "PARKVIEW RIDGE UNIT 1": "13135050466",
+    "PEEVY POINTE - PB26-65": "13135050425",
+    "RUBYVILLE UNIT 1": "13135050427",
+    "SARANN WOODS #4": "13135050435",
+    "ASHLEY TRACE #1": "13135050427",
+    "BLK B EAST RIVERBEND": "13135050760",
+    "CHEROKEE WOODS 5": "13135050462",
+    "CHEROKEE WOODS EAST #1 - PB9-38": "13135050415",
+    "COBBLESTONE #1": "13135050459",
+    "COLONIAL COMMONS": "13135050457",
+    "DEERBROOK #3": "13135050457",
+    "HARMONY GROVE CH RD": "13135050465",
+    "HOOD RD": "13135050459",
+    "KIMBERLY WOODS 2": "13135050715",
+    "NOTTINGHAM #2": "13135050443",
+    "RIVERCLIFF TRACE #1": "13135050415",
+    "ROYAL PINES #2": "13135050715",
+    "WINDSONG #1": "13135050461",
+    "WOLF LAUREL #1": "13135050465",
+    "BUCKINGHAM PLACE UNIT 1": "13135050427",
+    "BURNTWOOD PARK #1": "13135050435",
+    "CEDAR CREEK CROSSING #1": "13135050462",
+    "CEDAR CREEK ESTATES #4 - PB4-164": "13135050462",
+    "CHEROKEE WOODS EAST #2 - PB10-4": "13135050415",
+    "DICKENS MILL #1": "13135050448",
+    "DICKENS MILL #3": "13135050448",
+    "GROVE PLACE #1": "13135050465",
+    "HANARRY ESTATES 13": "13135050427",
+    "HIDDEN RIVER #2": "13135050764",
+    "KILLIAN HILL MANOR 5": "13135050462",
+    "PUCKETTS DR": "13135050430",
+    "RIVERMEADE #2": "13135050427",
+    "ROUNDTREE UN 2": "13135050425",
+    "SARANN WOODS": "13135050435",
+    "UNIT THREE, FOUR WINDS": "13135050465",
+    "VISTA HEIGHTS": "13135050765",
+    "CAMP CREEK ESTATES #": "13135050425",
+    "CANDY LANE COVE": "13135050435",
+    "COLONIAL EST 1": "13135050457",
+    "GARNER CREEK AT PARKVIEW PH2": "13135050425",
+    "HOLLY HILLS #1 - PB4-220": "13135050715",
+    "LANFORD ESTATES UNIT 1": "13135050466",
+    "NOTTINGHAM #5": "13135050443",
+    "ROCKY HILL DR": "13135050466",
+    "SARANN WOODS UN3 - PB6-194": "13135050459",
+    "SILVER HILL #1": "13135050457",
+    "THE HIGHLANDS #1": "13135050425",
+    "WESLEY RIDGE #2": "13135050462",
+    "ARCADIA RD": "13135050425",
+    "ARCADIAN HILLS UNIT 1": "13135050427",
+    "BROOKWOOD WEST": "13135050760",
+    "EAST RIVERBEND": "13135050760",
+    "FOUR WINDS UN 3C": "13135050465",
+    "FOUR WINDS UNIT 1": "13135050465",
+    "FOUR WINDS, UNIT THREE": "13135050465",
+    "HARBINS PLACE #5": "13135050459",
+    "HASTY ACRES #1": "13135050457",
+    "HOLLY HILLS #2 - PB5-89": "13135050715",
+    "HUNTINGTON #7": "13135050440",
+    "INDIAN SPRINGS #4": "13135050447",
+    "LAKE LUCERNE ESTATES #11": "13135050430",
+    "MARY DALE UNIT 1": "13135050458",
+    "PUCKETT TERRACE 1": "13135050461",
+    "STEPHENS ESTATES": "13135050458",
+    "SUGARBERRY #1 - PB7-75": "13135050427",
+    "VALENCIA NORTH 2": "13135050760",
+    "WOLF LAUREL SD #1": "13135050465",
+    "WOODS AT RIVERMIST 1": "13135050765",
+    "BROOKWOOD CORNERS #1": "13135050715",
+    "BROWNLEE CORNERS UNIT 1": "13135050430",
+    "CANNON ESTATES 1": "13135050415",
+    "CANNON ESTATES 2": "13135050415",
+    "CARREFOUR PLACE #6": "13135050465",
+    "CEDAR CREEK CROSSING #4": "13135050462",
+    "CHEROKEE WEST 1": "13135050425",
+    "CHEROKEE WOODS 3": "13135050462",
+    "CHEROKEE WOODS EAST #7 - PB18-5": "13135050415",
+    "GARNER DR": "13135050466",
+    "HANARRY EST WEST #3": "13135050461",
+    "HANARRY ESTATES 1": "13135050427",
+    "HANARRY ESTATES 8": "13135050427",
+    "HILLCREST RD": "13135050459",
+    "KIMBERLY WOODS #1": "13135050715",
+    "LAKE LUCERNE EST 8": "13135050430",
+    "LANFORD ESTATES UNIT 2": "13135050466",
+    "OAK RD": "13135050715",
+    "RIVERCLIFF MANOR NO": "13135050415",
+    "RYANS RUN": "13135050427",
+    "WESLEY RIDGE #3": "13135050462",
+    "WESTCHESTER #1": "13135050425",
+    "WOODS AT RIVERMIST #2": "13135050765",
+    "WYDELLA RD": "13135050425",
+    "WYNGATE COVE #1": "13135050435",
+    "ARENDELL ACRES #3 - PBP-139": "13135050464",
+    "BRIGHTON PLACE 1": "13135050427",
+    "BROOKSHIRE #1": "13135050427",
+    "BUCKINGHAM PLACE #1": "13135050427",
+    "CASA-DEL-RIO 1": "13135050764",
+    "CHEROKEE WOODS EAST #5 - PB15-228": "13135050415",
+    "HUNTINGTON #2 - PB9-207": "13135050440",
+    "JACKSONS MILL #1": "13135050435",
+    "KILLIAN HILL MANOR #2": "13135050461",
+    "KILLIAN HILL MANOR 3": "13135050461",
+    "LANFORD SPRINGS": "13135050466",
+    "LOST SPRINGS #2 - PBX-267A": "13135050464",
+    "MANORS AT PARKVIEW": "13135050425",
+    "MAPLE FOREST UNIT 3": "13135050458",
+    "NORWOOD FOREST UNIT 1": "13135050458",
+    "RIVERCLIFF #5": "13135050415",
+    "TARA UN1 - PB7-230": "13135050458",
+    "TERRASOL PH3": "13135050765",
+    "WILLIAM BELL ESTATES #1": "13135050425",
+    "BALDWIN BEECH 1": "13135050459",
+    "BARRINGTON FARMS": "13135050466",
+    "BEN STEPHENS": "13135050458",
+    "BRUXTON WOODS #2": "13135050466",
+    "CARREFOUR PLACE UN 5": "13135050465",
+    "CEDAR TRACE COVE #1": "13135050427",
+    "FOUR WINDS, UNIT FOUR": "13135050465",
+    "GESTON OAKS": "13135050425",
+    "INDIAN SPRINGS 2": "13135050447",
+    "JACK RUSSELL RUN": "13135050715",
+    "NORWOOD FOREST UNIT 3": "13135050458",
+    "OAK PLANTATION #1": "13135050430",
+    "PINE VALLEY ESTATES #2": "13135050458",
+    "RIDGELAND FOREST 4": "13135050458",
+    "RIVERCLIFF 1": "13135050415",
+    "RIVERCLIFF WEST 1": "13135050415",
+    "SINGLETON ESTATES": "13135050440"
+  },
+  "tracts": {
+    "13135050427": {
+      "name": "Tract 13135050427",
+      "hvac_age": {
+        "total": 1918,
+        "built_1980_1989": 224,
+        "built_1990_1999": 204,
+        "pct_1980_1999": 22.3
+      },
+      "gas": {
+        "total": 1918,
+        "utility_gas": 1443,
+        "pct_gas": 75.2
+      },
+      "income": {
+        "total": 1918,
+        "band_50_60": 104,
+        "band_60_75": 153,
+        "band_75_100": 334,
+        "pct_50_100": 30.8
+      },
+      "tenure": {
+        "total": 1918,
+        "pre_1990": 65,
+        "moved_1990_1999": 566,
+        "moved_2000_2009": 229,
+        "pct_15yr_plus": 44.8
+      }
+    },
+    "13135050441": {
+      "name": "Tract 13135050441",
+      "hvac_age": {
+        "total": 1730,
+        "built_1980_1989": 471,
+        "built_1990_1999": 481,
+        "pct_1980_1999": 55
+      },
+      "gas": {
+        "total": 1484,
+        "utility_gas": 377,
+        "pct_gas": 25.4
+      },
+      "income": {
+        "total": 1484,
+        "band_50_60": 189,
+        "band_60_75": 279,
+        "band_75_100": 277,
+        "pct_50_100": 50.2
+      },
+      "tenure": {
+        "total": 1484,
+        "pre_1990": 25,
+        "moved_1990_1999": 278,
+        "moved_2000_2009": 0,
+        "pct_15yr_plus": 20.4
+      }
+    },
+    "13135050461": {
+      "name": "Tract 13135050461",
+      "hvac_age": {
+        "total": 1186,
+        "built_1980_1989": 29,
+        "built_1990_1999": 84,
+        "pct_1980_1999": 9.5
+      },
+      "gas": {
+        "total": 1152,
+        "utility_gas": 969,
+        "pct_gas": 84.1
+      },
+      "income": {
+        "total": 1152,
+        "band_50_60": 28,
+        "band_60_75": 70,
+        "band_75_100": 88,
+        "pct_50_100": 16.1
+      },
+      "tenure": {
+        "total": 1152,
+        "pre_1990": 0,
+        "moved_1990_1999": 638,
+        "moved_2000_2009": 96,
+        "pct_15yr_plus": 63.7
+      }
+    },
+    "13135050760": {
+      "name": "Tract 13135050760",
+      "hvac_age": {
+        "total": 1476,
+        "built_1980_1989": 241,
+        "built_1990_1999": 152,
+        "pct_1980_1999": 26.6
+      },
+      "gas": {
+        "total": 1430,
+        "utility_gas": 1120,
+        "pct_gas": 78.3
+      },
+      "income": {
+        "total": 1430,
+        "band_50_60": 65,
+        "band_60_75": 30,
+        "band_75_100": 146,
+        "pct_50_100": 16.9
+      },
+      "tenure": {
+        "total": 1430,
+        "pre_1990": 13,
+        "moved_1990_1999": 600,
+        "moved_2000_2009": 164,
+        "pct_15yr_plus": 54.3
+      }
+    },
+    "13135050447": {
+      "name": "Tract 13135050447",
+      "hvac_age": {
+        "total": 855,
+        "built_1980_1989": 41,
+        "built_1990_1999": 149,
+        "pct_1980_1999": 22.2
+      },
+      "gas": {
+        "total": 826,
+        "utility_gas": 556,
+        "pct_gas": 67.3
+      },
+      "income": {
+        "total": 826,
+        "band_50_60": 90,
+        "band_60_75": 109,
+        "band_75_100": 95,
+        "pct_50_100": 35.6
+      },
+      "tenure": {
+        "total": 826,
+        "pre_1990": 0,
+        "moved_1990_1999": 137,
+        "moved_2000_2009": 40,
+        "pct_15yr_plus": 21.4
+      }
+    },
+    "13135050425": {
+      "name": "Tract 13135050425",
+      "hvac_age": {
+        "total": 1843,
+        "built_1980_1989": 206,
+        "built_1990_1999": 258,
+        "pct_1980_1999": 25.2
+      },
+      "gas": {
+        "total": 1774,
+        "utility_gas": 1475,
+        "pct_gas": 83.1
+      },
+      "income": {
+        "total": 1774,
+        "band_50_60": 54,
+        "band_60_75": 188,
+        "band_75_100": 141,
+        "pct_50_100": 21.6
+      },
+      "tenure": {
+        "total": 1774,
+        "pre_1990": 15,
+        "moved_1990_1999": 447,
+        "moved_2000_2009": 189,
+        "pct_15yr_plus": 36.7
+      }
+    },
+    "13135050462": {
+      "name": "Tract 13135050462",
+      "hvac_age": {
+        "total": 1170,
+        "built_1980_1989": 183,
+        "built_1990_1999": 453,
+        "pct_1980_1999": 54.4
+      },
+      "gas": {
+        "total": 1158,
+        "utility_gas": 1019,
+        "pct_gas": 88
+      },
+      "income": {
+        "total": 1158,
+        "band_50_60": 23,
+        "band_60_75": 10,
+        "band_75_100": 143,
+        "pct_50_100": 15.2
+      },
+      "tenure": {
+        "total": 1158,
+        "pre_1990": 18,
+        "moved_1990_1999": 423,
+        "moved_2000_2009": 147,
+        "pct_15yr_plus": 50.8
+      }
+    },
+    "13135050465": {
+      "name": "Tract 13135050465",
+      "hvac_age": {
+        "total": 1384,
+        "built_1980_1989": 45,
+        "built_1990_1999": 197,
+        "pct_1980_1999": 17.5
+      },
+      "gas": {
+        "total": 1371,
+        "utility_gas": 1123,
+        "pct_gas": 81.9
+      },
+      "income": {
+        "total": 1371,
+        "band_50_60": 68,
+        "band_60_75": 118,
+        "band_75_100": 130,
+        "pct_50_100": 23
+      },
+      "tenure": {
+        "total": 1371,
+        "pre_1990": 34,
+        "moved_1990_1999": 374,
+        "moved_2000_2009": 150,
+        "pct_15yr_plus": 40.7
+      }
+    },
+    "13135050459": {
+      "name": "Tract 13135050459",
+      "hvac_age": {
+        "total": 1333,
+        "built_1980_1989": 115,
+        "built_1990_1999": 304,
+        "pct_1980_1999": 31.4
+      },
+      "gas": {
+        "total": 1291,
+        "utility_gas": 867,
+        "pct_gas": 67.2
+      },
+      "income": {
+        "total": 1291,
+        "band_50_60": 93,
+        "band_60_75": 270,
+        "band_75_100": 115,
+        "pct_50_100": 37
+      },
+      "tenure": {
+        "total": 1291,
+        "pre_1990": 48,
+        "moved_1990_1999": 382,
+        "moved_2000_2009": 64,
+        "pct_15yr_plus": 38.3
+      }
+    },
+    "13135050765": {
+      "name": "Tract 13135050765",
+      "hvac_age": {
+        "total": 942,
+        "built_1980_1989": 49,
+        "built_1990_1999": 95,
+        "pct_1980_1999": 15.3
+      },
+      "gas": {
+        "total": 937,
+        "utility_gas": 795,
+        "pct_gas": 84.8
+      },
+      "income": {
+        "total": 937,
+        "band_50_60": 48,
+        "band_60_75": 49,
+        "band_75_100": 140,
+        "pct_50_100": 25.3
+      },
+      "tenure": {
+        "total": 937,
+        "pre_1990": 0,
+        "moved_1990_1999": 427,
+        "moved_2000_2009": 156,
+        "pct_15yr_plus": 62.2
+      }
+    },
+    "13135050440": {
+      "name": "Tract 13135050440",
+      "hvac_age": {
+        "total": 2137,
+        "built_1980_1989": 560,
+        "built_1990_1999": 235,
+        "pct_1980_1999": 37.2
+      },
+      "gas": {
+        "total": 2045,
+        "utility_gas": 1480,
+        "pct_gas": 72.4
+      },
+      "income": {
+        "total": 2045,
+        "band_50_60": 126,
+        "band_60_75": 236,
+        "band_75_100": 187,
+        "pct_50_100": 26.8
+      },
+      "tenure": {
+        "total": 2045,
+        "pre_1990": 12,
+        "moved_1990_1999": 775,
+        "moved_2000_2009": 85,
+        "pct_15yr_plus": 42.6
+      }
+    },
+    "13135050764": {
+      "name": "Tract 13135050764",
+      "hvac_age": {
+        "total": 1090,
+        "built_1980_1989": 264,
+        "built_1990_1999": 299,
+        "pct_1980_1999": 51.7
+      },
+      "gas": {
+        "total": 1062,
+        "utility_gas": 747,
+        "pct_gas": 70.3
+      },
+      "income": {
+        "total": 1062,
+        "band_50_60": 54,
+        "band_60_75": 94,
+        "band_75_100": 149,
+        "pct_50_100": 28
+      },
+      "tenure": {
+        "total": 1062,
+        "pre_1990": 38,
+        "moved_1990_1999": 342,
+        "moved_2000_2009": 68,
+        "pct_15yr_plus": 42.2
+      }
+    },
+    "13135050454": {
+      "name": "Tract 13135050454",
+      "hvac_age": {
+        "total": 1373,
+        "built_1980_1989": 12,
+        "built_1990_1999": 177,
+        "pct_1980_1999": 13.8
+      },
+      "gas": {
+        "total": 1282,
+        "utility_gas": 485,
+        "pct_gas": 37.8
+      },
+      "income": {
+        "total": 1282,
+        "band_50_60": 131,
+        "band_60_75": 161,
+        "band_75_100": 300,
+        "pct_50_100": 46.2
+      },
+      "tenure": {
+        "total": 1282,
+        "pre_1990": 0,
+        "moved_1990_1999": 320,
+        "moved_2000_2009": 81,
+        "pct_15yr_plus": 31.3
+      }
+    },
+    "13135050458": {
+      "name": "Tract 13135050458",
+      "hvac_age": {
+        "total": 1098,
+        "built_1980_1989": 123,
+        "built_1990_1999": 33,
+        "pct_1980_1999": 14.2
+      },
+      "gas": {
+        "total": 1098,
+        "utility_gas": 972,
+        "pct_gas": 88.5
+      },
+      "income": {
+        "total": 1098,
+        "band_50_60": 62,
+        "band_60_75": 58,
+        "band_75_100": 108,
+        "pct_50_100": 20.8
+      },
+      "tenure": {
+        "total": 1098,
+        "pre_1990": 0,
+        "moved_1990_1999": 424,
+        "moved_2000_2009": 60,
+        "pct_15yr_plus": 44.1
+      }
+    },
+    "13135050435": {
+      "name": "Tract 13135050435",
+      "hvac_age": {
+        "total": 1340,
+        "built_1980_1989": 59,
+        "built_1990_1999": 94,
+        "pct_1980_1999": 11.4
+      },
+      "gas": {
+        "total": 1310,
+        "utility_gas": 574,
+        "pct_gas": 43.8
+      },
+      "income": {
+        "total": 1310,
+        "band_50_60": 58,
+        "band_60_75": 76,
+        "band_75_100": 176,
+        "pct_50_100": 23.7
+      },
+      "tenure": {
+        "total": 1310,
+        "pre_1990": 10,
+        "moved_1990_1999": 212,
+        "moved_2000_2009": 141,
+        "pct_15yr_plus": 27.7
+      }
+    },
+    "13135050457": {
+      "name": "Tract 13135050457",
+      "hvac_age": {
+        "total": 1387,
+        "built_1980_1989": 84,
+        "built_1990_1999": 355,
+        "pct_1980_1999": 31.7
+      },
+      "gas": {
+        "total": 1294,
+        "utility_gas": 1072,
+        "pct_gas": 82.8
+      },
+      "income": {
+        "total": 1294,
+        "band_50_60": 33,
+        "band_60_75": 150,
+        "band_75_100": 84,
+        "pct_50_100": 20.6
+      },
+      "tenure": {
+        "total": 1294,
+        "pre_1990": 37,
+        "moved_1990_1999": 328,
+        "moved_2000_2009": 236,
+        "pct_15yr_plus": 46.4
+      }
+    },
+    "13135050448": {
+      "name": "Tract 13135050448",
+      "hvac_age": {
+        "total": 1466,
+        "built_1980_1989": 169,
+        "built_1990_1999": 220,
+        "pct_1980_1999": 26.5
+      },
+      "gas": {
+        "total": 1371,
+        "utility_gas": 608,
+        "pct_gas": 44.3
+      },
+      "income": {
+        "total": 1371,
+        "band_50_60": 110,
+        "band_60_75": 134,
+        "band_75_100": 328,
+        "pct_50_100": 41.7
+      },
+      "tenure": {
+        "total": 1371,
+        "pre_1990": 16,
+        "moved_1990_1999": 160,
+        "moved_2000_2009": 0,
+        "pct_15yr_plus": 12.8
+      }
+    },
+    "13135050460": {
+      "name": "Tract 13135050460",
+      "hvac_age": {
+        "total": 977,
+        "built_1980_1989": 8,
+        "built_1990_1999": 466,
+        "pct_1980_1999": 48.5
+      },
+      "gas": {
+        "total": 925,
+        "utility_gas": 432,
+        "pct_gas": 46.7
+      },
+      "income": {
+        "total": 925,
+        "band_50_60": 85,
+        "band_60_75": 147,
+        "band_75_100": 144,
+        "pct_50_100": 40.6
+      },
+      "tenure": {
+        "total": 925,
+        "pre_1990": 17,
+        "moved_1990_1999": 113,
+        "moved_2000_2009": 98,
+        "pct_15yr_plus": 24.6
+      }
+    },
+    "13135050415": {
+      "name": "Tract 13135050415",
+      "hvac_age": {
+        "total": 1512,
+        "built_1980_1989": 135,
+        "built_1990_1999": 82,
+        "pct_1980_1999": 14.4
+      },
+      "gas": {
+        "total": 1392,
+        "utility_gas": 1198,
+        "pct_gas": 86.1
+      },
+      "income": {
+        "total": 1392,
+        "band_50_60": 125,
+        "band_60_75": 111,
+        "band_75_100": 269,
+        "pct_50_100": 36.3
+      },
+      "tenure": {
+        "total": 1392,
+        "pre_1990": 41,
+        "moved_1990_1999": 328,
+        "moved_2000_2009": 153,
+        "pct_15yr_plus": 37.5
+      }
+    },
+    "13135050443": {
+      "name": "Tract 13135050443",
+      "hvac_age": {
+        "total": 1052,
+        "built_1980_1989": 212,
+        "built_1990_1999": 277,
+        "pct_1980_1999": 46.5
+      },
+      "gas": {
+        "total": 944,
+        "utility_gas": 726,
+        "pct_gas": 76.9
+      },
+      "income": {
+        "total": 944,
+        "band_50_60": 148,
+        "band_60_75": 164,
+        "band_75_100": 108,
+        "pct_50_100": 44.5
+      },
+      "tenure": {
+        "total": 944,
+        "pre_1990": 0,
+        "moved_1990_1999": 157,
+        "moved_2000_2009": 150,
+        "pct_15yr_plus": 32.5
+      }
+    },
+    "13135050430": {
+      "name": "Tract 13135050430",
+      "hvac_age": {
+        "total": 1967,
+        "built_1980_1989": 86,
+        "built_1990_1999": 451,
+        "pct_1980_1999": 27.3
+      },
+      "gas": {
+        "total": 1862,
+        "utility_gas": 1347,
+        "pct_gas": 72.3
+      },
+      "income": {
+        "total": 1862,
+        "band_50_60": 87,
+        "band_60_75": 263,
+        "band_75_100": 221,
+        "pct_50_100": 30.7
+      },
+      "tenure": {
+        "total": 1862,
+        "pre_1990": 0,
+        "moved_1990_1999": 479,
+        "moved_2000_2009": 169,
+        "pct_15yr_plus": 34.8
+      }
+    },
+    "13135050444": {
+      "name": "Tract 13135050444",
+      "hvac_age": {
+        "total": 1197,
+        "built_1980_1989": 59,
+        "built_1990_1999": 299,
+        "pct_1980_1999": 29.9
+      },
+      "gas": {
+        "total": 1170,
+        "utility_gas": 750,
+        "pct_gas": 64.1
+      },
+      "income": {
+        "total": 1170,
+        "band_50_60": 179,
+        "band_60_75": 87,
+        "band_75_100": 394,
+        "pct_50_100": 56.4
+      },
+      "tenure": {
+        "total": 1170,
+        "pre_1990": 5,
+        "moved_1990_1999": 418,
+        "moved_2000_2009": 159,
+        "pct_15yr_plus": 49.7
+      }
+    },
+    "13135050715": {
+      "name": "Tract 13135050715",
+      "hvac_age": {
+        "total": 1964,
+        "built_1980_1989": 252,
+        "built_1990_1999": 486,
+        "pct_1980_1999": 37.6
+      },
+      "gas": {
+        "total": 1923,
+        "utility_gas": 1533,
+        "pct_gas": 79.7
+      },
+      "income": {
+        "total": 1923,
+        "band_50_60": 106,
+        "band_60_75": 196,
+        "band_75_100": 348,
+        "pct_50_100": 33.8
+      },
+      "tenure": {
+        "total": 1923,
+        "pre_1990": 22,
+        "moved_1990_1999": 730,
+        "moved_2000_2009": 224,
+        "pct_15yr_plus": 50.8
+      }
+    },
+    "13135050464": {
+      "name": "Tract 13135050464",
+      "hvac_age": {
+        "total": 1486,
+        "built_1980_1989": 470,
+        "built_1990_1999": 214,
+        "pct_1980_1999": 46
+      },
+      "gas": {
+        "total": 1334,
+        "utility_gas": 873,
+        "pct_gas": 65.4
+      },
+      "income": {
+        "total": 1334,
+        "band_50_60": 81,
+        "band_60_75": 114,
+        "band_75_100": 60,
+        "pct_50_100": 19.1
+      },
+      "tenure": {
+        "total": 1334,
+        "pre_1990": 0,
+        "moved_1990_1999": 616,
+        "moved_2000_2009": 41,
+        "pct_15yr_plus": 49.3
+      }
+    },
+    "13135050466": {
+      "name": "Tract 13135050466",
+      "hvac_age": {
+        "total": 1278,
+        "built_1980_1989": 113,
+        "built_1990_1999": 17,
+        "pct_1980_1999": 10.2
+      },
+      "gas": {
+        "total": 1179,
+        "utility_gas": 1038,
+        "pct_gas": 88
+      },
+      "income": {
+        "total": 1179,
+        "band_50_60": 100,
+        "band_60_75": 51,
+        "band_75_100": 134,
+        "pct_50_100": 24.2
+      },
+      "tenure": {
+        "total": 1179,
+        "pre_1990": 37,
+        "moved_1990_1999": 315,
+        "moved_2000_2009": 78,
+        "pct_15yr_plus": 36.5
+      }
+    },
+    "13135050442": {
+      "name": "Tract 13135050442",
+      "hvac_age": {
+        "total": 914,
+        "built_1980_1989": 74,
+        "built_1990_1999": 340,
+        "pct_1980_1999": 45.3
+      },
+      "gas": {
+        "total": 846,
+        "utility_gas": 652,
+        "pct_gas": 77.1
+      },
+      "income": {
+        "total": 846,
+        "band_50_60": 22,
+        "band_60_75": 85,
+        "band_75_100": 142,
+        "pct_50_100": 29.4
+      },
+      "tenure": {
+        "total": 846,
+        "pre_1990": 0,
+        "moved_1990_1999": 193,
+        "moved_2000_2009": 229,
+        "pct_15yr_plus": 49.9
+      }
+    }
+  }
+}

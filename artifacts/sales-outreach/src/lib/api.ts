@@ -405,6 +405,18 @@ export interface AppointmentConflict {
   reasons: string[];
 }
 
+export interface HandoffBrief {
+  id: number;
+  title: string;
+  body: string;
+  systemSummary: string | null;
+  homeownerPriorities: string[];
+  objections: string[];
+  recommendedApproach: string | null;
+  visitId: number;
+  createdAt: string;
+}
+
 export interface InviteResult {
   inviteId: number;
   username: string;
@@ -657,17 +669,22 @@ export const api = {
     status?: AppointmentStatus;
     from?: string;
     to?: string;
+    scope?: "mine" | "team";
   }) => {
     const qs = new URLSearchParams();
     if (params?.closerUserId != null) qs.set("closerUserId", String(params.closerUserId));
     if (params?.status) qs.set("status", params.status);
     if (params?.from) qs.set("from", params.from);
     if (params?.to) qs.set("to", params.to);
+    if (params?.scope) qs.set("scope", params.scope);
     const q = qs.toString();
     return fetchAPI<Appointment[]>(`/appointments${q ? `?${q}` : ""}`);
   },
 
   getAppointment: (id: number) => fetchAPI<Appointment>(`/appointments/${id}`),
+
+  getHandoffBrief: (appointmentId: number) =>
+    fetchAPI<HandoffBrief | null>(`/appointments/${appointmentId}/handoff`),
 
   createAppointment: (data: {
     homeVisitId: number;

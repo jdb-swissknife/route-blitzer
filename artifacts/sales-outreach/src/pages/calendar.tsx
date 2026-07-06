@@ -30,6 +30,11 @@ import {
   X,
   CalendarDays,
   Plus,
+  FileText,
+  ChevronDown,
+  Target,
+  ShieldAlert,
+  Lightbulb,
 } from "lucide-react";
 import {
   addDays,
@@ -39,7 +44,7 @@ import {
   parseISO,
   isToday,
 } from "date-fns";
-import { api, type Appointment, type TeamUser } from "@/lib/api";
+import { api, type Appointment, type HandoffBrief, type TeamUser } from "@/lib/api";
 import { useSession } from "@/lib/use-session";
 import {
   useAppointments,
@@ -112,10 +117,24 @@ export default function CalendarPage() {
     startOfWeek(new Date(), { weekStartsOn: 0 }),
   );
 
+  // Scope: "mine" = only my appointments, "team" = all appointments.
+  // Managers default to team; reps default to mine (but can switch).
+  const isManager = session?.role === "manager";
+  const [scope, setScope] = useState<"mine" | "team">("mine");
+  const [scopeInitialized, setScopeInitialized] = useState(false);
+  // Apply role-based default once the session is known
+  useEffect(() => {
+    if (session && !scopeInitialized) {
+      setScope(session.role === "manager" ? "team" : "mine");
+      setScopeInitialized(true);
+    }
+  }, [session, scopeInitialized]);
+
   const weekEnd = addDays(weekStart, 7);
   const { appointments, isLoading, refetch: refetchAppts } = useAppointments({
     from: weekStart.toISOString(),
     to: weekEnd.toISOString(),
+    scope,
   });
 
   const { slots: mySlots, refetch: refetchMyAvail } = useAvailability();
@@ -236,6 +255,30 @@ export default function CalendarPage() {
           <CalendarDays className="h-3.5 w-3.5 sm:mr-1" />
           <span className="hidden sm:inline">My Availability</span>
         </Button>
+      </div>
+
+      {/* Scope toggle: My Appointments | Team View */}
+      <div className="inline-flex w-full max-w-xs rounded-lg border bg-slate-100 p-0.5 dark:bg-slate-800 dark:border-slate-700">
+        <button
+          onClick={() => setScope("mine")}
+          className={`flex-1 rounded-md py-1.5 text-xs font-semibold transition-colors ${
+            scope === "mine"
+              ? "bg-white text-emerald-700 shadow-sm dark:bg-slate-700 dark:text-emerald-400"
+              : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+          }`}
+        >
+          My Appointments
+        </button>
+        <button
+          onClick={() => setScope("team")}
+          className={`flex-1 rounded-md py-1.5 text-xs font-semibold transition-colors ${
+            scope === "team"
+              ? "bg-white text-emerald-700 shadow-sm dark:bg-slate-700 dark:text-emerald-400"
+              : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+          }`}
+        >
+          Team View
+        </button>
       </div>
 
       {/* Week strip */}
@@ -511,6 +554,8 @@ function AppointmentDetail({
   const [closerId, setCloserId] = useState<string>("");
   const [conflictMsg, setConflictMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [handoff, setHandoff] = useState<HandoffBrief | null>(null);
+  const [handoffLoading, setHandoffLoading] = useState(false);
 
   useEffect(() => {
     if (appt) {
@@ -520,6 +565,30 @@ function AppointmentDetail({
       setConflictMsg(null);
     }
   }, [appt]);
+
+  // Fetch the closer handoff brief when an appointment is opened.
+  // Only fetch if the appointment has a linked visit (homeVisitId).
+  useEffect(() => {
+    if (!appt?.homeVisitId) {
+      setHandoff(null);
+      return;
+    }
+    let cancelled = false;
+    setHandoffLoading(true);
+    setHandoff(null);
+    api
+      .getHandoffBrief(appt.id)
+      .then((data) => {
+        if (!cancelled) setHandoff(data);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setHandoffLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [appt?.id, appt?.homeVisitId]);
 
   if (!appt) return null;
 
@@ -584,6 +653,11 @@ function AppointmentDetail({
               </div>
             )}
           </div>
+
+          {/* Handoff Brief */}
+          {(handoffLoading || handoff) && (
+            <HandoffBriefSection brief={handoff} loading={handoffLoading} />
+          )}
 
           {conflictMsg && (
             <div className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-400">
@@ -670,6 +744,118 @@ function AppointmentDetail({
         </div>
       </SheetContent>
     </Sheet>
+  );
+}
+
+// --- Handoff Brief Section (inside appointment detail) -----------------------
+
+function HandoffBriefSection({
+  brief,
+  loading,
+}: {
+  brief: HandoffBrief | null;
+  loading: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+
+  if (loading) {
+    return (
+      <div className="flex items-center gap-2 rounded-md border border-cyan-200 bg-cyan-50 p-2 text-xs text-cyan-700 dark:border-cyan-800 dark:bg-cyan-950/30 dark:text-cyan-400">
+        <FileText className="h-3.5 w-3.5 animate-pulse" />
+        Loading handoff brief...
+      </div>
+    );
+  }
+
+  if (!brief) return null;
+
+  const hasDetails =
+    brief.systemSummary ||
+    brief.homeownerPriorities.length > 0 ||
+    brief.objections.length > 0 ||
+    brief.recommendedApproach;
+
+  return (
+    <div className="rounded-md border border-cyan-200 bg-cyan-50 dark:border-cyan-800 dark:bg-cyan-950/30">
+      <button
+        onClick={() => hasDetails && setExpanded(!expanded)}
+        className={`flex w-full items-center gap-2 p-2 text-left ${hasDetails ? "cursor-pointer" : "cursor-default"}`}
+      >
+        <FileText className="h-4 w-4 shrink-0 text-cyan-600 dark:text-cyan-400" />
+        <div className="min-w-0 flex-1">
+          <div className="text-xs font-semibold text-cyan-700 dark:text-cyan-400">
+            Closer Handoff Brief
+          </div>
+          {brief.systemSummary && (
+            <div className="truncate text-xs text-cyan-600 dark:text-cyan-500">
+              {brief.systemSummary}
+            </div>
+          )}
+        </div>
+        {hasDetails && (
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-cyan-600 transition-transform dark:text-cyan-400 ${
+              expanded ? "rotate-180" : ""
+            }`}
+          />
+        )}
+      </button>
+
+      {expanded && hasDetails && (
+        <div className="space-y-2.5 border-t border-cyan-200 p-2.5 dark:border-cyan-800">
+          {brief.systemSummary && (
+            <div className="text-xs">
+              <div className="mb-0.5 font-semibold text-slate-600 dark:text-slate-300">
+                System
+              </div>
+              <div className="text-slate-700 dark:text-slate-200">
+                {brief.systemSummary}
+              </div>
+            </div>
+          )}
+
+          {brief.homeownerPriorities.length > 0 && (
+            <div className="text-xs">
+              <div className="mb-0.5 flex items-center gap-1 font-semibold text-slate-600 dark:text-slate-300">
+                <Target className="h-3 w-3" />
+                Homeowner Priorities
+              </div>
+              <ul className="ml-4 list-disc space-y-0.5 text-slate-700 dark:text-slate-200">
+                {brief.homeownerPriorities.map((p, i) => (
+                  <li key={i}>{p}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {brief.objections.length > 0 && (
+            <div className="text-xs">
+              <div className="mb-0.5 flex items-center gap-1 font-semibold text-slate-600 dark:text-slate-300">
+                <ShieldAlert className="h-3 w-3" />
+                Objections
+              </div>
+              <ul className="ml-4 list-disc space-y-0.5 text-slate-700 dark:text-slate-200">
+                {brief.objections.map((o, i) => (
+                  <li key={i}>{o}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {brief.recommendedApproach && (
+            <div className="text-xs">
+              <div className="mb-0.5 flex items-center gap-1 font-semibold text-slate-600 dark:text-slate-300">
+                <Lightbulb className="h-3 w-3" />
+                Recommended Approach
+              </div>
+              <div className="text-slate-700 dark:text-slate-200">
+                {brief.recommendedApproach}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

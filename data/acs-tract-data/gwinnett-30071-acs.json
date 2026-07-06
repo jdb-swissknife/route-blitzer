@@ -1,0 +1,400 @@
+{
+  "metadata": {
+    "source": "Census Reporter API (https://api.censusreporter.org)",
+    "release": "ACS 2024 5-year",
+    "fetchedAt": "2026-06-30",
+    "zip": "30071",
+    "county": "gwinnett",
+    "tables": {
+      "B25034": "Year Structure Built",
+      "B25040": "House Heating Fuel",
+      "B19001": "Household Income",
+      "B25038": "Year Householder Moved In by Tenure"
+    },
+    "note": "Tract-level estimates (~4K people per tract). Not parcel-level."
+  },
+  "subdivisionTracts": {
+    "OAKBROOK STATION #3": "13135050328",
+    "BEAVER CROSSING #1": "13135050328",
+    "CREEKSIDE PARK": "13135050327",
+    "HAMPTON": "13135050325",
+    "LANGFORD CLOSE": "13135050311",
+    "OAKBROOK STATION #1": "13135050328",
+    "WYNTREE #1": "13135050324",
+    "SHEFFIELD FORREST SEC5 #1 - PBT-283": "13135050330",
+    "CHESTNUT CREEK #1": "13135050306",
+    "HUDDERSFIELD #1": "13135050327",
+    "OLD NORCROSS STATION": "13135050326",
+    "SHEFFIELD FORREST SEC4 #1 - PBT-143": "13135050330",
+    "ADAMS VINEYARD": "13135050311",
+    "GLEN": "13135050311",
+    "ROCKBOROUGH NORTH 6": "13135050326",
+    "GEORGETOWN PARK #1": "13135050306",
+    "BROOK HOLLOW TRACE": "13135050329",
+    "WYNTREE #2": "13135050324",
+    "WINDWOOD FOREST #1": "13135050306",
+    "CREEKS CROSSING": "13135050326",
+    "MITCHELL RISE #2": "13135050327",
+    "SPRINGDALE ESTATES #2": "13135050330",
+    "THE MARSHES AT OAKBROOK #1": "13135050330",
+    "WYNTREE #3": "13135050324",
+    "OAKBROOK LANDINGS #1": "13135050327",
+    "THE MARSHES AT OAKBROOK #6": "13135050330",
+    "CHESTNUT CREEK #2": "13135050306",
+    "FARMINGTON HILLS #1": "13135050311",
+    "TREEBROOK #1": "13135050330",
+    "EDGEMOOR NORTH #10": "13135050326",
+    "OAKBROOK STATION #2": "13135050328",
+    "INDIAN CROSSING": "13135050326",
+    "THE MARSHES AT OAKBROOK #4": "13135050330",
+    "WOODBINE STATION #1": "13135050334",
+    "CHASTAIN MANOR": "13135050311",
+    "SHEFFIELD FORREST SEC3 #1 - PBP-24": "13135050330",
+    "WOODBINE STATION #2": "13135050334",
+    "CREEKSIDE WOODS - PB154-274": "13135050334",
+    "MITCHELL RISE #1": "13135050327",
+    "HICKORY SPRINGS": "13135050330",
+    "SHEFFIELD FORREST SEC2 #1 - PBK-251": "13135050330",
+    "SPRINGDALE ESTATES #3": "13135050330",
+    "WYNTREE #4 PH #2": "13135050324",
+    "THE MARSHES AT OAKBROOK #3": "13135050330",
+    "WYNTREE #4 PH #1": "13135050324",
+    "EDGEMOOR NORTH #6": "13135050326",
+    "REDFIELD #2": "13135050326",
+    "TREEBROOK #4": "13135050330",
+    "N PEACHTREE ST": "13135050311",
+    "SPRINGDALE ESTATES #7": "13135050330",
+    "MITCHELL RISE #3": "13135050327",
+    "THE MARSHES AT OAKBROOK #2": "13135050330",
+    "INGRAM POINT #4": "13135050326",
+    "HOWELL PARK": "13135050311",
+    "SPRINGDALE ESTATES #1": "13135050330",
+    "SUNSET HILLS": "13135050311",
+    "OLD NORCROSS GLEN": "13135050306",
+    "INGRAM POINT #3": "13135050326",
+    "WESTERN HILLS 1": "13135050330",
+    "WESTHILL SD": "13135050326",
+    "BORING SUBDIVISION": "13135050306",
+    "JONES PARK": "13135050311",
+    "TREEBROOK #3": "13135050330",
+    "TREEBROOK #5": "13135050330",
+    "PEACHTREE NORTH #1": "13135050311",
+    "SIERRA CROSSING #3": "13135050326",
+    "ASTORIA": "13135050311",
+    "INDIAN CROSSING #3": "13135050326",
+    "LIGHT CIR": "13135050326",
+    "GARDEN FOREST EST": "13135050326",
+    "HUNTER ST": "13135050311",
+    "ROCKBOROUGH NORTH 2": "13135050326",
+    "SHEFFIELD FORREST SEC1 #1 - PBK-60": "13135050330",
+    "STREET": "13135050311",
+    "TREEBROOK 2": "13135050330",
+    "BEAVER BEND ESTATES": "13135050326",
+    "EDGEMOOR NORTH #9": "13135050326",
+    "ST": "13135050311",
+    "BEAVER BEND": "13135050326",
+    "EAST HILL #4": "13135050326",
+    "EDGEMOOR NORTH #8": "13135050326",
+    "INDIAN CROSSING #2": "13135050326",
+    "NORCROSS HILLS #7": "13135050311",
+    "ROCKBOROUGH NORTH 3": "13135050326",
+    "SHEFFIELD FORREST SEC6 #1 - PBV-36": "13135050330",
+    "STATION": "13135050306",
+    "SUNSET DR": "13135050311",
+    "CAMBRIDGE MANOR ESTATES #2": "13135050325",
+    "HALL": "13135050311",
+    "MANOR": "13135050311",
+    "OAK COVE #1": "13135050311",
+    "REDFIELD #1": "13135050326",
+    "NORCROSS HILLS #5": "13135050311",
+    "ROCKBOROUGH NORTH #8": "13135050326",
+    "SPRINGDALE ESTATES #4": "13135050329",
+    "SPRINGDALE ESTATES #6": "13135050330",
+    "WESTERN HILLS #1": "13135050330",
+    "EAST HILL #3": "13135050326",
+    "LANGFORD DR": "13135050306",
+    "SPRINGDALE ESTATES #5": "13135050330"
+  },
+  "tracts": {
+    "13135050328": {
+      "name": "Tract 13135050328",
+      "hvac_age": {
+        "total": 1245,
+        "built_1980_1989": 136,
+        "built_1990_1999": 281,
+        "pct_1980_1999": 33.5
+      },
+      "gas": {
+        "total": 1245,
+        "utility_gas": 682,
+        "pct_gas": 54.8
+      },
+      "income": {
+        "total": 1245,
+        "band_50_60": 172,
+        "band_60_75": 94,
+        "band_75_100": 165,
+        "pct_50_100": 34.6
+      },
+      "tenure": {
+        "total": 1245,
+        "pre_1990": 17,
+        "moved_1990_1999": 254,
+        "moved_2000_2009": 59,
+        "pct_15yr_plus": 26.5
+      }
+    },
+    "13135050327": {
+      "name": "Tract 13135050327",
+      "hvac_age": {
+        "total": 1532,
+        "built_1980_1989": 325,
+        "built_1990_1999": 264,
+        "pct_1980_1999": 38.4
+      },
+      "gas": {
+        "total": 1419,
+        "utility_gas": 451,
+        "pct_gas": 31.8
+      },
+      "income": {
+        "total": 1419,
+        "band_50_60": 77,
+        "band_60_75": 92,
+        "band_75_100": 217,
+        "pct_50_100": 27.2
+      },
+      "tenure": {
+        "total": 1419,
+        "pre_1990": 55,
+        "moved_1990_1999": 500,
+        "moved_2000_2009": 71,
+        "pct_15yr_plus": 44.1
+      }
+    },
+    "13135050325": {
+      "name": "Tract 13135050325",
+      "hvac_age": {
+        "total": 1434,
+        "built_1980_1989": 320,
+        "built_1990_1999": 255,
+        "pct_1980_1999": 40.1
+      },
+      "gas": {
+        "total": 1365,
+        "utility_gas": 846,
+        "pct_gas": 62
+      },
+      "income": {
+        "total": 1365,
+        "band_50_60": 95,
+        "band_60_75": 156,
+        "band_75_100": 42,
+        "pct_50_100": 21.5
+      },
+      "tenure": {
+        "total": 1365,
+        "pre_1990": 24,
+        "moved_1990_1999": 540,
+        "moved_2000_2009": 192,
+        "pct_15yr_plus": 55.4
+      }
+    },
+    "13135050311": {
+      "name": "Tract 13135050311",
+      "hvac_age": {
+        "total": 2272,
+        "built_1980_1989": 507,
+        "built_1990_1999": 481,
+        "pct_1980_1999": 43.5
+      },
+      "gas": {
+        "total": 2052,
+        "utility_gas": 1471,
+        "pct_gas": 71.7
+      },
+      "income": {
+        "total": 2052,
+        "band_50_60": 15,
+        "band_60_75": 231,
+        "band_75_100": 194,
+        "pct_50_100": 21.4
+      },
+      "tenure": {
+        "total": 2052,
+        "pre_1990": 44,
+        "moved_1990_1999": 718,
+        "moved_2000_2009": 56,
+        "pct_15yr_plus": 39.9
+      }
+    },
+    "13135050324": {
+      "name": "Tract 13135050324",
+      "hvac_age": {
+        "total": 2288,
+        "built_1980_1989": 313,
+        "built_1990_1999": 1350,
+        "pct_1980_1999": 72.7
+      },
+      "gas": {
+        "total": 2210,
+        "utility_gas": 1868,
+        "pct_gas": 84.5
+      },
+      "income": {
+        "total": 2210,
+        "band_50_60": 60,
+        "band_60_75": 156,
+        "band_75_100": 551,
+        "pct_50_100": 34.7
+      },
+      "tenure": {
+        "total": 2210,
+        "pre_1990": 24,
+        "moved_1990_1999": 349,
+        "moved_2000_2009": 154,
+        "pct_15yr_plus": 23.8
+      }
+    },
+    "13135050330": {
+      "name": "Tract 13135050330",
+      "hvac_age": {
+        "total": 992,
+        "built_1980_1989": 122,
+        "built_1990_1999": 82,
+        "pct_1980_1999": 20.6
+      },
+      "gas": {
+        "total": 955,
+        "utility_gas": 704,
+        "pct_gas": 73.7
+      },
+      "income": {
+        "total": 955,
+        "band_50_60": 79,
+        "band_60_75": 107,
+        "band_75_100": 152,
+        "pct_50_100": 35.4
+      },
+      "tenure": {
+        "total": 955,
+        "pre_1990": 27,
+        "moved_1990_1999": 194,
+        "moved_2000_2009": 114,
+        "pct_15yr_plus": 35.1
+      }
+    },
+    "13135050306": {
+      "name": "Tract 13135050306",
+      "hvac_age": {
+        "total": 1412,
+        "built_1980_1989": 164,
+        "built_1990_1999": 260,
+        "pct_1980_1999": 30
+      },
+      "gas": {
+        "total": 1330,
+        "utility_gas": 959,
+        "pct_gas": 72.1
+      },
+      "income": {
+        "total": 1330,
+        "band_50_60": 103,
+        "band_60_75": 125,
+        "band_75_100": 33,
+        "pct_50_100": 19.6
+      },
+      "tenure": {
+        "total": 1330,
+        "pre_1990": 0,
+        "moved_1990_1999": 236,
+        "moved_2000_2009": 77,
+        "pct_15yr_plus": 23.5
+      }
+    },
+    "13135050326": {
+      "name": "Tract 13135050326",
+      "hvac_age": {
+        "total": 1433,
+        "built_1980_1989": 89,
+        "built_1990_1999": 116,
+        "pct_1980_1999": 14.3
+      },
+      "gas": {
+        "total": 1214,
+        "utility_gas": 689,
+        "pct_gas": 56.8
+      },
+      "income": {
+        "total": 1214,
+        "band_50_60": 133,
+        "band_60_75": 83,
+        "band_75_100": 126,
+        "pct_50_100": 28.2
+      },
+      "tenure": {
+        "total": 1214,
+        "pre_1990": 0,
+        "moved_1990_1999": 201,
+        "moved_2000_2009": 214,
+        "pct_15yr_plus": 34.2
+      }
+    },
+    "13135050329": {
+      "name": "Tract 13135050329",
+      "hvac_age": {
+        "total": 936,
+        "built_1980_1989": 194,
+        "built_1990_1999": 222,
+        "pct_1980_1999": 44.4
+      },
+      "gas": {
+        "total": 882,
+        "utility_gas": 416,
+        "pct_gas": 47.2
+      },
+      "income": {
+        "total": 882,
+        "band_50_60": 123,
+        "band_60_75": 30,
+        "band_75_100": 124,
+        "pct_50_100": 31.4
+      },
+      "tenure": {
+        "total": 882,
+        "pre_1990": 0,
+        "moved_1990_1999": 16,
+        "moved_2000_2009": 15,
+        "pct_15yr_plus": 3.5
+      }
+    },
+    "13135050334": {
+      "name": "Tract 13135050334",
+      "hvac_age": {
+        "total": 1941,
+        "built_1980_1989": 103,
+        "built_1990_1999": 483,
+        "pct_1980_1999": 30.2
+      },
+      "gas": {
+        "total": 1914,
+        "utility_gas": 1305,
+        "pct_gas": 68.2
+      },
+      "income": {
+        "total": 1914,
+        "band_50_60": 109,
+        "band_60_75": 142,
+        "band_75_100": 70,
+        "pct_50_100": 16.8
+      },
+      "tenure": {
+        "total": 1914,
+        "pre_1990": 21,
+        "moved_1990_1999": 368,
+        "moved_2000_2009": 184,
+        "pct_15yr_plus": 29.9
+      }
+    }
+  }
+}

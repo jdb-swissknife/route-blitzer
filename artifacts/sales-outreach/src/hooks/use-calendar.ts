@@ -15,6 +15,7 @@ export function useAppointments(params?: {
   status?: Appointment["status"];
   from?: string;
   to?: string;
+  scope?: "mine" | "team";
 }) {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [isLoading, setIsLoading] = useState(true);

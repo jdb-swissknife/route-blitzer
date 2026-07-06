@@ -1,0 +1,39 @@
+{
+  "metadata": {
+    "table": "B25035",
+    "title": "Median Year Structure Built",
+    "universe": "Total housing units",
+    "release": "ACS 2024 5-year",
+    "source": "Census Reporter API",
+    "fetchedAt": "2026-07-03",
+    "zip": "30087",
+    "county": "dekalb",
+    "tractCount": 8
+  },
+  "tracts": {
+    "13089023325": {
+      "median_year_built": 1993.0
+    },
+    "13089021915": {
+      "median_year_built": 2000.0
+    },
+    "13089023324": {
+      "median_year_built": 2000.0
+    },
+    "13089023323": {
+      "median_year_built": 1992.0
+    },
+    "13089023311": {
+      "median_year_built": 1991.0
+    },
+    "13089023329": {
+      "median_year_built": 1994.0
+    },
+    "13089021912": {
+      "median_year_built": 1980.0
+    },
+    "13089021914": {
+      "median_year_built": 1980.0
+    }
+  }
+}

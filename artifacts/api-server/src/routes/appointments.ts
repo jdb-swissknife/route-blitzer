@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, desc, eq, gte, lte, or, isNull, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, lte, or, isNull, sql, type SQL } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
   db,
@@ -111,6 +111,7 @@ const ListQuery = z.object({
   status: z.enum(["scheduled", "completed", "cancelled", "no_show", "rescheduled"]).optional(),
   from: z.iso.datetime().optional(),
   to: z.iso.datetime().optional(),
+  scope: z.enum(["mine", "team"]).optional(),
 });
 
 router.get("/appointments", async (req, res): Promise<void> => {
@@ -122,9 +123,15 @@ router.get("/appointments", async (req, res): Promise<void> => {
 
   const conditions: SQL[] = [];
 
-  // Reps see appointments they're closing + ones they created.
-  // Managers see all.
-  if (!canSeeAllReps(req.userRole) && req.userId) {
+  // Scope controls visibility:
+  //   scope=mine -> only appointments the current user closes or created
+  //   scope=team -> all appointments (managers always; reps allowed for read-only team view)
+  //   no scope   -> legacy behavior: reps auto-scoped to mine, managers see all
+  const wantsMine = parsed.data.scope === "mine";
+  const wantsTeam = parsed.data.scope === "team";
+  const autoScopeRep = !wantsTeam && !canSeeAllReps(req.userRole) && !!req.userId;
+
+  if ((wantsMine || autoScopeRep) && req.userId) {
     conditions.push(
       or(
         eq(appointmentsTable.closerUserId, req.userId),
@@ -383,6 +390,96 @@ router.get("/appointments/:id", async (req, res): Promise<void> => {
   }
 
   res.json(appt);
+});
+
+// --- Handoff Brief -----------------------------------------------------------
+// Returns the closer handoff briefing for an appointment's linked visit.
+// The coaching runner generates `closer_handoff` rows in agent_suggestions
+// when a visit is booked. This endpoint joins to the appointment's visit
+// and returns the most recent handoff data, or null if none exists.
+
+router.get("/appointments/:id/handoff", async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(404).json({ error: "Appointment not found" });
+    return;
+  }
+
+  // Load the appointment to get the homeVisitId and check access.
+  const [appt] = await db
+    .select({
+      id: appointmentsTable.id,
+      homeVisitId: appointmentsTable.homeVisitId,
+      closerUserId: appointmentsTable.closerUserId,
+      createdByUserId: appointmentsTable.createdByUserId,
+    })
+    .from(appointmentsTable)
+    .where(eq(appointmentsTable.id, id))
+    .limit(1);
+
+  if (!appt) {
+    res.status(404).json({ error: "Appointment not found" });
+    return;
+  }
+
+  // Reps can only view handoff for appointments they're closing or created.
+  if (!canSeeAllReps(req.userRole) && req.userId) {
+    if (appt.closerUserId !== req.userId && appt.createdByUserId !== req.userId) {
+      res.status(404).json({ error: "Appointment not found" });
+      return;
+    }
+  }
+
+  // No linked visit = no handoff possible.
+  if (!appt.homeVisitId) {
+    res.json(null);
+    return;
+  }
+
+  // Find the most recent closer_handoff suggestion for this visit.
+  // The coaching runner creates rows with dedupeKey = closer-handoff:{visitId}
+  // (for the knocker) or closer-handoff:{visitId}:closer:{name} (for the closer).
+  // We want the one whose data->visitId matches.
+  const [handoff] = await db
+    .select({
+      id: agentSuggestionsTable.id,
+      title: agentSuggestionsTable.title,
+      body: agentSuggestionsTable.body,
+      data: agentSuggestionsTable.data,
+      createdAt: agentSuggestionsTable.createdAt,
+    })
+    .from(agentSuggestionsTable)
+    .where(
+      and(
+        eq(agentSuggestionsTable.type, "closer_handoff"),
+        sql`${agentSuggestionsTable.data}->>'visitId' = ${String(appt.homeVisitId)}`,
+      ),
+    )
+    .orderBy(desc(agentSuggestionsTable.createdAt))
+    .limit(1);
+
+  if (!handoff) {
+    res.json(null);
+    return;
+  }
+
+  const d = (handoff.data as Record<string, unknown> | null) ?? {};
+  res.json({
+    id: handoff.id,
+    title: handoff.title,
+    body: handoff.body,
+    systemSummary: typeof d.systemSummary === "string" ? d.systemSummary : null,
+    homeownerPriorities: Array.isArray(d.homeownerPriorities)
+      ? (d.homeownerPriorities as string[]).filter((s) => typeof s === "string")
+      : [],
+    objections: Array.isArray(d.objections)
+      ? (d.objections as string[]).filter((s) => typeof s === "string")
+      : [],
+    recommendedApproach:
+      typeof d.recommendedApproach === "string" ? d.recommendedApproach : null,
+    visitId: appt.homeVisitId,
+    createdAt: handoff.createdAt,
+  });
 });
 
 // --- Update -----------------------------------------------------------------

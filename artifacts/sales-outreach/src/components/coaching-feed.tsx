@@ -105,7 +105,7 @@ function SuggestionCard({
   );
 }
 
-const GROUP_ORDER = ["calendar_alert", "calendar_reminder", "closer_handoff", "coaching", "callback_reminder", "nearby_prospect", "debrief", "other"];
+const GROUP_ORDER = ["calendar_alert", "calendar_reminder", "coaching", "callback_reminder", "nearby_prospect", "debrief", "other"];
 
 export function CoachingFeed() {
   const { suggestions, isLoading, refetch } = useSuggestions();
@@ -134,7 +134,7 @@ export function CoachingFeed() {
     };
   }, [now]);
 
-  const bookedTypes = new Set(["closer_handoff", "calendar_alert", "calendar_reminder"]);
+  const bookedTypes = new Set(["calendar_alert", "calendar_reminder"]);
   const coachingTypes = new Set(["coaching", "callback_reminder", "nearby_prospect", "debrief"]);
 
   // Urgent = high-priority calendar_alert or calendar_reminder that are still unread

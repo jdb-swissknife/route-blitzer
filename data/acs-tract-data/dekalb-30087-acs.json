@@ -1,0 +1,269 @@
+{
+  "metadata": {
+    "source": "Census Reporter API (https://api.censusreporter.org)",
+    "release": "ACS 2024 5-year",
+    "fetchedAt": "2026-06-30",
+    "zip": "30087",
+    "county": "dekalb",
+    "tables": {
+      "B25034": "Year Structure Built",
+      "B25040": "House Heating Fuel",
+      "B19001": "Household Income",
+      "B25038": "Year Householder Moved In by Tenure"
+    },
+    "note": "Tract-level estimates (~4K people per tract). Not parcel-level."
+  },
+  "subdivisionTracts": {
+    "WATERS EDGE": "13089023325",
+    "DEER CREEK": "13089021915",
+    "THE GATES OF SOUTHLAND": "13089023324",
+    "PARK PLACE AT ROCKBRIDGE": "13089023323",
+    "MOUNTAIN OAKS": "13089023311",
+    "THE MEADOWS AT WYNBROOKE": "13089021915",
+    "HARBOR POINTE AT WATERS EDGE": "13089023325",
+    "CARRIAGE POINT": "13089023323",
+    "ARBOR GLEN": "13089021915",
+    "CARRIAGE TRACE": "13089023329",
+    "CHESTER HILLS": "13089023311",
+    "THE LINKS AT SOUTHLAND": "13089023323",
+    "LEGACY AT PINE VALLEY WOODS": "13089021915",
+    "THE SOUTHLAND": "13089023324",
+    "ALFORD CROSSING": "13089023311",
+    "ENGLISH MANOR ESTATES": "13089021915",
+    "DOCKSIDE AT WATERS EDGE": "13089021915",
+    "IVEY OAKS": "13089021912",
+    "STEPHENSON CROSSING": "13089023323",
+    "CARRIAGE WALK": "13089021914",
+    "TRAILS OF SOUTHLAND": "13089023323",
+    "WYNBROOKE CHASE": "13089021915",
+    "THE LINKS OF SOUTHLAND": "13089023323",
+    "MOUNTAIN VIEW OF THE SOUTHLAND": "13089023324",
+    "MOUNTAIN SHADOW": "13089021912"
+  },
+  "tracts": {
+    "13089023325": {
+      "name": "Tract 13089023325",
+      "hvac_age": {
+        "total": 1833,
+        "built_1980_1989": 248,
+        "built_1990_1999": 845,
+        "pct_1980_1999": 59.6
+      },
+      "gas": {
+        "total": 1694,
+        "utility_gas": 1461,
+        "pct_gas": 86.2
+      },
+      "income": {
+        "total": 1694,
+        "band_50_60": 121,
+        "band_60_75": 118,
+        "band_75_100": 352,
+        "pct_50_100": 34.9
+      },
+      "tenure": {
+        "total": 1694,
+        "pre_1990": 106,
+        "moved_1990_1999": 402,
+        "moved_2000_2009": 377,
+        "pct_15yr_plus": 52.2
+      }
+    },
+    "13089021915": {
+      "name": "Tract 13089021915",
+      "hvac_age": {
+        "total": 1944,
+        "built_1980_1989": 892,
+        "built_1990_1999": 572,
+        "pct_1980_1999": 75.3
+      },
+      "gas": {
+        "total": 1609,
+        "utility_gas": 1164,
+        "pct_gas": 72.3
+      },
+      "income": {
+        "total": 1609,
+        "band_50_60": 22,
+        "band_60_75": 95,
+        "band_75_100": 101,
+        "pct_50_100": 13.5
+      },
+      "tenure": {
+        "total": 1609,
+        "pre_1990": 28,
+        "moved_1990_1999": 404,
+        "moved_2000_2009": 253,
+        "pct_15yr_plus": 42.6
+      }
+    },
+    "13089023324": {
+      "name": "Tract 13089023324",
+      "hvac_age": {
+        "total": 1460,
+        "built_1980_1989": 566,
+        "built_1990_1999": 356,
+        "pct_1980_1999": 63.2
+      },
+      "gas": {
+        "total": 1404,
+        "utility_gas": 1024,
+        "pct_gas": 72.9
+      },
+      "income": {
+        "total": 1404,
+        "band_50_60": 89,
+        "band_60_75": 35,
+        "band_75_100": 346,
+        "pct_50_100": 33.5
+      },
+      "tenure": {
+        "total": 1404,
+        "pre_1990": 103,
+        "moved_1990_1999": 429,
+        "moved_2000_2009": 197,
+        "pct_15yr_plus": 51.9
+      }
+    },
+    "13089023323": {
+      "name": "Tract 13089023323",
+      "hvac_age": {
+        "total": 1257,
+        "built_1980_1989": 305,
+        "built_1990_1999": 391,
+        "pct_1980_1999": 55.4
+      },
+      "gas": {
+        "total": 1160,
+        "utility_gas": 995,
+        "pct_gas": 85.8
+      },
+      "income": {
+        "total": 1160,
+        "band_50_60": 253,
+        "band_60_75": 96,
+        "band_75_100": 112,
+        "pct_50_100": 39.7
+      },
+      "tenure": {
+        "total": 1160,
+        "pre_1990": 0,
+        "moved_1990_1999": 376,
+        "moved_2000_2009": 152,
+        "pct_15yr_plus": 45.5
+      }
+    },
+    "13089023311": {
+      "name": "Tract 13089023311",
+      "hvac_age": {
+        "total": 1714,
+        "built_1980_1989": 443,
+        "built_1990_1999": 405,
+        "pct_1980_1999": 49.5
+      },
+      "gas": {
+        "total": 1628,
+        "utility_gas": 1368,
+        "pct_gas": 84
+      },
+      "income": {
+        "total": 1628,
+        "band_50_60": 50,
+        "band_60_75": 194,
+        "band_75_100": 262,
+        "pct_50_100": 31.1
+      },
+      "tenure": {
+        "total": 1628,
+        "pre_1990": 28,
+        "moved_1990_1999": 421,
+        "moved_2000_2009": 280,
+        "pct_15yr_plus": 44.8
+      }
+    },
+    "13089023329": {
+      "name": "Tract 13089023329",
+      "hvac_age": {
+        "total": 1408,
+        "built_1980_1989": 370,
+        "built_1990_1999": 489,
+        "pct_1980_1999": 61
+      },
+      "gas": {
+        "total": 1302,
+        "utility_gas": 844,
+        "pct_gas": 64.8
+      },
+      "income": {
+        "total": 1302,
+        "band_50_60": 116,
+        "band_60_75": 37,
+        "band_75_100": 327,
+        "pct_50_100": 36.9
+      },
+      "tenure": {
+        "total": 1302,
+        "pre_1990": 16,
+        "moved_1990_1999": 388,
+        "moved_2000_2009": 361,
+        "pct_15yr_plus": 58.8
+      }
+    },
+    "13089021912": {
+      "name": "Tract 13089021912",
+      "hvac_age": {
+        "total": 1308,
+        "built_1980_1989": 156,
+        "built_1990_1999": 118,
+        "pct_1980_1999": 20.9
+      },
+      "gas": {
+        "total": 1178,
+        "utility_gas": 996,
+        "pct_gas": 84.6
+      },
+      "income": {
+        "total": 1178,
+        "band_50_60": 24,
+        "band_60_75": 66,
+        "band_75_100": 181,
+        "pct_50_100": 23
+      },
+      "tenure": {
+        "total": 1178,
+        "pre_1990": 22,
+        "moved_1990_1999": 461,
+        "moved_2000_2009": 156,
+        "pct_15yr_plus": 54.2
+      }
+    },
+    "13089021914": {
+      "name": "Tract 13089021914",
+      "hvac_age": {
+        "total": 1930,
+        "built_1980_1989": 107,
+        "built_1990_1999": 189,
+        "pct_1980_1999": 15.3
+      },
+      "gas": {
+        "total": 1624,
+        "utility_gas": 852,
+        "pct_gas": 52.5
+      },
+      "income": {
+        "total": 1624,
+        "band_50_60": 44,
+        "band_60_75": 117,
+        "band_75_100": 116,
+        "pct_50_100": 17.1
+      },
+      "tenure": {
+        "total": 1624,
+        "pre_1990": 69,
+        "moved_1990_1999": 219,
+        "moved_2000_2009": 132,
+        "pct_15yr_plus": 25.9
+      }
+    }
+  }
+}
