@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { MapPin, Map as MapIcon, ClipboardList, BarChart3, GraduationCap, LogOut, CalendarDays } from "lucide-react";
+import { MapPin, Map as MapIcon, ClipboardList, BarChart3, GraduationCap, LogOut, CalendarDays, Lightbulb } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useSession } from "@/lib/use-session";
 import { CoachingFeed } from "@/components/coaching-feed";
@@ -16,6 +16,7 @@ const NAV_ITEMS: NavItem[] = [
   { path: "/territory", label: "Territory", icon: MapIcon },
   { path: "/board", label: "Board", icon: ClipboardList },
   { path: "/calendar", label: "Calendar", icon: CalendarDays },
+  { path: "/coaching", label: "Coaching", icon: Lightbulb },
   { path: "/manager", label: "Manager", icon: BarChart3 },
 ];
 
@@ -104,7 +105,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               title="Open MindVault Coach training"
             >
               <GraduationCap className="h-4 w-4" />
-              <span className="hidden sm:inline">Coach</span>
+              <span className="hidden sm:inline">Training</span>
             </a>
             <CoachingFeed />
             <UserBadge />
