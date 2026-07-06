@@ -379,7 +379,17 @@ export interface UnavailabilityBlock {
   reason: string | null;
 }
 
-export type AppointmentStatus = "scheduled" | "completed" | "cancelled" | "no_show" | "rescheduled";
+export type AppointmentStatus =
+  | "scheduled"
+  | "completed"
+  | "cancelled"
+  | "no_show"
+  | "rescheduled"
+  | "closed_won"
+  | "lost";
+
+/** Closer outcome actions exposed in the appointment detail UI. */
+export type CloserOutcome = "closed_won" | "lost" | "rescheduled";
 
 export interface Appointment {
   id: number;
@@ -395,6 +405,10 @@ export interface Appointment {
   locationAddress: string | null;
   contactName: string | null;
   notes: string | null;
+  /** Free-text closer outcome (why lost, why rescheduled, terms of close). */
+  outcomeNotes: string | null;
+  /** When rescheduled, points to the new follow-up appointment row id. */
+  rescheduledToAppointmentId: number | null;
   createdByUserId: number;
   createdAt: string;
   updatedAt: string;
@@ -424,6 +438,80 @@ export interface InviteResult {
   token: string;
   expiresAt: string;
 }
+
+// --- Jobs (sales tracing pipeline) types ---
+
+export type JobStageType = "site_survey" | "installation";
+export type JobStageStatus = "scheduled" | "completed" | "cancelled";
+export type InstallationOutcome = "installed" | "failed" | "delayed";
+
+/** A single stage row (site_survey or installation) on a job. */
+export interface JobStageRow {
+  id: number;
+  appointmentId: number;
+  homeId: number | null;
+  stageType: JobStageType;
+  status: JobStageStatus;
+  scheduledAt: string;
+  completedAt: string | null;
+  notes: string | null;
+  outcome: InstallationOutcome | null;
+  ownerUserId?: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+/** Stage row as returned in the job list (subset). */
+export interface JobStageSummary {
+  id: number;
+  stageType: JobStageType;
+  status: JobStageStatus;
+  scheduledAt: string;
+  completedAt: string | null;
+  notes: string | null;
+  outcome: InstallationOutcome | null;
+}
+
+/** A job (closed-won appointment + its stages) as returned by GET /api/jobs. */
+export interface Job {
+  appointmentId: number;
+  homeVisitId: number | null;
+  homeId: number | null;
+  closerUserId: number | null;
+  closerFirstName: string | null;
+  closerLastName: string | null;
+  closerUsername: string | null;
+  closedAt: string;
+  locationAddress: string | null;
+  contactName: string | null;
+  outcomeNotes: string | null;
+  /** Current lifecycle position: site_survey | installation | done. */
+  currentStage: JobStageType | "done" | null;
+  allStagesDone: boolean;
+  hasOpenStages: boolean;
+  stages: JobStageSummary[];
+}
+
+/** Full job detail (GET /api/jobs/:id) appointment object. */
+export interface JobDetail {
+  appointmentId: number;
+  homeVisitId: number | null;
+  homeId: number | null;
+  closerUserId: number | null;
+  closerFirstName: string | null;
+  closerLastName: string | null;
+  closerUsername: string | null;
+  scheduledAt: string;
+  status: string;
+  closedAt: string;
+  locationAddress: string | null;
+  contactName: string | null;
+  notes: string | null;
+  outcomeNotes: string | null;
+}
+
+/** Stage row as returned in job detail. */
+export interface JobStageDetail extends JobStageRow {}
 
 // API functions
 export const api = {
@@ -706,12 +794,24 @@ export const api = {
       durationMinutes?: number;
       status?: AppointmentStatus;
       notes?: string | null;
+      /** Free-text closer outcome. Sent with closed_won / lost / rescheduled. */
+      outcomeNotes?: string | null;
+      /**
+       * Reschedule target time. Sent with status="rescheduled". The server
+       * auto-creates a new scheduled appointment row and links it back.
+       */
+      rescheduleTo?: string;
     },
   ) =>
-    fetchAPI<{ appointment: Appointment; conflict: AppointmentConflict | null }>(
-      `/appointments/${id}`,
-      { method: "PATCH", body: JSON.stringify(data) },
-    ),
+    fetchAPI<{
+      appointment: Appointment;
+      conflict: AppointmentConflict | null;
+      /** Present when status=rescheduled and a new row was auto-created. */
+      rescheduledTo?: { id: number; scheduledAt: string } | null;
+    }>(`/appointments/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
 
   cancelAppointment: (id: number) =>
     fetchAPI<void>(`/appointments/${id}`, { method: "DELETE" }),
@@ -749,4 +849,38 @@ export const api = {
       currentUserId: number;
       currentRepName: string | null;
     }>("/closers"),
+
+  // --- Jobs (sales tracing pipeline) ---
+  getJobs: (params?: {
+    status?: "open" | "completed" | "all";
+    stage?: "site_survey" | "installation";
+    closerUserId?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set("status", params.status);
+    if (params?.stage) qs.set("stage", params.stage);
+    if (params?.closerUserId != null) qs.set("closerUserId", String(params.closerUserId));
+    const q = qs.toString();
+    return fetchAPI<{ jobs: Job[] }>(`/jobs${q ? `?${q}` : ""}`);
+  },
+
+  getJob: (appointmentId: number) =>
+    fetchAPI<{ appointment: JobDetail; stages: JobStageDetail[] }>(`/jobs/${appointmentId}`),
+
+  updateJobStage: (
+    id: number,
+    data: {
+      status?: "scheduled" | "completed" | "cancelled";
+      scheduledAt?: string;
+      notes?: string | null;
+      outcome?: "installed" | "failed" | "delayed" | null;
+    },
+  ) =>
+    fetchAPI<{
+      stage: JobStageRow;
+      createdInstallation?: { id: number; scheduledAt: string } | null;
+    }>(`/job-stages/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
 };

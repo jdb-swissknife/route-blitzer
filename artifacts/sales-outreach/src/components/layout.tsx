@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { MapPin, Map as MapIcon, ClipboardList, BarChart3, GraduationCap, LogOut, CalendarDays, Lightbulb } from "lucide-react";
+import { MapPin, Map as MapIcon, ClipboardList, BarChart3, GraduationCap, LogOut, CalendarDays, Lightbulb, Briefcase } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useSession } from "@/lib/use-session";
 import { CoachingFeed } from "@/components/coaching-feed";
@@ -16,6 +16,7 @@ const NAV_ITEMS: NavItem[] = [
   { path: "/territory", label: "Territory", icon: MapIcon },
   { path: "/board", label: "Board", icon: ClipboardList },
   { path: "/calendar", label: "Calendar", icon: CalendarDays },
+  { path: "/jobs", label: "Jobs", icon: Briefcase },
   { path: "/coaching", label: "Coaching", icon: Lightbulb },
   { path: "/manager", label: "Manager", icon: BarChart3 },
 ];

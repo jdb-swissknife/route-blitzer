@@ -35,6 +35,9 @@ import {
   Target,
   ShieldAlert,
   Lightbulb,
+  Trophy,
+  XCircle,
+  RotateCw,
 } from "lucide-react";
 import {
   addDays,
@@ -102,6 +105,18 @@ const STATUS_STYLES: Record<string, string> = {
   cancelled: "bg-slate-300 text-slate-500 line-through",
   no_show: "bg-orange-500 text-white",
   rescheduled: "bg-blue-500 text-white",
+  closed_won: "bg-green-600 text-white",
+  lost: "bg-red-500 text-white",
+};
+
+const STATUS_LABELS: Record<string, string> = {
+  scheduled: "Scheduled",
+  completed: "Completed",
+  cancelled: "Cancelled",
+  no_show: "No Show",
+  rescheduled: "Rescheduled",
+  closed_won: "Closed Won",
+  lost: "Lost",
 };
 
 // --- Main Page ---
@@ -550,19 +565,35 @@ function AppointmentDetail({
   currentUserId?: number;
 }) {
   const [notes, setNotes] = useState("");
-  const [status, setStatus] = useState<Appointment["status"]>("scheduled");
   const [closerId, setCloserId] = useState<string>("");
   const [conflictMsg, setConflictMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [handoff, setHandoff] = useState<HandoffBrief | null>(null);
   const [handoffLoading, setHandoffLoading] = useState(false);
 
+  // --- Closer outcome flow ---
+  // When a closer clicks an outcome button, we set pendingOutcome and reveal
+  // the appropriate form (notes for closed_won/lost/no_show, date+time+notes
+  // for rescheduled). Confirm sends the PATCH.
+  type PendingOutcome = "closed_won" | "lost" | "rescheduled" | "no_show" | null;
+  const [pendingOutcome, setPendingOutcome] = useState<PendingOutcome>(null);
+  const [outcomeNotes, setOutcomeNotes] = useState("");
+  const [rescheduleDate, setRescheduleDate] = useState("");
+  const [rescheduleTime, setRescheduleTime] = useState("10:00");
+  const [outcomeResult, setOutcomeResult] = useState<string | null>(null);
+
   useEffect(() => {
     if (appt) {
       setNotes(appt.notes ?? "");
-      setStatus(appt.status);
       setCloserId(appt.closerUserId ? String(appt.closerUserId) : "unassigned");
       setConflictMsg(null);
+      setPendingOutcome(null);
+      setOutcomeNotes(appt.outcomeNotes ?? "");
+      setOutcomeResult(null);
+      // Default reschedule date = 3 days from now, 10:00 AM
+      const def = addDays(new Date(), 3);
+      setRescheduleDate(format(def, "yyyy-MM-dd"));
+      setRescheduleTime("10:00");
     }
   }, [appt]);
 
@@ -602,7 +633,6 @@ function AppointmentDetail({
     setConflictMsg(null);
     const updates: Parameters<typeof onUpdate>[1] = {};
     if (notes !== (appt.notes ?? "")) updates.notes = notes;
-    if (status !== appt.status) updates.status = status;
     if (isManager) {
       const newCloser = closerId === "unassigned" ? null : Number(closerId);
       if (newCloser !== appt.closerUserId) updates.closerUserId = newCloser;
@@ -618,6 +648,44 @@ function AppointmentDetail({
     setSaving(true);
     await onCancel(appt.id);
     setSaving(false);
+  };
+
+  // Submit a closer outcome (closed_won / lost / rescheduled / no_show).
+  // Sends status + outcomeNotes (and rescheduleTo for rescheduled).
+  const handleSubmitOutcome = async () => {
+    if (!pendingOutcome) return;
+    setSaving(true);
+    setConflictMsg(null);
+    setOutcomeResult(null);
+    const updates: Parameters<typeof onUpdate>[1] = {
+      status: pendingOutcome,
+      outcomeNotes: outcomeNotes.trim() || null,
+    };
+    if (pendingOutcome === "rescheduled" && rescheduleDate) {
+      updates.rescheduleTo = new Date(`${rescheduleDate}T${rescheduleTime}`).toISOString();
+    }
+    const res = await onUpdate(appt.id, updates);
+    setSaving(false);
+    if (!res) {
+      setConflictMsg("Failed to save outcome. Please try again.");
+      return;
+    }
+    if (res?.conflict && !res.conflict.available && pendingOutcome === "rescheduled") {
+      setConflictMsg(res.conflict.reasons.join("; "));
+      return; // keep form open so the user can adjust the time
+    }
+    // Success message per outcome
+    if (pendingOutcome === "closed_won") {
+      setOutcomeResult("Deal closed. Site survey will be scheduled.");
+    } else if (pendingOutcome === "lost") {
+      setOutcomeResult("Marked as lost. Outcome notes saved.");
+    } else if (pendingOutcome === "rescheduled" && res.rescheduledTo) {
+      const when = format(parseISO(res.rescheduledTo.scheduledAt), "EEE, MMM d 'at' h:mm a");
+      setOutcomeResult(`Rescheduled to ${when}.`);
+    } else if (pendingOutcome === "no_show") {
+      setOutcomeResult("Marked as no-show.");
+    }
+    setPendingOutcome(null);
   };
 
   return (
@@ -668,25 +736,170 @@ function AppointmentDetail({
 
           {canEdit ? (
             <>
-              <div className="space-y-2">
-                <Label className="text-xs">Status</Label>
-                <Select
-                  value={status}
-                  onValueChange={(v) => setStatus(v as Appointment["status"])}
-                >
-                  <SelectTrigger className="h-9 text-sm">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="scheduled">Scheduled</SelectItem>
-                    <SelectItem value="completed">Completed</SelectItem>
-                    <SelectItem value="no_show">No Show</SelectItem>
-                    <SelectItem value="rescheduled">Rescheduled</SelectItem>
-                    <SelectItem value="cancelled">Cancelled</SelectItem>
-                  </SelectContent>
-                </Select>
+              {/* Current status badge */}
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-muted-foreground">
+                  Current status:
+                </span>
+                <Badge className={STATUS_STYLES[appt.status] ?? STATUS_STYLES.scheduled}>
+                  {STATUS_LABELS[appt.status] ?? appt.status}
+                </Badge>
               </div>
 
+              {/* Outcome result banner (shows after a successful outcome submit) */}
+              {outcomeResult && (
+                <div className="rounded-md border border-emerald-300 bg-emerald-50 p-2.5 text-xs text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-400">
+                  <Trophy className="mr-1 inline h-3.5 w-3.5" />
+                  {outcomeResult}
+                </div>
+              )}
+
+              {/* Outcome buttons -- only show when no pending outcome and appt
+                  is still in an actionable state (scheduled). */}
+              {!pendingOutcome && appt.status === "scheduled" && (
+                <div className="space-y-2">
+                  <Label className="text-xs font-semibold">Mark outcome</Label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button
+                      size="sm"
+                      className="bg-green-600 hover:bg-green-700"
+                      onClick={() => {
+                        setPendingOutcome("closed_won");
+                        setOutcomeResult(null);
+                      }}
+                      disabled={saving}
+                    >
+                      <Trophy className="mr-1 h-4 w-4" />
+                      Closed Won
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="border-red-300 text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950/30"
+                      onClick={() => {
+                        setPendingOutcome("lost");
+                        setOutcomeResult(null);
+                      }}
+                      disabled={saving}
+                    >
+                      <XCircle className="mr-1 h-4 w-4" />
+                      Lost
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setPendingOutcome("rescheduled");
+                        setOutcomeResult(null);
+                      }}
+                      disabled={saving}
+                    >
+                      <RotateCw className="mr-1 h-4 w-4" />
+                      Reschedule
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setPendingOutcome("no_show");
+                        setOutcomeResult(null);
+                      }}
+                      disabled={saving}
+                    >
+                      No Show
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {/* Pending outcome form */}
+              {pendingOutcome && (
+                <div className="space-y-3 rounded-md border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-900/50">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-semibold capitalize">
+                      {pendingOutcome === "closed_won"
+                        ? "Close Won"
+                        : pendingOutcome === "no_show"
+                          ? "No Show"
+                          : pendingOutcome}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 px-2 text-xs"
+                      onClick={() => setPendingOutcome(null)}
+                      disabled={saving}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+
+                  {pendingOutcome === "rescheduled" && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="space-y-1">
+                        <Label className="text-xs">New date</Label>
+                        <Input
+                          type="date"
+                          value={rescheduleDate}
+                          onChange={(e) => setRescheduleDate(e.target.value)}
+                          className="text-sm"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">New time</Label>
+                        <Input
+                          type="time"
+                          value={rescheduleTime}
+                          onChange={(e) => setRescheduleTime(e.target.value)}
+                          className="text-sm"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="space-y-1">
+                    <Label className="text-xs">
+                      {pendingOutcome === "closed_won"
+                        ? "Close details (terms, system, value)"
+                        : pendingOutcome === "lost"
+                          ? "Why lost?"
+                          : pendingOutcome === "rescheduled"
+                            ? "Why rescheduled?"
+                            : "Notes"}
+                    </Label>
+                    <Textarea
+                      value={outcomeNotes}
+                      onChange={(e) => setOutcomeNotes(e.target.value)}
+                      placeholder={
+                        pendingOutcome === "closed_won"
+                          ? "Financing terms, system size, next steps..."
+                          : pendingOutcome === "lost"
+                            ? "Price too high, went with competitor, timing..."
+                            : "Optional..."
+                      }
+                      className="text-sm"
+                      rows={3}
+                    />
+                  </div>
+
+                  <Button
+                    size="sm"
+                    className="w-full"
+                    onClick={handleSubmitOutcome}
+                    disabled={saving || (pendingOutcome === "rescheduled" && !rescheduleDate)}
+                  >
+                    {saving
+                      ? "Saving..."
+                      : pendingOutcome === "closed_won"
+                        ? "Confirm Close Won"
+                        : pendingOutcome === "no_show"
+                          ? "Confirm No Show"
+                          : `Confirm ${pendingOutcome}`}
+                  </Button>
+                </div>
+              )}
+
+              {/* Manager-only: closer reassignment */}
               {isManager && (
                 <div className="space-y-2">
                   <Label className="text-xs">Assigned Closer</Label>
@@ -706,6 +919,7 @@ function AppointmentDetail({
                 </div>
               )}
 
+              {/* Notes (general closer notes, separate from outcome notes) */}
               <div className="space-y-2">
                 <Label className="text-xs">Notes</Label>
                 <Textarea
@@ -717,9 +931,21 @@ function AppointmentDetail({
                 />
               </div>
 
+              {/* Show saved outcome notes if present (from a prior outcome) */}
+              {appt.outcomeNotes && !pendingOutcome && (
+                <div className="rounded-md border border-slate-200 bg-slate-50 p-2.5 text-xs dark:border-slate-700 dark:bg-slate-900/50">
+                  <div className="mb-0.5 font-semibold text-muted-foreground">
+                    Outcome notes
+                  </div>
+                  <div className="text-slate-700 dark:text-slate-300">
+                    {appt.outcomeNotes}
+                  </div>
+                </div>
+              )}
+
               <div className="flex gap-2 pt-2">
                 <Button size="sm" onClick={handleSave} disabled={saving}>
-                  {saving ? "Saving..." : "Save"}
+                  {saving ? "Saving..." : "Save Notes"}
                 </Button>
                 <Button
                   size="sm"

@@ -73,8 +73,14 @@ export function useUpdateAppointment(onDone: () => void) {
         durationMinutes?: number;
         status?: Appointment["status"];
         notes?: string | null;
+        outcomeNotes?: string | null;
+        rescheduleTo?: string;
       },
-    ): Promise<{ appointment: Appointment; conflict: AppointmentConflict | null } | null> => {
+    ): Promise<{
+      appointment: Appointment;
+      conflict: AppointmentConflict | null;
+      rescheduledTo?: { id: number; scheduledAt: string } | null;
+    } | null> => {
       try {
         const res = await api.updateAppointment(id, data);
         onDone();

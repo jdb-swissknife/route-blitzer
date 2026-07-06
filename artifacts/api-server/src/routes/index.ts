@@ -16,6 +16,7 @@ import suggestionsRouter from "./suggestions";
 import neighborhoodAssignmentsRouter from "./neighborhood-assignments";
 import availabilityRouter from "./availability";
 import appointmentsRouter from "./appointments";
+import jobStagesRouter from "./job-stages";
 import { requireAuth } from "../middlewares/local-auth";
 
 const router: IRouter = Router();
@@ -45,5 +46,6 @@ router.use(geocodeRouter);
 router.use(managerRouter);
 router.use(availabilityRouter);
 router.use(appointmentsRouter);
+router.use(jobStagesRouter);
 
 export default router;

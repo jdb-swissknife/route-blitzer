@@ -26,11 +26,22 @@ export const appointmentsTable = pgTable(
     scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
     /** Default 90 min -- field reps driving to homes, not desk meetings. */
     durationMinutes: integer("duration_minutes").notNull().default(90),
-    /** scheduled | completed | cancelled | no_show | rescheduled */
+    /** scheduled | completed | cancelled | no_show | rescheduled | closed_won | lost */
     status: text("status").notNull().default("scheduled"),
     /** Denormalized from home_visits.street_address for calendar display. */
     locationAddress: text("location_address"),
     notes: text("notes"),
+    /**
+     * Free-text closer outcome. Why lost, why rescheduled, terms of close, etc.
+     * Set when the closer marks the appointment as closed_won, lost, or rescheduled.
+     */
+    outcomeNotes: text("outcome_notes"),
+    /**
+     * When this appointment is rescheduled, a NEW appointment row is created
+     * with the new scheduledAt. This points to that new row.
+     * Original stays in the table as historical data (status=rescheduled).
+     */
+    rescheduledToAppointmentId: integer("rescheduled_to_appointment_id"),
     /** Who created this appointment (knocker or manager). */
     createdByUserId: integer("created_by_user_id")
       .notNull()

@@ -13,3 +13,4 @@ export * from "./agent-runs";
 export * from "./agent-suggestions";
 export * from "./rep-insights";
 export * from "./appointments";
+export * from "./job-stages";

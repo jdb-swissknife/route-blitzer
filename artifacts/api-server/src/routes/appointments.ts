@@ -14,6 +14,10 @@ import {
 } from "@workspace/db";
 import { canSeeAllReps, requireAuth } from "../middlewares/local-auth";
 import { suggestionBus } from "../lib/suggestion-bus";
+import {
+  createJobStageForAppointment,
+  defaultStageScheduledAt,
+} from "./job-stages";
 
 /**
  * Appointment scheduling -- assigns closers to booked visits.
@@ -106,9 +110,27 @@ async function checkCloserAvailability(
 
 // --- List -------------------------------------------------------------------
 
+const APPOINTMENT_STATUSES = [
+  "scheduled",
+  "completed",
+  "cancelled",
+  "no_show",
+  "rescheduled",
+  "closed_won",
+  "lost",
+] as const;
+/** Closer outcome actions exposed in the UI. closed_won / lost / rescheduled. */
+const CLOSER_OUTCOMES: ReadonlySet<string> = new Set(["closed_won", "lost", "rescheduled"]);
+/** True if a status value is one of the closer outcome actions. */
+function isCloserOutcome(s: string | undefined): boolean {
+  return !!s && CLOSER_OUTCOMES.has(s);
+}
+// Reference the helper so it is exported into the module graph (used by Part 2 hook).
+void isCloserOutcome;
+
 const ListQuery = z.object({
   closerUserId: z.coerce.number().int().positive().optional(),
-  status: z.enum(["scheduled", "completed", "cancelled", "no_show", "rescheduled"]).optional(),
+  status: z.enum(APPOINTMENT_STATUSES).optional(),
   from: z.iso.datetime().optional(),
   to: z.iso.datetime().optional(),
   scope: z.enum(["mine", "team"]).optional(),
@@ -168,6 +190,8 @@ router.get("/appointments", async (req, res): Promise<void> => {
       locationAddress: appointmentsTable.locationAddress,
       contactName: homeVisitsTable.contactName,
       notes: appointmentsTable.notes,
+      outcomeNotes: appointmentsTable.outcomeNotes,
+      rescheduledToAppointmentId: appointmentsTable.rescheduledToAppointmentId,
       createdByUserId: appointmentsTable.createdByUserId,
       createdAt: appointmentsTable.createdAt,
       updatedAt: appointmentsTable.updatedAt,
@@ -366,6 +390,8 @@ router.get("/appointments/:id", async (req, res): Promise<void> => {
       locationAddress: appointmentsTable.locationAddress,
       contactName: homeVisitsTable.contactName,
       notes: appointmentsTable.notes,
+      outcomeNotes: appointmentsTable.outcomeNotes,
+      rescheduledToAppointmentId: appointmentsTable.rescheduledToAppointmentId,
       createdByUserId: appointmentsTable.createdByUserId,
       createdAt: appointmentsTable.createdAt,
       updatedAt: appointmentsTable.updatedAt,
@@ -488,8 +514,19 @@ const PatchBody = z.object({
   closerUserId: z.number().int().positive().nullable().optional(),
   scheduledAt: z.iso.datetime().optional(),
   durationMinutes: z.number().int().positive().max(480).optional(),
-  status: z.enum(["scheduled", "completed", "cancelled", "no_show", "rescheduled"]).optional(),
+  status: z.enum(APPOINTMENT_STATUSES).optional(),
   notes: z.string().trim().max(2000).nullable().optional(),
+  /**
+   * Outcome notes: free text for why lost, why rescheduled, or terms of close.
+   * Sent alongside a closer outcome (closed_won / lost / rescheduled).
+   */
+  outcomeNotes: z.string().trim().max(2000).nullable().optional(),
+  /**
+   * Reschedule target: when status=rescheduled, this is the new scheduledAt for
+   * the auto-created follow-up appointment. If omitted, the original is just
+   * marked rescheduled with no follow-up.
+   */
+  rescheduleTo: z.iso.datetime().optional(),
 });
 
 router.patch("/appointments/:id", async (req, res): Promise<void> => {
@@ -514,6 +551,12 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
       id: appointmentsTable.id,
       closerUserId: appointmentsTable.closerUserId,
       createdByUserId: appointmentsTable.createdByUserId,
+      scheduledAt: appointmentsTable.scheduledAt,
+      homeVisitId: appointmentsTable.homeVisitId,
+      homeId: appointmentsTable.homeId,
+      locationAddress: appointmentsTable.locationAddress,
+      durationMinutes: appointmentsTable.durationMinutes,
+      status: appointmentsTable.status,
     })
     .from(appointmentsTable)
     .where(eq(appointmentsTable.id, id))
@@ -533,11 +576,10 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
     return;
   }
 
-  // Non-managers can only update status on their own appointments,
-  // not reassign closer or reschedule.
   const updates: Record<string, unknown> = { updatedAt: new Date() };
   const data = parsed.data;
   if (data.notes !== undefined) updates.notes = data.notes;
+  if (data.outcomeNotes !== undefined) updates.outcomeNotes = data.outcomeNotes;
 
   if (isManager || isCloser) {
     if (data.status !== undefined) updates.status = data.status;
@@ -555,6 +597,55 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
     .where(eq(appointmentsTable.id, id))
     .returning();
 
+  // --- Closer outcome handling ---------------------------------------------
+  // closed_won: auto-create the site_survey job_stage (Part 2). Default
+  //   scheduled_at = now + 5 days. The installation stage is NOT created
+  //   here -- it spawns when the survey is marked completed (job-stages.ts).
+  // lost: terminal. Outcome notes (already saved above) explain why.
+  // rescheduled: auto-create a new scheduled appointment row with the
+  //   rescheduleTo time, and link this row to it via rescheduledToAppointmentId.
+  let rescheduledTo: { id: number; scheduledAt: Date } | null = null;
+  let createdJobStage: { id: number; scheduledAt: Date } | null = null;
+
+  if (data.status === "closed_won" && existing.closerUserId) {
+    const surveyAt = defaultStageScheduledAt("site_survey", new Date());
+    const created = await createJobStageForAppointment({
+      appointmentId: id,
+      stageType: "site_survey",
+      scheduledAt: surveyAt,
+      ownerUserId: existing.closerUserId,
+      homeId: existing.homeId,
+    });
+    if (created) {
+      createdJobStage = { id: created.id, scheduledAt: surveyAt };
+    }
+  }
+
+  if (data.status === "rescheduled" && data.rescheduleTo) {
+    const newScheduledAt = new Date(data.rescheduleTo);
+    const [next] = await db
+      .insert(appointmentsTable)
+      .values({
+        homeVisitId: existing.homeVisitId,
+        homeId: existing.homeId,
+        closerUserId: existing.closerUserId,
+        scheduledAt: newScheduledAt,
+        durationMinutes: existing.durationMinutes,
+        status: "scheduled",
+        locationAddress: existing.locationAddress,
+        createdByUserId: req.userId,
+      })
+      .returning({ id: appointmentsTable.id, scheduledAt: appointmentsTable.scheduledAt });
+
+    if (next) {
+      await db
+        .update(appointmentsTable)
+        .set({ rescheduledToAppointmentId: next.id, updatedAt: new Date() })
+        .where(eq(appointmentsTable.id, id));
+      rescheduledTo = next;
+    }
+  }
+
   // Re-check conflict if closer or time changed.
   let conflict: { available: boolean; reasons: string[] } | null = null;
   const finalCloser = updates.closerUserId !== undefined ? updates.closerUserId : existing.closerUserId;
@@ -563,17 +654,10 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
     conflict = await checkCloserAvailability(finalCloser as number, finalTime);
   } else if (finalCloser && finalTime === null) {
     // Re-check at existing time if only closer changed
-    const [current] = await db
-      .select({ scheduledAt: appointmentsTable.scheduledAt })
-      .from(appointmentsTable)
-      .where(eq(appointmentsTable.id, id))
-      .limit(1);
-    if (current) {
-      conflict = await checkCloserAvailability(finalCloser as number, current.scheduledAt);
-    }
+    conflict = await checkCloserAvailability(finalCloser as number, existing.scheduledAt);
   }
 
-  res.json({ appointment: updated, conflict });
+  res.json({ appointment: updated, conflict, rescheduledTo, createdJobStage });
 });
 
 // --- Cancel (soft delete) ---------------------------------------------------
