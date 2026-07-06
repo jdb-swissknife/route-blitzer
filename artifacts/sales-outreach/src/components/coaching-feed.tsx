@@ -105,7 +105,7 @@ function SuggestionCard({
   );
 }
 
-const GROUP_ORDER = ["closer_handoff", "coaching", "callback_reminder", "nearby_prospect", "debrief", "other"];
+const GROUP_ORDER = ["calendar_alert", "calendar_reminder", "closer_handoff", "coaching", "callback_reminder", "nearby_prospect", "debrief", "other"];
 
 export function CoachingFeed() {
   const { suggestions, isLoading, refetch } = useSuggestions();
