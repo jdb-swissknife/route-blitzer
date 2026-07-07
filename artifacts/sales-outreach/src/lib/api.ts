@@ -740,6 +740,12 @@ export const api = {
     );
   },
 
+  // --- Auth: team roles (all roles) ---
+  // Lightweight endpoint for calendar coloring -- returns just {id, role} for
+  // active users. Available to reps (unlike /manager/users which is manager-only).
+  getTeamRoles: () =>
+    fetchAPI<{ users: { id: number; role: string }[] }>("/auth/team-roles"),
+
   // --- Team management ---
   getTeamData: () => fetchAPI<TeamData>("/manager/users"),
 
