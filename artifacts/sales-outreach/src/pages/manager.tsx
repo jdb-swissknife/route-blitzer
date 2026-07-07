@@ -868,29 +868,197 @@ function UpcomingAppointments({ appointments }: { appointments: ManagerSummary["
 }
 
 function OverdueTasks({ tasks }: { tasks: ManagerSummary["overdueTasks"] }) {
+  const qc = useQueryClient();
+  const [selectedTask, setSelectedTask] = useState<ManagerSummary["overdueTasks"][number] | null>(null);
+  const [rescheduleDate, setRescheduleDate] = useState<string>("");
+  const [isUpdating, setIsUpdating] = useState(false);
+
+  const updateTask = useMutation({
+    mutationFn: (vars: { id: number; status?: string; dueAt?: string | null }) =>
+      api.updateHomeTask(vars.id, {
+        ...(vars.status ? { status: vars.status } : {}),
+        ...(vars.dueAt !== undefined ? { dueAt: vars.dueAt } : {}),
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["manager-summary"] });
+      toast.success("Task updated");
+      setSelectedTask(null);
+      setRescheduleDate("");
+      setIsUpdating(false);
+    },
+    onError: (err: Error) => {
+      toast.error(err.message ?? "Failed to update task");
+      setIsUpdating(false);
+    },
+  });
+
   if (tasks.length === 0) return null;
 
+  const handleAction = (action: "complete" | "cancel" | "reschedule") => {
+    if (!selectedTask) return;
+    setIsUpdating(true);
+    if (action === "complete") {
+      updateTask.mutate({ id: selectedTask.id, status: "completed" });
+    } else if (action === "cancel") {
+      updateTask.mutate({ id: selectedTask.id, status: "cancelled" });
+    } else if (action === "reschedule") {
+      if (!rescheduleDate) {
+        toast.error("Pick a date first");
+        setIsUpdating(false);
+        return;
+      }
+      // Send as ISO with end-of-day to keep it future-dated
+      const iso = new Date(rescheduleDate + "T12:00:00").toISOString();
+      updateTask.mutate({ id: selectedTask.id, dueAt: iso });
+    }
+  };
+
+  const daysOverdue = (dueAt: string | null) => {
+    if (!dueAt) return null;
+    const diff = Math.floor((Date.now() - new Date(dueAt).getTime()) / (1000 * 60 * 60 * 24));
+    return diff > 0 ? diff : null;
+  };
+
   return (
-    <Card className="border-rose-200 p-4">
-      <div className="mb-3 flex items-center gap-2">
-        <AlertTriangle className="h-4 w-4 text-rose-600" />
-        <h3 className="text-sm font-semibold text-slate-900">Overdue Tasks</h3>
-        <Badge variant="destructive">{tasks.length}</Badge>
-      </div>
-      <div className="space-y-2">
-        {tasks.map((t) => (
-          <div key={t.id} className="flex items-center justify-between gap-3 rounded-lg bg-rose-50 p-3">
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-slate-900 truncate">{t.title}</p>
-              <p className="text-xs text-slate-500 truncate">{t.displayAddress} · {t.neighborhoodName}</p>
+    <>
+      <Card className="border-rose-200 p-4">
+        <div className="mb-3 flex items-center gap-2">
+          <AlertTriangle className="h-4 w-4 text-rose-600" />
+          <h3 className="text-sm font-semibold text-slate-900">Overdue Tasks</h3>
+          <Badge variant="destructive">{tasks.length}</Badge>
+          <span className="ml-auto text-xs text-slate-400">Click any task for details &amp; actions</span>
+        </div>
+        <div className="space-y-2">
+          {tasks.map((t) => {
+            const od = daysOverdue(t.dueAt);
+            return (
+              <button
+                key={t.id}
+                onClick={() => {
+                  setSelectedTask(t);
+                  setRescheduleDate("");
+                }}
+                className="flex w-full items-center justify-between gap-3 rounded-lg bg-rose-50 p-3 text-left transition-colors hover:bg-rose-100 focus:outline-none focus:ring-2 focus:ring-rose-400"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-medium text-slate-900 truncate">{t.title}</p>
+                    {od !== null && (
+                      <span className="shrink-0 rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                        {od}d overdue
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-500 truncate">{t.displayAddress} · {t.neighborhoodName}</p>
+                  <p className="text-[11px] text-slate-400">Type: {t.taskType.replace(/_/g, " ")}</p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="text-xs font-medium text-rose-700">Was due: {formatDateTime(t.dueAt)}</p>
+                  <p className="text-[11px] text-slate-400 underline">View / update →</p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </Card>
+
+      <Dialog open={!!selectedTask} onOpenChange={(open) => { if (!open) { setSelectedTask(null); setRescheduleDate(""); } }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-rose-600" />
+              Task Details
+            </DialogTitle>
+            <DialogDescription>
+              Review and update the status of this overdue task.
+            </DialogDescription>
+          </DialogHeader>
+
+          {selectedTask && (
+            <div className="space-y-3 py-2">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Title</p>
+                <p className="text-sm font-medium text-slate-900">{selectedTask.title}</p>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Address</p>
+                  <p className="text-sm text-slate-700">{selectedTask.displayAddress}</p>
+                </div>
+                <div>
+                  <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Neighborhood</p>
+                  <p className="text-sm text-slate-700">{selectedTask.neighborhoodName}</p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Task Type</p>
+                  <p className="text-sm text-slate-700 capitalize">{selectedTask.taskType.replace(/_/g, " ")}</p>
+                </div>
+                <div>
+                  <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Home ID</p>
+                  <p className="text-sm text-slate-700">#{selectedTask.homeId}</p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Was Due</p>
+                  <p className="text-sm font-medium text-rose-700">{formatDateTime(selectedTask.dueAt)}</p>
+                </div>
+                <div>
+                  <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Created</p>
+                  <p className="text-sm text-slate-700">{formatDateTime(selectedTask.createdAt)}</p>
+                </div>
+              </div>
+
+              {/* Reschedule */}
+              <div className="rounded-lg border border-slate-200 p-3">
+                <Label className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                  Reschedule (pick a new due date)
+                </Label>
+                <Input
+                  type="date"
+                  value={rescheduleDate}
+                  onChange={(e) => setRescheduleDate(e.target.value)}
+                  className="mt-1"
+                />
+              </div>
             </div>
-            <div className="shrink-0">
-              <p className="text-xs font-medium text-rose-700">Was due: {formatDateTime(t.dueAt)}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-    </Card>
+          )}
+
+          <DialogFooter className="flex-col gap-2 sm:flex-row">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => handleAction("reschedule")}
+              disabled={isUpdating || !rescheduleDate}
+              className="w-full sm:w-auto"
+            >
+              <CalendarClock className="mr-1.5 h-4 w-4" />
+              Reschedule
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => handleAction("cancel")}
+              disabled={isUpdating}
+              className="w-full sm:w-auto"
+            >
+              Cancel Task
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => handleAction("complete")}
+              disabled={isUpdating}
+              className="w-full bg-emerald-600 text-white hover:bg-emerald-700 sm:w-auto"
+            >
+              <CheckCircle2 className="mr-1.5 h-4 w-4" />
+              Mark Complete
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
