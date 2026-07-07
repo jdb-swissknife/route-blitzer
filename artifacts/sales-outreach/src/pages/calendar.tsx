@@ -91,6 +91,71 @@ function homeownerFull(contactName: string | null): string {
   return contactName?.trim() || "Unknown";
 }
 
+// --- Per-rep color system --------------------------------------------------
+// Managers stay green (emerald) per John's direction. Reps get a deterministic
+// color from a fixed palette indexed by closerUserId so the same rep is always
+// the same color across sessions and views. Used on the calendar so team
+// members are visually distinguishable at a glance.
+
+interface RepColor {
+  /** Solid background for the appointment card (replaces status color). */
+  bg: string;
+  /** Left border stripe color (4px) for a subtle always-visible marker. */
+  border: string;
+  /** Small dot indicator (used in detail header + lists). */
+  dot: string;
+  /** Human-readable name for legends. */
+  name: string;
+}
+
+const REP_PALETTE: RepColor[] = [
+  { bg: "bg-sky-500 text-white",       border: "border-l-sky-400",       dot: "bg-sky-400",       name: "Sky" },
+  { bg: "bg-violet-500 text-white",    border: "border-l-violet-400",    dot: "bg-violet-400",    name: "Violet" },
+  { bg: "bg-amber-500 text-white",     border: "border-l-amber-400",     dot: "bg-amber-400",     name: "Amber" },
+  { bg: "bg-rose-500 text-white",      border: "border-l-rose-400",      dot: "bg-rose-400",      name: "Rose" },
+  { bg: "bg-cyan-500 text-white",      border: "border-l-cyan-400",      dot: "bg-cyan-400",      name: "Cyan" },
+  { bg: "bg-indigo-500 text-white",    border: "border-l-indigo-400",    dot: "bg-indigo-400",    name: "Indigo" },
+  { bg: "bg-pink-500 text-white",      border: "border-l-pink-400",      dot: "bg-pink-400",      name: "Pink" },
+  { bg: "bg-teal-500 text-white",      border: "border-l-teal-400",      dot: "bg-teal-400",      name: "Teal" },
+  { bg: "bg-orange-500 text-white",    border: "border-l-orange-400",    dot: "bg-orange-400",    name: "Orange" },
+  { bg: "bg-fuchsia-500 text-white",   border: "border-l-fuchsia-400",   dot: "bg-fuchsia-400",   name: "Fuchsia" },
+  { bg: "bg-lime-600 text-white",      border: "border-l-lime-400",      dot: "bg-lime-400",      name: "Lime" },
+  { bg: "bg-purple-500 text-white",    border: "border-l-purple-400",    dot: "bg-purple-400",    name: "Purple" },
+];
+
+/** Managers always use emerald (green) to stay visually distinct. */
+const MANAGER_COLOR: RepColor = {
+  bg: "bg-emerald-500 text-white",
+  border: "border-l-emerald-400",
+  dot: "bg-emerald-400",
+  name: "Emerald",
+};
+
+/** Unassigned appointments use slate. */
+const UNASSIGNED_COLOR: RepColor = {
+  bg: "bg-slate-400 text-white",
+  border: "border-l-slate-300",
+  dot: "bg-slate-300",
+  name: "Slate",
+};
+
+/**
+ * Resolve a rep color for a given appointment's closer.
+ * - Manager closer -> emerald (green, John's direction)
+ * - Rep closer -> deterministic palette color by userId
+ * - Unassigned -> slate
+ *
+ * `managerIds` is a Set of user IDs with role "manager" (built from teamUsers).
+ */
+function repColorFor(
+  closerUserId: number | null,
+  managerIds: Set<number>,
+): RepColor {
+  if (!closerUserId) return UNASSIGNED_COLOR;
+  if (managerIds.has(closerUserId)) return MANAGER_COLOR;
+  return REP_PALETTE[closerUserId % REP_PALETTE.length];
+}
+
 // Which availability window does an hour fall into?
 function windowForHour(hour: number): "morning" | "afternoon" | "evening" | null {
   if (hour >= 8 && hour < 12) return "morning";
@@ -165,6 +230,13 @@ export default function CalendarPage() {
 
   const activeReps = useMemo(
     () => teamUsers.filter((u) => u.role === "rep" || u.role === "manager"),
+    [teamUsers],
+  );
+
+  // Set of manager user IDs -- used to keep managers in the green hue while
+  // rep closers get per-rep palette colors.
+  const managerIds = useMemo(
+    () => new Set(teamUsers.filter((u) => u.role === "manager").map((u) => u.id)),
     [teamUsers],
   );
 
@@ -413,7 +485,12 @@ export default function CalendarPage() {
                   {apptsAtHour.length > 0 ? (
                     <div className="space-y-1">
                       {apptsAtHour.map((a) => (
-                        <AppointmentSlot key={a.id} appt={a} onClick={() => setSelectedAppt(a)} />
+                        <AppointmentSlot
+                          key={a.id}
+                          appt={a}
+                          managerIds={managerIds}
+                          onClick={() => setSelectedAppt(a)}
+                        />
                       ))}
                     </div>
                   ) : (
@@ -511,19 +588,22 @@ export default function CalendarPage() {
 
 function AppointmentSlot({
   appt,
+  managerIds,
   onClick,
 }: {
   appt: Appointment;
+  /** Set of manager user IDs (managers stay green). */
+  managerIds: Set<number>;
   onClick: () => void;
 }) {
   const time = format(parseISO(appt.scheduledAt), "h:mm a");
-  const style = STATUS_STYLES[appt.status] ?? STATUS_STYLES.scheduled;
+  const color = repColorFor(appt.closerUserId, managerIds);
   const isUnassigned = !appt.closerUserId;
 
   return (
     <button
       onClick={onClick}
-      className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-opacity hover:opacity-90 ${style} ${
+      className={`flex w-full items-center gap-2 rounded-md border-l-4 ${color.bg} ${color.border} px-2 py-1.5 text-left text-xs transition-opacity hover:opacity-90 ${
         isUnassigned ? "ring-2 ring-amber-400 ring-offset-1" : ""
       }`}
     >
@@ -570,6 +650,12 @@ function AppointmentDetail({
   const [saving, setSaving] = useState(false);
   const [handoff, setHandoff] = useState<HandoffBrief | null>(null);
   const [handoffLoading, setHandoffLoading] = useState(false);
+
+  // Manager IDs from the team list -- managers stay green, reps get palette colors.
+  const managerIds = useMemo(
+    () => new Set(teamUsers.filter((u) => u.role === "manager").map((u) => u.id)),
+    [teamUsers],
+  );
 
   // --- Closer outcome flow ---
   // When a closer clicks an outcome button, we set pendingOutcome and reveal
@@ -721,6 +807,10 @@ function AppointmentDetail({
             <div className="flex items-center gap-2">
               <User className="h-4 w-4 shrink-0 text-muted-foreground" />
               <span className="text-muted-foreground">Closer:</span>
+              <span
+                className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${repColorFor(appt.closerUserId, managerIds).dot}`}
+                title={repColorFor(appt.closerUserId, managerIds).name}
+              />
               <span className="font-medium">{closerDisplay(appt)}</span>
             </div>
             {appt.locationAddress && (
