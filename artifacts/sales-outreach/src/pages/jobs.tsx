@@ -37,6 +37,7 @@ import {
   TrendingUp,
   AlertCircle,
   Trophy,
+  DollarSign,
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { useJobs, useJob, useUpdateJobStage } from "@/hooks/use-jobs";
@@ -83,6 +84,18 @@ function homeownerName(job: Pick<Job, "contactName">): string {
   const n = job.contactName?.trim();
   if (!n) return "Homeowner";
   return n;
+}
+
+/** Format USD cents -> "$12,500" or "$12,500.00". */
+function formatCurrency(cents: number, opts?: { cents?: boolean }): string {
+  if (!cents) return "$0";
+  const dollars = cents / 100;
+  return dollars.toLocaleString(undefined, {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: opts?.cents ? 2 : 0,
+    maximumFractionDigits: opts?.cents ? 2 : 0,
+  });
 }
 
 function stageStatusBadge(status: JobStageStatus) {
@@ -175,6 +188,11 @@ function JobCard({
           </div>
           <div className="text-right text-xs text-slate-400">
             <div>{closerDisplay(job)}</div>
+            {job.dealValueCents > 0 && (
+              <div className="mt-0.5 font-semibold text-emerald-600">
+                {formatCurrency(job.dealValueCents)}
+              </div>
+            )}
           </div>
         </div>
 
@@ -284,6 +302,11 @@ function StageRow({
             </Badge>
           </div>
         )}
+        {stage.stageType === "installation" && stage.dealValueCents > 0 && (
+          <div className="mt-1 text-xs font-semibold text-emerald-700">
+            Final value: {formatCurrency(stage.dealValueCents)}
+          </div>
+        )}
         {stage.notes && (
           <p className="mt-1.5 text-xs text-slate-600">{stage.notes}</p>
         )}
@@ -312,6 +335,7 @@ function StageEditDialog({
       scheduledAt?: string;
       notes?: string | null;
       outcome?: InstallationOutcome | null;
+      dealValueCents?: number;
     },
   ) => Promise<boolean>;
 }) {
@@ -320,6 +344,7 @@ function StageEditDialog({
   const [scheduledTime, setScheduledTime] = useState("10:00");
   const [notes, setNotes] = useState("");
   const [outcome, setOutcome] = useState<InstallationOutcome | "">("");
+  const [dealValue, setDealValue] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   // Sync form fields when a stage is loaded.
@@ -330,6 +355,7 @@ function StageEditDialog({
     setScheduledTime(format(dt, "HH:mm"));
     setNotes(stage.notes ?? "");
     setOutcome(stage.outcome ?? "");
+    setDealValue(stage.dealValueCents ? (stage.dealValueCents / 100).toString() : "");
   }, [stage]);
 
   if (!stage) return null;
@@ -346,12 +372,19 @@ function StageEditDialog({
       scheduledAt?: string;
       notes?: string | null;
       outcome?: InstallationOutcome | null;
+      dealValueCents?: number;
     } = {
       scheduledAt: iso,
       notes: notes.trim() || null,
     };
     if (isInstallation && outcome) {
       data.outcome = outcome as InstallationOutcome;
+    }
+    if (isInstallation) {
+      const dollars = parseFloat(dealValue);
+      if (Number.isFinite(dollars) && dollars >= 0) {
+        data.dealValueCents = Math.round(dollars * 100);
+      }
     }
     const ok = await onSubmit(stage.id, data);
     setSubmitting(false);
@@ -370,12 +403,19 @@ function StageEditDialog({
       status: JobStageStatus;
       notes?: string | null;
       outcome?: InstallationOutcome | null;
+      dealValueCents?: number;
     } = {
       status: "completed",
       notes: notes.trim() || null,
     };
     if (isInstallation && outcome) {
       data.outcome = outcome as InstallationOutcome;
+    }
+    if (isInstallation) {
+      const dollars = parseFloat(dealValue);
+      if (Number.isFinite(dollars) && dollars >= 0) {
+        data.dealValueCents = Math.round(dollars * 100);
+      }
     }
     const ok = await onSubmit(stage.id, data);
     setSubmitting(false);
@@ -434,6 +474,19 @@ function StageEditDialog({
                   </Button>
                 ))}
               </div>
+            </div>
+          )}
+          {isInstallation && (
+            <div>
+              <Label className="text-xs">Final deal value ($)</Label>
+              <Input
+                type="number"
+                min="0"
+                step="0.01"
+                value={dealValue}
+                onChange={(e) => setDealValue(e.target.value)}
+                placeholder="e.g. 12500 (after change orders)"
+              />
             </div>
           )}
           <div>
@@ -532,6 +585,11 @@ function JobDetailSheet({
                   "{appointment.outcomeNotes}"
                 </p>
               )}
+              {appointment.dealValueCents > 0 && (
+                <div className="pt-1 text-sm font-semibold text-emerald-700">
+                  Deal value: {formatCurrency(appointment.dealValueCents)}
+                </div>
+              )}
             </div>
           )}
         </SheetHeader>
@@ -604,6 +662,7 @@ export default function JobsPage() {
       scheduledAt?: string;
       notes?: string | null;
       outcome?: InstallationOutcome | null;
+      dealValueCents?: number;
     },
   ): Promise<boolean> {
     const ok = await updateStage(id, data);
@@ -613,7 +672,15 @@ export default function JobsPage() {
   const summary = useMemo(() => {
     const open = jobs.filter((j) => j.hasOpenStages).length;
     const completed = jobs.filter((j) => j.allStagesDone).length;
-    return { open, completed, total: jobs.length };
+    // Revenue = sum of installation final deal value for completed installs,
+    // falling back to the appointment close value. Uses whichever is set per
+    // job: install stage value if present, else the close value.
+    const revenueCents = jobs.reduce((sum, j) => {
+      const install = j.stages.find((s) => s.stageType === "installation");
+      const value = install?.dealValueCents ?? j.dealValueCents ?? 0;
+      return sum + value;
+    }, 0);
+    return { open, completed, total: jobs.length, revenueCents };
   }, [jobs]);
 
   return (
@@ -626,7 +693,7 @@ export default function JobsPage() {
       </div>
 
       {/* Summary tiles */}
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Card>
           <CardContent className="p-3">
             <div className="flex items-center gap-2 text-amber-600">
@@ -652,6 +719,15 @@ export default function JobsPage() {
               <span className="text-2xl font-bold">{summary.total}</span>
             </div>
             <p className="text-xs text-slate-500">Total</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-3">
+            <div className="flex items-center gap-2 text-emerald-700">
+              <DollarSign className="h-4 w-4" />
+              <span className="text-xl font-bold">{formatCurrency(summary.revenueCents)}</span>
+            </div>
+            <p className="text-xs text-slate-500">Pipeline Value</p>
           </CardContent>
         </Card>
       </div>

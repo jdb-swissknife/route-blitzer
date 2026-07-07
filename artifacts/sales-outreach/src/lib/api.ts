@@ -271,6 +271,10 @@ export interface ManagerOverview {
   openTaskCount: number;
   overdueTaskCount: number;
   upcomingAppointmentCount: number;
+  /** Sum of deal_value_cents across closed-won appointments (scoped). */
+  revenueCents: number;
+  /** Count of closed-won appointments (scoped). */
+  closedWonCount: number;
 }
 
 export interface ManagerRepStat {
@@ -409,6 +413,8 @@ export interface Appointment {
   outcomeNotes: string | null;
   /** When rescheduled, points to the new follow-up appointment row id. */
   rescheduledToAppointmentId: number | null;
+  /** Deal value at close (USD cents). 0 when unset/unknown. */
+  dealValueCents: number;
   createdByUserId: number;
   createdAt: string;
   updatedAt: string;
@@ -456,6 +462,8 @@ export interface JobStageRow {
   completedAt: string | null;
   notes: string | null;
   outcome: InstallationOutcome | null;
+  /** Final install deal value (cents). Seed = appointment deal value. */
+  dealValueCents: number;
   ownerUserId?: number;
   createdAt?: string;
   updatedAt?: string;
@@ -470,6 +478,7 @@ export interface JobStageSummary {
   completedAt: string | null;
   notes: string | null;
   outcome: InstallationOutcome | null;
+  dealValueCents: number;
 }
 
 /** A job (closed-won appointment + its stages) as returned by GET /api/jobs. */
@@ -485,6 +494,8 @@ export interface Job {
   locationAddress: string | null;
   contactName: string | null;
   outcomeNotes: string | null;
+  /** Deal value at close (USD cents). */
+  dealValueCents: number;
   /** Current lifecycle position: site_survey | installation | done. */
   currentStage: JobStageType | "done" | null;
   allStagesDone: boolean;
@@ -508,6 +519,7 @@ export interface JobDetail {
   contactName: string | null;
   notes: string | null;
   outcomeNotes: string | null;
+  dealValueCents: number;
 }
 
 /** Stage row as returned in job detail. */
@@ -797,6 +809,11 @@ export const api = {
       /** Free-text closer outcome. Sent with closed_won / lost / rescheduled. */
       outcomeNotes?: string | null;
       /**
+       * Deal value in USD cents. Sent with closed_won (the close value).
+       * Frontend converts dollars -> cents before sending.
+       */
+      dealValueCents?: number;
+      /**
        * Reschedule target time. Sent with status="rescheduled". The server
        * auto-creates a new scheduled appointment row and links it back.
        */
@@ -874,6 +891,8 @@ export const api = {
       scheduledAt?: string;
       notes?: string | null;
       outcome?: "installed" | "failed" | "delayed" | null;
+      /** Final install deal value (cents). */
+      dealValueCents?: number;
     },
   ) =>
     fetchAPI<{

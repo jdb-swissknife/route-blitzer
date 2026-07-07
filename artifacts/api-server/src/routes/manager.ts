@@ -10,6 +10,7 @@ import {
   neighborhoodAccessRequestsTable,
   usersTable,
   invitesTable,
+  appointmentsTable,
 } from "@workspace/db";
 import { zonesTable } from "../../../../lib/db/src/schema/zones";
 import { requireManager } from "../middlewares/local-auth";
@@ -861,6 +862,22 @@ router.get("/manager/summary", requireManager, async (req: Request, res: Respons
     conversion: n.visits > 0 ? n.booked / n.visits : 0,
   }));
 
+  // --- Revenue rollup: sum deal_value_cents across closed-won appointments.
+  // Scopes by the same rep filter (closerUserId when a rep is selected).
+  const revenueConditions = [eq(appointmentsTable.status, "closed_won")];
+  if (repUserIdParam && Number.isFinite(repUserIdParam)) {
+    revenueConditions.push(eq(appointmentsTable.closerUserId, repUserIdParam));
+  }
+  const revenueRows = await db
+    .select({
+      total: sql<number>`coalesce(sum(${appointmentsTable.dealValueCents}), 0)::bigint`,
+      closedCount: sql<number>`count(*)::int`,
+    })
+    .from(appointmentsTable)
+    .where(and(...revenueConditions));
+  const revenueCents = Number(revenueRows[0]?.total ?? 0);
+  const closedWonCount = Number(revenueRows[0]?.closedCount ?? 0);
+
   res.json({
     overview: {
       totalVisits,
@@ -875,6 +892,8 @@ router.get("/manager/summary", requireManager, async (req: Request, res: Respons
       openTaskCount: openTasks.length,
       overdueTaskCount: overdueTasks.length,
       upcomingAppointmentCount: upcomingAppointments.length,
+      revenueCents,
+      closedWonCount,
     },
     byRep,
     byNeighborhood,

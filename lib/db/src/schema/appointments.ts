@@ -1,4 +1,4 @@
-import { pgTable, text, serial, timestamp, integer, index } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, integer, index, bigint } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { homeVisitsTable } from "./home-visits";
@@ -42,6 +42,12 @@ export const appointmentsTable = pgTable(
      * Original stays in the table as historical data (status=rescheduled).
      */
     rescheduledToAppointmentId: integer("rescheduled_to_appointment_id"),
+    /**
+     * Deal value at close (USD cents). Set when the closer marks closed_won.
+     * bigint to safely hold values up to ~$92 quadrillion; never null
+     * downstream-safe. 0 when unset/unknown.
+     */
+    dealValueCents: bigint("deal_value_cents", { mode: "number" }).notNull().default(0),
     /** Who created this appointment (knocker or manager). */
     createdByUserId: integer("created_by_user_id")
       .notNull()

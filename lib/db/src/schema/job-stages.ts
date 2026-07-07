@@ -1,4 +1,4 @@
-import { pgTable, text, serial, timestamp, integer, index } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, integer, index, bigint } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { appointmentsTable } from "./appointments";
@@ -48,6 +48,12 @@ export const jobStagesTable = pgTable(
     notes: text("notes"),
     /** Installation outcome: installed | failed | delayed. NULL for survey. */
     outcome: text("outcome"),
+    /**
+     * Final deal value (USD cents) for the installation stage after change
+     * orders. Copied from the appointment at install creation, editable when
+     * the installation is completed. 0 when unset.
+     */
+    dealValueCents: bigint("deal_value_cents", { mode: "number" }).notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

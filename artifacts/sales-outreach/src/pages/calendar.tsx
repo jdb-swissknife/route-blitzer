@@ -580,6 +580,7 @@ function AppointmentDetail({
   const [outcomeNotes, setOutcomeNotes] = useState("");
   const [rescheduleDate, setRescheduleDate] = useState("");
   const [rescheduleTime, setRescheduleTime] = useState("10:00");
+  const [dealValue, setDealValue] = useState("");
   const [outcomeResult, setOutcomeResult] = useState<string | null>(null);
 
   useEffect(() => {
@@ -590,6 +591,8 @@ function AppointmentDetail({
       setPendingOutcome(null);
       setOutcomeNotes(appt.outcomeNotes ?? "");
       setOutcomeResult(null);
+      // Default deal value = existing (in dollars) or empty.
+      setDealValue(appt.dealValueCents ? (appt.dealValueCents / 100).toString() : "");
       // Default reschedule date = 3 days from now, 10:00 AM
       const def = addDays(new Date(), 3);
       setRescheduleDate(format(def, "yyyy-MM-dd"));
@@ -663,6 +666,12 @@ function AppointmentDetail({
     };
     if (pendingOutcome === "rescheduled" && rescheduleDate) {
       updates.rescheduleTo = new Date(`${rescheduleDate}T${rescheduleTime}`).toISOString();
+    }
+    if (pendingOutcome === "closed_won") {
+      const dollars = parseFloat(dealValue);
+      if (Number.isFinite(dollars) && dollars >= 0) {
+        updates.dealValueCents = Math.round(dollars * 100);
+      }
     }
     const res = await onUpdate(appt.id, updates);
     setSaving(false);
@@ -857,6 +866,21 @@ function AppointmentDetail({
                     </div>
                   )}
 
+                  {pendingOutcome === "closed_won" && (
+                    <div className="space-y-1">
+                      <Label className="text-xs">Deal value ($)</Label>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={dealValue}
+                        onChange={(e) => setDealValue(e.target.value)}
+                        placeholder="e.g. 12500"
+                        className="text-sm"
+                      />
+                    </div>
+                  )}
+
                   <div className="space-y-1">
                     <Label className="text-xs">
                       {pendingOutcome === "closed_won"
@@ -940,6 +964,11 @@ function AppointmentDetail({
                   <div className="text-slate-700 dark:text-slate-300">
                     {appt.outcomeNotes}
                   </div>
+                  {appt.status === "closed_won" && appt.dealValueCents > 0 && (
+                    <div className="mt-1.5 font-semibold text-emerald-700">
+                      Deal value: ${(appt.dealValueCents / 100).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                    </div>
+                  )}
                 </div>
               )}
 

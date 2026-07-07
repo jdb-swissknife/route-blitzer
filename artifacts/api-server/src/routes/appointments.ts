@@ -192,6 +192,7 @@ router.get("/appointments", async (req, res): Promise<void> => {
       notes: appointmentsTable.notes,
       outcomeNotes: appointmentsTable.outcomeNotes,
       rescheduledToAppointmentId: appointmentsTable.rescheduledToAppointmentId,
+      dealValueCents: appointmentsTable.dealValueCents,
       createdByUserId: appointmentsTable.createdByUserId,
       createdAt: appointmentsTable.createdAt,
       updatedAt: appointmentsTable.updatedAt,
@@ -392,6 +393,7 @@ router.get("/appointments/:id", async (req, res): Promise<void> => {
       notes: appointmentsTable.notes,
       outcomeNotes: appointmentsTable.outcomeNotes,
       rescheduledToAppointmentId: appointmentsTable.rescheduledToAppointmentId,
+      dealValueCents: appointmentsTable.dealValueCents,
       createdByUserId: appointmentsTable.createdByUserId,
       createdAt: appointmentsTable.createdAt,
       updatedAt: appointmentsTable.updatedAt,
@@ -527,6 +529,11 @@ const PatchBody = z.object({
    * marked rescheduled with no follow-up.
    */
   rescheduleTo: z.iso.datetime().optional(),
+  /**
+   * Deal value in USD cents. Typically set with status=closed_won at close.
+   * Frontend sends dollars; api layer converts. 0 = unset/unknown.
+   */
+  dealValueCents: z.number().int().min(0).optional(),
 });
 
 router.patch("/appointments/:id", async (req, res): Promise<void> => {
@@ -580,6 +587,7 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
   const data = parsed.data;
   if (data.notes !== undefined) updates.notes = data.notes;
   if (data.outcomeNotes !== undefined) updates.outcomeNotes = data.outcomeNotes;
+  if (data.dealValueCents !== undefined) updates.dealValueCents = data.dealValueCents;
 
   if (isManager || isCloser) {
     if (data.status !== undefined) updates.status = data.status;

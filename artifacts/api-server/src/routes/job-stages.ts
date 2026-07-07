@@ -49,6 +49,8 @@ export async function createJobStageForAppointment(params: {
   ownerUserId: number;
   homeId: number | null;
   notes?: string | null;
+  /** Optional deal value (cents) to seed installation stages with. */
+  dealValueCents?: number;
 }): Promise<{ id: number } | null> {
   try {
     const [row] = await db
@@ -61,6 +63,7 @@ export async function createJobStageForAppointment(params: {
         scheduledAt: params.scheduledAt,
         ownerUserId: params.ownerUserId,
         notes: params.notes ?? null,
+        dealValueCents: params.dealValueCents ?? 0,
       })
       .returning({ id: jobStagesTable.id });
     return row ?? null;
@@ -124,6 +127,7 @@ router.get("/jobs", async (req, res): Promise<void> => {
       locationAddress: appointmentsTable.locationAddress,
       contactName: homeVisitsTable.contactName,
       outcomeNotes: appointmentsTable.outcomeNotes,
+      dealValueCents: appointmentsTable.dealValueCents,
     })
     .from(appointmentsTable)
     .leftJoin(usersTable, eq(appointmentsTable.closerUserId, usersTable.id))
@@ -148,6 +152,7 @@ router.get("/jobs", async (req, res): Promise<void> => {
       completedAt: jobStagesTable.completedAt,
       notes: jobStagesTable.notes,
       outcome: jobStagesTable.outcome,
+      dealValueCents: jobStagesTable.dealValueCents,
       ownerUserId: jobStagesTable.ownerUserId,
     })
     .from(jobStagesTable)
@@ -192,6 +197,7 @@ router.get("/jobs", async (req, res): Promise<void> => {
         locationAddress: a.locationAddress,
         contactName: a.contactName,
         outcomeNotes: a.outcomeNotes,
+        dealValueCents: a.dealValueCents,
         currentStage,
         allStagesDone: allDone,
         hasOpenStages: hasOpen,
@@ -203,6 +209,7 @@ router.get("/jobs", async (req, res): Promise<void> => {
           completedAt: s.completedAt,
           notes: s.notes,
           outcome: s.outcome,
+          dealValueCents: s.dealValueCents,
         })),
       };
     })
@@ -242,6 +249,7 @@ router.get("/jobs/:appointmentId", async (req, res): Promise<void> => {
       contactName: homeVisitsTable.contactName,
       notes: appointmentsTable.notes,
       outcomeNotes: appointmentsTable.outcomeNotes,
+      dealValueCents: appointmentsTable.dealValueCents,
     })
     .from(appointmentsTable)
     .leftJoin(usersTable, eq(appointmentsTable.closerUserId, usersTable.id))
@@ -274,6 +282,7 @@ router.get("/jobs/:appointmentId", async (req, res): Promise<void> => {
       ownerUserId: jobStagesTable.ownerUserId,
       notes: jobStagesTable.notes,
       outcome: jobStagesTable.outcome,
+      dealValueCents: jobStagesTable.dealValueCents,
       createdAt: jobStagesTable.createdAt,
       updatedAt: jobStagesTable.updatedAt,
     })
@@ -292,6 +301,8 @@ const PatchStageBody = z.object({
   notes: z.string().trim().max(2000).nullable().optional(),
   /** Installation-only outcome. */
   outcome: z.enum(INSTALLATION_OUTCOMES).nullable().optional(),
+  /** Final install deal value (cents). Editable on installation stages. */
+  dealValueCents: z.number().int().min(0).optional(),
 });
 
 router.patch("/job-stages/:id", async (req, res): Promise<void> => {
@@ -320,6 +331,7 @@ router.patch("/job-stages/:id", async (req, res): Promise<void> => {
       status: jobStagesTable.status,
       ownerUserId: jobStagesTable.ownerUserId,
       scheduledAt: jobStagesTable.scheduledAt,
+      dealValueCents: jobStagesTable.dealValueCents,
     })
     .from(jobStagesTable)
     .where(eq(jobStagesTable.id, id))
@@ -349,6 +361,7 @@ router.patch("/job-stages/:id", async (req, res): Promise<void> => {
   if (data.scheduledAt !== undefined) updates.scheduledAt = new Date(data.scheduledAt);
   if (data.notes !== undefined) updates.notes = data.notes;
   if (data.outcome !== undefined) updates.outcome = data.outcome;
+  if (data.dealValueCents !== undefined) updates.dealValueCents = data.dealValueCents;
 
   const nowCompleted =
     data.status === "completed" ? new Date() : undefined;
@@ -375,12 +388,26 @@ router.patch("/job-stages/:id", async (req, res): Promise<void> => {
       "installation",
       nowCompleted ?? new Date(),
     );
+    // Seed the install stage with the appointment's deal value so the final
+    // install figure starts from the close value (editable on completion).
+    let seedDealValueCents = existing.dealValueCents ?? 0;
+    try {
+      const [appt] = await db
+        .select({ dealValueCents: appointmentsTable.dealValueCents })
+        .from(appointmentsTable)
+        .where(eq(appointmentsTable.id, existing.appointmentId))
+        .limit(1);
+      if (appt?.dealValueCents) seedDealValueCents = appt.dealValueCents;
+    } catch {
+      // best-effort -- fall back to the survey's value or 0
+    }
     const created = await createJobStageForAppointment({
       appointmentId: existing.appointmentId,
       stageType: "installation",
       scheduledAt: installScheduledAt,
       ownerUserId: existing.ownerUserId,
       homeId: existing.homeId,
+      dealValueCents: seedDealValueCents,
     });
     if (created) {
       createdInstallation = { id: created.id, scheduledAt: installScheduledAt };

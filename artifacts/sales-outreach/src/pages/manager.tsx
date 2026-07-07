@@ -52,6 +52,7 @@ import {
   Trash2,
   PowerOff,
   Power,
+  DollarSign,
 } from "lucide-react";
 
 // ---------------------------------------------------------------------------
@@ -751,8 +752,16 @@ function MetricCard({ icon: Icon, label, value, sub, color }: {
 }
 
 function OverviewCards({ overview }: { overview: ManagerSummary["overview"] }) {
+  const revenueFmt = overview.revenueCents
+    ? new Intl.NumberFormat(undefined, {
+        style: "currency",
+        currency: "USD",
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0,
+      }).format(overview.revenueCents / 100)
+    : "$0";
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
       <MetricCard
         icon={CheckCircle2}
         label="Doors Knocked"
@@ -780,6 +789,13 @@ function OverviewCards({ overview }: { overview: ManagerSummary["overview"] }) {
         value={overview.upcomingAppointmentCount}
         sub={overview.overdueTaskCount > 0 ? `${overview.overdueTaskCount} overdue tasks` : `${overview.openTaskCount} open tasks`}
         color="text-sky-600"
+      />
+      <MetricCard
+        icon={DollarSign}
+        label="Revenue Closed"
+        value={revenueFmt}
+        sub={`${overview.closedWonCount} closed-won ${overview.closedWonCount === 1 ? "deal" : "deals"}`}
+        color="text-emerald-700"
       />
     </div>
   );
@@ -1062,6 +1078,7 @@ export default function ManagerDashboard() {
     notInterestedCount: 0, conversionRate: 0, contactRate: 0,
     distinctHomes: 0, distinctNeighborhoods: 0, openTaskCount: 0,
     overdueTaskCount: 0, upcomingAppointmentCount: 0,
+    revenueCents: 0, closedWonCount: 0,
   };
 
   // Active reps for the filter dropdown -- exclude deactivated users

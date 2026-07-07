@@ -74,6 +74,7 @@ export function useUpdateAppointment(onDone: () => void) {
         status?: Appointment["status"];
         notes?: string | null;
         outcomeNotes?: string | null;
+        dealValueCents?: number;
         rescheduleTo?: string;
       },
     ): Promise<{
