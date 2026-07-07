@@ -203,6 +203,22 @@ router.post("/auth/change-password", requireAuth, async (req: Request, res: Resp
 });
 
 // ---------------------------------------------------------------------------
+// GET /api/auth/team-roles  (requires auth, available to all roles)
+// ---------------------------------------------------------------------------
+// Lightweight endpoint that returns just { id, role } for active users.
+// Used by the calendar so reps can resolve which users are managers and
+// color them green (managers stay green per John's direction). The full
+// /manager/users endpoint is manager-only and 403s for reps, leaving
+// managerIds empty and causing managers to get palette colors.
+router.get("/auth/team-roles", requireAuth, async (_req: Request, res: Response): Promise<void> => {
+  const users = await db
+    .select({ id: usersTable.id, role: usersTable.role })
+    .from(usersTable)
+    .where(isNull(usersTable.deactivatedAt));
+  res.json({ users });
+});
+
+// ---------------------------------------------------------------------------
 // GET /api/auth/invite/:tokenOrCode  (public)
 // ---------------------------------------------------------------------------
 

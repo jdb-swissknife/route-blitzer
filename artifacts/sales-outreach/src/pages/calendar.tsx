@@ -221,11 +221,22 @@ export default function CalendarPage() {
   const { blocks: myBlocks, refetch: refetchMyUnavail } = useUnavailability();
 
   const [teamUsers, setTeamUsers] = useState<TeamUser[]>([]);
+  const [managerIdSet, setManagerIdSet] = useState<Set<number>>(new Set());
   useEffect(() => {
+    // Managers can use the full /manager/users endpoint. Reps get 403, so fall
+    // back to the lightweight /auth/team-roles endpoint which returns just enough
+    // to resolve manager IDs for calendar coloring (managers stay green).
     void api
       .getTeamData()
-      .then((d) => setTeamUsers(d.users.filter((u) => !u.deactivatedAt)))
-      .catch(() => {});
+      .then((d) => {
+        setTeamUsers(d.users.filter((u) => !u.deactivatedAt));
+        setManagerIdSet(new Set(d.users.filter((u) => u.role === "manager").map((u) => u.id)));
+      })
+      .catch(() =>
+        api.getTeamRoles().then(({ users }) => {
+          setManagerIdSet(new Set(users.filter((u) => u.role === "manager").map((u) => u.id)));
+        }).catch(() => {}),
+      );
   }, []);
 
   const activeReps = useMemo(
@@ -234,11 +245,9 @@ export default function CalendarPage() {
   );
 
   // Set of manager user IDs -- used to keep managers in the green hue while
-  // rep closers get per-rep palette colors.
-  const managerIds = useMemo(
-    () => new Set(teamUsers.filter((u) => u.role === "manager").map((u) => u.id)),
-    [teamUsers],
-  );
+  // rep closers get per-rep palette colors. Resolved via the fallback above so
+  // reps (who can't access /manager/users) still see managers in green.
+  const managerIds = managerIdSet;
 
   const [selectedAppt, setSelectedAppt] = useState<Appointment | null>(null);
   const [showCreate, setShowCreate] = useState(false);
@@ -553,6 +562,7 @@ export default function CalendarPage() {
         onUpdate={updateAppt}
         onCancel={cancelAppt}
         teamUsers={activeReps}
+        managerIds={managerIds}
         isManager={session?.role === "manager"}
         currentUserId={session?.userId}
       />
@@ -633,6 +643,7 @@ function AppointmentDetail({
   onUpdate,
   onCancel,
   teamUsers,
+  managerIds,
   isManager,
   currentUserId,
 }: {
@@ -641,6 +652,7 @@ function AppointmentDetail({
   onUpdate: ReturnType<typeof useUpdateAppointment>;
   onCancel: ReturnType<typeof useCancelAppointment>;
   teamUsers: TeamUser[];
+  managerIds: Set<number>;
   isManager: boolean;
   currentUserId?: number;
 }) {
@@ -651,11 +663,8 @@ function AppointmentDetail({
   const [handoff, setHandoff] = useState<HandoffBrief | null>(null);
   const [handoffLoading, setHandoffLoading] = useState(false);
 
-  // Manager IDs from the team list -- managers stay green, reps get palette colors.
-  const managerIds = useMemo(
-    () => new Set(teamUsers.filter((u) => u.role === "manager").map((u) => u.id)),
-    [teamUsers],
-  );
+  // managerIds is passed from parent (resolved via /auth/team-roles fallback)
+  // so reps without /manager/users access still see managers in green.
 
   // --- Closer outcome flow ---
   // When a closer clicks an outcome button, we set pendingOutcome and reveal
