@@ -1,0 +1,73 @@
+{
+  "county": "DeKalb",
+  "zip": "30021",
+  "fetchedAt": "2026-06-30T19:16:47.169Z",
+  "parcelCount": 211,
+  "subdivisionCount": 12,
+  "topSubdivisions": [
+    {
+      "subdivisionName": "RIDGECREEK 2 OWNERS CONDO",
+      "parcelCount": 54,
+      "ownerOccupancyPct": 14.81,
+      "medianAppraisedValue": 132000
+    },
+    {
+      "subdivisionName": "ParkSide",
+      "parcelCount": 38,
+      "ownerOccupancyPct": 15.79,
+      "medianAppraisedValue": 75000
+    },
+    {
+      "subdivisionName": "PRESCOTT RIDGE",
+      "parcelCount": 37,
+      "ownerOccupancyPct": 81.08,
+      "medianAppraisedValue": 261500
+    },
+    {
+      "subdivisionName": "MARKET STREET COMMONS",
+      "parcelCount": 36,
+      "ownerOccupancyPct": 86.11,
+      "medianAppraisedValue": 410800
+    },
+    {
+      "subdivisionName": "CARROLL PARK",
+      "parcelCount": 18,
+      "ownerOccupancyPct": 44.44,
+      "medianAppraisedValue": 203900
+    },
+    {
+      "subdivisionName": "The Cottages at Vaughan",
+      "parcelCount": 7,
+      "ownerOccupancyPct": 57.14,
+      "medianAppraisedValue": 227700
+    },
+    {
+      "subdivisionName": "THE VILLAGE ON PONCE",
+      "parcelCount": 7,
+      "ownerOccupancyPct": 57.14,
+      "medianAppraisedValue": 586100
+    },
+    {
+      "subdivisionName": "JOLLY AVENUE",
+      "parcelCount": 5,
+      "ownerOccupancyPct": 100,
+      "medianAppraisedValue": 398700
+    },
+    {
+      "subdivisionName": "PRESTON & ASSOCIATES S/D",
+      "parcelCount": 4,
+      "ownerOccupancyPct": 75,
+      "medianAppraisedValue": 324500
+    },
+    {
+      "subdivisionName": "A A A HOMES INC",
+      "parcelCount": 3,
+      "ownerOccupancyPct": 0,
+      "medianAppraisedValue": 341700
+    }
+  ],
+  "outputs": {
+    "parcels": "/root/projects/route-blitzer/data/parcel-subdivision-pilot/dekalb-30021.parcels.json",
+    "subdivisions": "/root/projects/route-blitzer/data/parcel-subdivision-pilot/dekalb-30021.subdivisions.json"
+  }
+}

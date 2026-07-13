@@ -1,0 +1,73 @@
+{
+  "county": "DeKalb",
+  "zip": "30087",
+  "fetchedAt": "2026-06-30T03:28:58.647Z",
+  "parcelCount": 2312,
+  "subdivisionCount": 32,
+  "topSubdivisions": [
+    {
+      "subdivisionName": "WATERS EDGE",
+      "parcelCount": 261,
+      "ownerOccupancyPct": 66.28,
+      "medianAppraisedValue": 378100
+    },
+    {
+      "subdivisionName": "DEER CREEK",
+      "parcelCount": 217,
+      "ownerOccupancyPct": 59.45,
+      "medianAppraisedValue": 362000
+    },
+    {
+      "subdivisionName": "THE GATES OF SOUTHLAND",
+      "parcelCount": 191,
+      "ownerOccupancyPct": 25.13,
+      "medianAppraisedValue": 394000
+    },
+    {
+      "subdivisionName": "PARK PLACE AT ROCKBRIDGE",
+      "parcelCount": 170,
+      "ownerOccupancyPct": 49.41,
+      "medianAppraisedValue": 301800
+    },
+    {
+      "subdivisionName": "MOUNTAIN OAKS",
+      "parcelCount": 150,
+      "ownerOccupancyPct": 61.33,
+      "medianAppraisedValue": 341700
+    },
+    {
+      "subdivisionName": "THE MEADOWS AT WYNBROOKE",
+      "parcelCount": 142,
+      "ownerOccupancyPct": 39.29,
+      "medianAppraisedValue": 365500
+    },
+    {
+      "subdivisionName": "HARBOR POINTE AT WATERS EDGE",
+      "parcelCount": 128,
+      "ownerOccupancyPct": 53.91,
+      "medianAppraisedValue": 362600
+    },
+    {
+      "subdivisionName": "CARRIAGE POINT",
+      "parcelCount": 122,
+      "ownerOccupancyPct": 26.67,
+      "medianAppraisedValue": 288900
+    },
+    {
+      "subdivisionName": "ARBOR GLEN",
+      "parcelCount": 94,
+      "ownerOccupancyPct": 50.54,
+      "medianAppraisedValue": 260650
+    },
+    {
+      "subdivisionName": "CARRIAGE TRACE",
+      "parcelCount": 83,
+      "ownerOccupancyPct": 73.49,
+      "medianAppraisedValue": 317800
+    }
+  ],
+  "outputs": {
+    "parcels": "/root/projects/route-blitzer/data/parcel-subdivision-pilot/dekalb-30087.parcels.json",
+    "subdivisions": "/root/projects/route-blitzer/data/parcel-subdivision-pilot/dekalb-30087.subdivisions.json"
+  }
+}

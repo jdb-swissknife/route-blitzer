@@ -1,0 +1,55 @@
+{
+  "county": "DeKalb",
+  "zip": "30039",
+  "fetchedAt": "2026-06-30T19:16:53.274Z",
+  "parcelCount": 290,
+  "subdivisionCount": 7,
+  "topSubdivisions": [
+    {
+      "subdivisionName": "NORRIS RESERVE",
+      "parcelCount": 216,
+      "ownerOccupancyPct": 41.67,
+      "medianAppraisedValue": 435050
+    },
+    {
+      "subdivisionName": "NORRIS LANDING S/D",
+      "parcelCount": 45,
+      "ownerOccupancyPct": 17.78,
+      "medianAppraisedValue": 79800
+    },
+    {
+      "subdivisionName": "ALEXANDER VALLEY ESTATES",
+      "parcelCount": 8,
+      "ownerOccupancyPct": 12.5,
+      "medianAppraisedValue": 62000
+    },
+    {
+      "subdivisionName": "HIGHTOWER RIDGE",
+      "parcelCount": 8,
+      "ownerOccupancyPct": 25,
+      "medianAppraisedValue": 373050
+    },
+    {
+      "subdivisionName": "JOHNSTON HOMES",
+      "parcelCount": 7,
+      "ownerOccupancyPct": 28.57,
+      "medianAppraisedValue": 243000
+    },
+    {
+      "subdivisionName": "NORRIS LANDING",
+      "parcelCount": 5,
+      "ownerOccupancyPct": 0,
+      "medianAppraisedValue": 79800
+    },
+    {
+      "subdivisionName": "@16 253 01 057PA",
+      "parcelCount": 1,
+      "ownerOccupancyPct": 100,
+      "medianAppraisedValue": 737100
+    }
+  ],
+  "outputs": {
+    "parcels": "/root/projects/route-blitzer/data/parcel-subdivision-pilot/dekalb-30039.parcels.json",
+    "subdivisions": "/root/projects/route-blitzer/data/parcel-subdivision-pilot/dekalb-30039.subdivisions.json"
+  }
+}

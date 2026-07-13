@@ -12,6 +12,9 @@ import NeighborhoodDetail from "@/pages/neighborhood-detail";
 import RepBoard from "@/pages/rep-board";
 import Territory from "@/pages/territory";
 import ManagerDashboard from "@/pages/manager";
+import CalendarPage from "@/pages/calendar";
+import CoachingPage from "@/pages/coaching";
+import JobsPage from "@/pages/jobs";
 import { useSession } from "@/lib/use-session";
 
 const queryClient = new QueryClient();
@@ -36,6 +39,9 @@ function AuthenticatedApp() {
         <Route path="/territory" component={Territory} />
         <Route path="/neighborhoods/:id" component={NeighborhoodDetail} />
         <Route path="/board" component={RepBoard} />
+        <Route path="/calendar" component={CalendarPage} />
+        <Route path="/jobs" component={JobsPage} />
+        <Route path="/coaching" component={CoachingPage} />
         <Route path="/manager" component={ManagerDashboard} />
         <Route component={NotFound} />
       </Switch>

@@ -1,15 +1,21 @@
 import { Router, type IRouter } from "express";
-import { eq, sql, and, gte, lte, desc, isNotNull } from "drizzle-orm";
+import { eq, sql, and, gte, lte, desc, isNotNull, inArray, isNull } from "drizzle-orm";
 import {
   db,
   neighborhoodsTable,
+  neighborhoodAssignmentsTable,
   homeVisitsTable,
   type Neighborhood,
 } from "@workspace/db";
+import { zonesTable, zoneNeighborhoodsTable } from "../../../../lib/db/src/schema/zones";
+import { buildManagerZoneRows, type ManagerZoneSummary } from "../lib/zones";
+import { getNeighborhoodHull } from "../lib/parcel-hulls";
 
 const router: IRouter = Router();
 
-// List neighborhoods with optional filters
+// List neighborhoods with optional filters.
+// Reps only see neighborhoods where they have an active assignment.
+// Managers see everything.
 router.get("/neighborhoods", async (req, res): Promise<void> => {
   const zip = req.query.zip as string | undefined;
   const minScore = req.query.minScore ? parseInt(req.query.minScore as string) : undefined;
@@ -19,6 +25,25 @@ router.get("/neighborhoods", async (req, res): Promise<void> => {
   if (zip) conditions.push(eq(neighborhoodsTable.zip, zip));
   if (minScore != null) conditions.push(gte(neighborhoodsTable.knockScore, minScore));
   if (tier) conditions.push(eq(neighborhoodsTable.scoreTier, tier));
+
+  // Reps are scoped to their active assignments
+  if (req.userRole === "rep" && req.userId) {
+    const assignments = await db
+      .select({ neighborhoodId: neighborhoodAssignmentsTable.neighborhoodId })
+      .from(neighborhoodAssignmentsTable)
+      .where(
+        and(
+          eq(neighborhoodAssignmentsTable.repUserId, req.userId),
+          isNull(neighborhoodAssignmentsTable.revokedAt),
+        ),
+      );
+    const assignedIds = assignments.map((a) => a.neighborhoodId);
+    if (assignedIds.length === 0) {
+      res.json([]);
+      return;
+    }
+    conditions.push(inArray(neighborhoodsTable.id, assignedIds));
+  }
 
   const neighborhoods = await db
     .select({
@@ -52,7 +77,7 @@ router.get("/neighborhoods", async (req, res): Promise<void> => {
   res.json(neighborhoods);
 });
 
-// Get single neighborhood with visit history
+// Get single neighborhood with visit history, hull polygon, and zone color
 router.get("/neighborhoods/:id", async (req, res): Promise<void> => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) {
@@ -87,7 +112,27 @@ router.get("/neighborhoods/:id", async (req, res): Promise<void> => {
     .where(eq(homeVisitsTable.neighborhoodId, id))
     .orderBy(desc(homeVisitsTable.visitedAt));
 
-  res.json({ ...neighborhood, visits });
+  // Look up zone color for this neighborhood
+  const [zoneLink] = await db
+    .select({
+      zoneId: zoneNeighborhoodsTable.zoneId,
+      zoneColor: zonesTable.color,
+      zoneName: zonesTable.name,
+    })
+    .from(zoneNeighborhoodsTable)
+    .innerJoin(zonesTable, eq(zoneNeighborhoodsTable.zoneId, zonesTable.id))
+    .where(eq(zoneNeighborhoodsTable.neighborhoodId, id));
+
+  // Look up parcel hull for this neighborhood
+  const hull = getNeighborhoodHull(neighborhood.name);
+
+  res.json({
+    ...neighborhood,
+    visits,
+    hull: hull,
+    zoneColor: zoneLink?.zoneColor ?? null,
+    zoneName: zoneLink?.zoneName ?? null,
+  });
 });
 
 // Create neighborhood
@@ -121,6 +166,29 @@ router.get("/neighborhoods/meta/zips", async (_req, res): Promise<void> => {
     .from(neighborhoodsTable)
     .orderBy(neighborhoodsTable.zip);
   res.json(result.map((r: { zip: string }) => r.zip));
+});
+
+// GET /my-zones — zones owned by the current rep (for rep map coloring)
+router.get("/my-zones", async (req, res): Promise<void> => {
+  if (!req.userId) {
+    res.status(401).json({ error: "Authentication required" });
+    return;
+  }
+
+  // Find zones where this rep is the owner
+  const ownedZones = await db
+    .select({ id: zonesTable.id })
+    .from(zonesTable)
+    .where(and(eq(zonesTable.ownerRepUserId, req.userId), eq(zonesTable.status, "active")));
+
+  if (ownedZones.length === 0) {
+    res.json({ zones: [] });
+    return;
+  }
+
+  const zoneIds = ownedZones.map((z) => z.id);
+  const zones = await buildManagerZoneRows({ zoneIds });
+  res.json({ zones });
 });
 
 export default router;

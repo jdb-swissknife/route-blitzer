@@ -1,6 +1,6 @@
 const API_BASE = "/api";
 
-async function fetchAPI<T>(path: string, options?: RequestInit): Promise<T> {
+export async function fetchAPI<T>(path: string, options?: RequestInit): Promise<T> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
@@ -135,6 +135,7 @@ export interface ManagerZoneNeighborhood {
   scoreTier: string;
   knockScore: number | null;
   estimatedKnocks: number;
+  hull: number[][] | null; // [lng, lat][] parcel-level polygon ring
 }
 
 export interface ManagerZone {
@@ -148,6 +149,7 @@ export interface ManagerZone {
   neighborhoodCount: number;
   estimatedKnocks: number;
   neighborhoods: ManagerZoneNeighborhood[];
+  hullPolygon: number[][] | null;
 }
 
 export interface RouteStop {
@@ -269,6 +271,10 @@ export interface ManagerOverview {
   openTaskCount: number;
   overdueTaskCount: number;
   upcomingAppointmentCount: number;
+  /** Sum of deal_value_cents across closed-won appointments (scoped). */
+  revenueCents: number;
+  /** Count of closed-won appointments (scoped). */
+  closedWonCount: number;
 }
 
 export interface ManagerRepStat {
@@ -360,6 +366,77 @@ export interface TeamData {
   pendingInvites: PendingInvite[];
 }
 
+// --- Calendar / Appointments / Availability types ---
+export type AvailabilityWindow = "morning" | "afternoon" | "evening";
+
+export interface AvailabilitySlot {
+  id: number;
+  dayOfWeek: number; // 0=Sun .. 6=Sat
+  window: AvailabilityWindow;
+}
+
+export interface UnavailabilityBlock {
+  id: number;
+  userId: number;
+  startAt: string;
+  endAt: string;
+  reason: string | null;
+}
+
+export type AppointmentStatus =
+  | "scheduled"
+  | "completed"
+  | "cancelled"
+  | "no_show"
+  | "rescheduled"
+  | "closed_won"
+  | "lost";
+
+/** Closer outcome actions exposed in the appointment detail UI. */
+export type CloserOutcome = "closed_won" | "lost" | "rescheduled";
+
+export interface Appointment {
+  id: number;
+  homeVisitId: number | null;
+  homeId: number | null;
+  closerUserId: number | null;
+  closerName: string | null;
+  closerFirstName: string | null;
+  closerLastName: string | null;
+  scheduledAt: string;
+  durationMinutes: number;
+  status: AppointmentStatus;
+  locationAddress: string | null;
+  contactName: string | null;
+  notes: string | null;
+  /** Free-text closer outcome (why lost, why rescheduled, terms of close). */
+  outcomeNotes: string | null;
+  /** When rescheduled, points to the new follow-up appointment row id. */
+  rescheduledToAppointmentId: number | null;
+  /** Deal value at close (USD cents). 0 when unset/unknown. */
+  dealValueCents: number;
+  createdByUserId: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AppointmentConflict {
+  available: boolean;
+  reasons: string[];
+}
+
+export interface HandoffBrief {
+  id: number;
+  title: string;
+  body: string;
+  systemSummary: string | null;
+  homeownerPriorities: string[];
+  objections: string[];
+  recommendedApproach: string | null;
+  visitId: number;
+  createdAt: string;
+}
+
 export interface InviteResult {
   inviteId: number;
   username: string;
@@ -367,6 +444,86 @@ export interface InviteResult {
   token: string;
   expiresAt: string;
 }
+
+// --- Jobs (sales tracing pipeline) types ---
+
+export type JobStageType = "site_survey" | "installation";
+export type JobStageStatus = "scheduled" | "completed" | "cancelled";
+export type InstallationOutcome = "installed" | "failed" | "delayed";
+
+/** A single stage row (site_survey or installation) on a job. */
+export interface JobStageRow {
+  id: number;
+  appointmentId: number;
+  homeId: number | null;
+  stageType: JobStageType;
+  status: JobStageStatus;
+  scheduledAt: string;
+  completedAt: string | null;
+  notes: string | null;
+  outcome: InstallationOutcome | null;
+  /** Final install deal value (cents). Seed = appointment deal value. */
+  dealValueCents: number;
+  ownerUserId?: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+/** Stage row as returned in the job list (subset). */
+export interface JobStageSummary {
+  id: number;
+  stageType: JobStageType;
+  status: JobStageStatus;
+  scheduledAt: string;
+  completedAt: string | null;
+  notes: string | null;
+  outcome: InstallationOutcome | null;
+  dealValueCents: number;
+}
+
+/** A job (closed-won appointment + its stages) as returned by GET /api/jobs. */
+export interface Job {
+  appointmentId: number;
+  homeVisitId: number | null;
+  homeId: number | null;
+  closerUserId: number | null;
+  closerFirstName: string | null;
+  closerLastName: string | null;
+  closerUsername: string | null;
+  closedAt: string;
+  locationAddress: string | null;
+  contactName: string | null;
+  outcomeNotes: string | null;
+  /** Deal value at close (USD cents). */
+  dealValueCents: number;
+  /** Current lifecycle position: site_survey | installation | done. */
+  currentStage: JobStageType | "done" | null;
+  allStagesDone: boolean;
+  hasOpenStages: boolean;
+  stages: JobStageSummary[];
+}
+
+/** Full job detail (GET /api/jobs/:id) appointment object. */
+export interface JobDetail {
+  appointmentId: number;
+  homeVisitId: number | null;
+  homeId: number | null;
+  closerUserId: number | null;
+  closerFirstName: string | null;
+  closerLastName: string | null;
+  closerUsername: string | null;
+  scheduledAt: string;
+  status: string;
+  closedAt: string;
+  locationAddress: string | null;
+  contactName: string | null;
+  notes: string | null;
+  outcomeNotes: string | null;
+  dealValueCents: number;
+}
+
+/** Stage row as returned in job detail. */
+export interface JobStageDetail extends JobStageRow {}
 
 // API functions
 export const api = {
@@ -380,7 +537,9 @@ export const api = {
     return fetchAPI<Neighborhood[]>(`/neighborhoods${q ? `?${q}` : ""}`);
   },
 
-  getNeighborhood: (id: number) => fetchAPI<Neighborhood & { visits: HomeVisit[] }>(`/neighborhoods/${id}`),
+  getNeighborhood: (id: number) => fetchAPI<Neighborhood & { visits: HomeVisit[]; hull: number[][] | null; zoneColor: string | null; zoneName: string | null }>(`/neighborhoods/${id}`),
+
+  getMyZones: () => fetchAPI<{ zones: ManagerZone[] }>("/my-zones"),
 
   getNeighborhoodAssignments: (id: number) =>
     fetchAPI<NeighborhoodAssignmentSummary>(`/neighborhoods/${id}/assignments`),
@@ -581,6 +740,12 @@ export const api = {
     );
   },
 
+  // --- Auth: team roles (all roles) ---
+  // Lightweight endpoint for calendar coloring -- returns just {id, role} for
+  // active users. Available to reps (unlike /manager/users which is manager-only).
+  getTeamRoles: () =>
+    fetchAPI<{ users: { id: number; role: string }[] }>("/auth/team-roles"),
+
   // --- Team management ---
   getTeamData: () => fetchAPI<TeamData>("/manager/users"),
 
@@ -603,4 +768,144 @@ export const api = {
 
   revokeInvite: (inviteId: number) =>
     fetchAPI<void>(`/manager/invites/${inviteId}`, { method: "DELETE" }),
+
+  // --- Calendar: Appointments ---
+  getAppointments: (params?: {
+    closerUserId?: number;
+    status?: AppointmentStatus;
+    from?: string;
+    to?: string;
+    scope?: "mine" | "team";
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.closerUserId != null) qs.set("closerUserId", String(params.closerUserId));
+    if (params?.status) qs.set("status", params.status);
+    if (params?.from) qs.set("from", params.from);
+    if (params?.to) qs.set("to", params.to);
+    if (params?.scope) qs.set("scope", params.scope);
+    const q = qs.toString();
+    return fetchAPI<Appointment[]>(`/appointments${q ? `?${q}` : ""}`);
+  },
+
+  getAppointment: (id: number) => fetchAPI<Appointment>(`/appointments/${id}`),
+
+  getHandoffBrief: (appointmentId: number) =>
+    fetchAPI<HandoffBrief | null>(`/appointments/${appointmentId}/handoff`),
+
+  createAppointment: (data: {
+    homeVisitId: number;
+    closerUserId?: number;
+    scheduledAt: string;
+    durationMinutes?: number;
+    notes?: string;
+  }) =>
+    fetchAPI<{ appointment: Appointment; conflict: AppointmentConflict | null }>("/appointments", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  updateAppointment: (
+    id: number,
+    data: {
+      closerUserId?: number | null;
+      scheduledAt?: string;
+      durationMinutes?: number;
+      status?: AppointmentStatus;
+      notes?: string | null;
+      /** Free-text closer outcome. Sent with closed_won / lost / rescheduled. */
+      outcomeNotes?: string | null;
+      /**
+       * Deal value in USD cents. Sent with closed_won (the close value).
+       * Frontend converts dollars -> cents before sending.
+       */
+      dealValueCents?: number;
+      /**
+       * Reschedule target time. Sent with status="rescheduled". The server
+       * auto-creates a new scheduled appointment row and links it back.
+       */
+      rescheduleTo?: string;
+    },
+  ) =>
+    fetchAPI<{
+      appointment: Appointment;
+      conflict: AppointmentConflict | null;
+      /** Present when status=rescheduled and a new row was auto-created. */
+      rescheduledTo?: { id: number; scheduledAt: string } | null;
+    }>(`/appointments/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+
+  cancelAppointment: (id: number) =>
+    fetchAPI<void>(`/appointments/${id}`, { method: "DELETE" }),
+
+  // --- Calendar: Availability ---
+  getAvailability: (userId?: number) =>
+    fetchAPI<AvailabilitySlot[]>(userId ? `/availability/${userId}` : "/availability"),
+
+  updateAvailability: (slots: { dayOfWeek: number; window: AvailabilityWindow }[]) =>
+    fetchAPI<AvailabilitySlot[]>("/availability", {
+      method: "PUT",
+      body: JSON.stringify({ slots }),
+    }),
+
+  getUnavailability: (userId?: number) => {
+    const qs = new URLSearchParams();
+    if (userId != null) qs.set("userId", String(userId));
+    const q = qs.toString();
+    return fetchAPI<UnavailabilityBlock[]>(`/unavailability${q ? `?${q}` : ""}`);
+  },
+
+  addUnavailability: (data: { startAt: string; endAt: string; reason?: string }) =>
+    fetchAPI<UnavailabilityBlock>("/unavailability", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  removeUnavailability: (id: number) =>
+    fetchAPI<void>(`/unavailability/${id}`, { method: "DELETE" }),
+
+  // --- Closers (for visit form picker) ---
+  getClosers: () =>
+    fetchAPI<{
+      closers: Array<{ id: number; username: string; firstName: string; lastName: string; role: string }>;
+      currentUserId: number;
+      currentRepName: string | null;
+    }>("/closers"),
+
+  // --- Jobs (sales tracing pipeline) ---
+  getJobs: (params?: {
+    status?: "open" | "completed" | "all";
+    stage?: "site_survey" | "installation";
+    closerUserId?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set("status", params.status);
+    if (params?.stage) qs.set("stage", params.stage);
+    if (params?.closerUserId != null) qs.set("closerUserId", String(params.closerUserId));
+    const q = qs.toString();
+    return fetchAPI<{ jobs: Job[] }>(`/jobs${q ? `?${q}` : ""}`);
+  },
+
+  getJob: (appointmentId: number) =>
+    fetchAPI<{ appointment: JobDetail; stages: JobStageDetail[] }>(`/jobs/${appointmentId}`),
+
+  updateJobStage: (
+    id: number,
+    data: {
+      status?: "scheduled" | "completed" | "cancelled";
+      scheduledAt?: string;
+      notes?: string | null;
+      outcome?: "installed" | "failed" | "delayed" | null;
+      /** Final install deal value (cents). */
+      dealValueCents?: number;
+    },
+  ) =>
+    fetchAPI<{
+      stage: JobStageRow;
+      createdInstallation?: { id: number; scheduledAt: string } | null;
+    }>(`/job-stages/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
 };

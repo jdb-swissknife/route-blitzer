@@ -1,0 +1,301 @@
+{
+  "metadata": {
+    "county": "DeKalb",
+    "zip": "30021",
+    "source": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+    "fetchedAt": "2026-06-30T19:16:47.169Z",
+    "subdivisionCount": 12,
+    "parcelCount": 211,
+    "filter": "ZIP='30021' AND CLASSDSCRP LIKE 'R%' AND CNVYNAME IS NOT NULL"
+  },
+  "subdivisions": [
+    {
+      "county": "DeKalb",
+      "zip": "30021",
+      "subdivisionName": "RIDGECREEK 2 OWNERS CONDO",
+      "subdivisionId": 576,
+      "parcelCount": 54,
+      "ownerOccupancyPct": 14.81,
+      "medianAssessedValue": 52800,
+      "medianAppraisedValue": 132000,
+      "centroidLatitude": 33.795314,
+      "centroidLongitude": -84.238979,
+      "sampleStartAddress": "101 Ridgecreek Drive Clarkston, GA 30021",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:47.169Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30021",
+      "subdivisionName": "ParkSide",
+      "subdivisionId": 3533,
+      "parcelCount": 38,
+      "ownerOccupancyPct": 15.79,
+      "medianAssessedValue": 30000,
+      "medianAppraisedValue": 75000,
+      "centroidLatitude": 33.804058,
+      "centroidLongitude": -84.232305,
+      "sampleStartAddress": "3774 Cottage Circle Clarkston, GA 30021",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:47.169Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30021",
+      "subdivisionName": "PRESCOTT RIDGE",
+      "subdivisionId": 634,
+      "parcelCount": 37,
+      "ownerOccupancyPct": 81.08,
+      "medianAssessedValue": 104600,
+      "medianAppraisedValue": 261500,
+      "centroidLatitude": 33.819443,
+      "centroidLongitude": -84.232775,
+      "sampleStartAddress": "3700 Prescott Ridge Circle Clarkston, GA 30021",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:47.169Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30021",
+      "subdivisionName": "MARKET STREET COMMONS",
+      "subdivisionId": 440,
+      "parcelCount": 36,
+      "ownerOccupancyPct": 86.11,
+      "medianAssessedValue": 164320,
+      "medianAppraisedValue": 410800,
+      "centroidLatitude": 33.800744,
+      "centroidLongitude": -84.235195,
+      "sampleStartAddress": "3731 Market Walk Clarkston, GA 30021",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:47.169Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30021",
+      "subdivisionName": "CARROLL PARK",
+      "subdivisionId": 1265,
+      "parcelCount": 18,
+      "ownerOccupancyPct": 44.44,
+      "medianAssessedValue": 81560,
+      "medianAppraisedValue": 203900,
+      "centroidLatitude": 33.806874,
+      "centroidLongitude": -84.237192,
+      "sampleStartAddress": "3724 Carroll Park Drive Clarkston, GA 30021",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:47.169Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30021",
+      "subdivisionName": "The Cottages at Vaughan",
+      "subdivisionId": 3490,
+      "parcelCount": 7,
+      "ownerOccupancyPct": 57.14,
+      "medianAssessedValue": 91080,
+      "medianAppraisedValue": 227700,
+      "centroidLatitude": 33.812544,
+      "centroidLongitude": -84.238894,
+      "sampleStartAddress": "1160 Vaughan Street Clarkston, GA 30021",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:47.169Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30021",
+      "subdivisionName": "THE VILLAGE ON PONCE",
+      "subdivisionId": 1305,
+      "parcelCount": 7,
+      "ownerOccupancyPct": 57.14,
+      "medianAssessedValue": 234440,
+      "medianAppraisedValue": 586100,
+      "centroidLatitude": 33.802758,
+      "centroidLongitude": -84.253803,
+      "sampleStartAddress": "1101 Milam Circle Clarkston, GA 30021",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:47.169Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30021",
+      "subdivisionName": "JOLLY AVENUE",
+      "subdivisionId": 1230,
+      "parcelCount": 5,
+      "ownerOccupancyPct": 100,
+      "medianAssessedValue": 159480,
+      "medianAppraisedValue": 398700,
+      "centroidLatitude": 33.806108,
+      "centroidLongitude": -84.244536,
+      "sampleStartAddress": "1060 Jolly Avenue Clarkston, GA 30021",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:47.169Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30021",
+      "subdivisionName": "PRESTON & ASSOCIATES S/D",
+      "subdivisionId": 3,
+      "parcelCount": 4,
+      "ownerOccupancyPct": 75,
+      "medianAssessedValue": 129800,
+      "medianAppraisedValue": 324500,
+      "centroidLatitude": 33.815234,
+      "centroidLongitude": -84.228307,
+      "sampleStartAddress": "1219 Melrose Drive Clarkston, GA 30021",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:47.169Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30021",
+      "subdivisionName": "A A A HOMES INC",
+      "subdivisionId": 2259,
+      "parcelCount": 3,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 136680,
+      "medianAppraisedValue": 341700,
+      "centroidLatitude": 33.811662,
+      "centroidLongitude": -84.240484,
+      "sampleStartAddress": "1128 PATRICIA DAVIS DRIVE Clarkston, GA 30021",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:47.169Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30021",
+      "subdivisionName": "@18 097 05 007PA",
+      "subdivisionId": 1481,
+      "parcelCount": 1,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 30000,
+      "medianAppraisedValue": 75000,
+      "centroidLatitude": 33.805315,
+      "centroidLongitude": -84.241574,
+      "sampleStartAddress": "916 Rowland Street Clarkston, GA 30021",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:47.169Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30021",
+      "subdivisionName": "@18 120 09 110PA",
+      "subdivisionId": 1352,
+      "parcelCount": 1,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 960,
+      "medianAppraisedValue": 2400,
+      "centroidLatitude": 33.816743,
+      "centroidLongitude": -84.226621,
+      "sampleStartAddress": "1266 Country Address Clarkston, GA 30021",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:47.169Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    }
+  ]
+}

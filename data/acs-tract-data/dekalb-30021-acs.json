@@ -1,0 +1,255 @@
+{
+  "metadata": {
+    "source": "Census Reporter API (https://api.censusreporter.org)",
+    "release": "ACS 2024 5-year",
+    "fetchedAt": "2026-06-30",
+    "zip": "30021",
+    "tables": {
+      "B25034": "Year Structure Built",
+      "B25040": "House Heating Fuel",
+      "B19001": "Household Income",
+      "B25038": "Year Householder Moved In by Tenure"
+    },
+    "note": "Tract-level estimates (~4K people per tract). Not parcel-level."
+  },
+  "subdivisionTracts": {
+    "RIDGECREEK 2 OWNERS CONDO": "13089022005",
+    "ParkSide": "13089022011",
+    "PRESCOTT RIDGE": "13089022013",
+    "MARKET STREET COMMONS": "13089022011",
+    "CARROLL PARK": "13089022011",
+    "The Cottages at Vaughan": "13089022014",
+    "THE VILLAGE ON PONCE": "13089022001",
+    "JOLLY AVENUE": "13089022007",
+    "PRESTON & ASSOCIATES S/D": "13089022010",
+    "A A A HOMES INC": "13089022014",
+    "@18 097 05 007PA": "13089022012",
+    "@18 120 09 110PA": "13089022010"
+  },
+  "tracts": {
+    "13089022005": {
+      "name": "Tract 13089022005",
+      "hvac_age": {
+        "total": 1775,
+        "built_1980_1989": 115,
+        "built_1990_1999": 44,
+        "pct_1980_1999": 9
+      },
+      "gas": {
+        "total": 1448,
+        "utility_gas": 584,
+        "pct_gas": 40.3
+      },
+      "income": {
+        "total": 1448,
+        "band_50_60": 65,
+        "band_60_75": 284,
+        "band_75_100": 182,
+        "pct_50_100": 36.7
+      },
+      "tenure": {
+        "total": 1448,
+        "pre_1990": 17,
+        "moved_1990_1999": 116,
+        "moved_2000_2009": 78,
+        "pct_15yr_plus": 14.6
+      }
+    },
+    "13089022011": {
+      "name": "Tract 13089022011",
+      "hvac_age": {
+        "total": 1594,
+        "built_1980_1989": 411,
+        "built_1990_1999": 148,
+        "pct_1980_1999": 35.1
+      },
+      "gas": {
+        "total": 1383,
+        "utility_gas": 419,
+        "pct_gas": 30.3
+      },
+      "income": {
+        "total": 1383,
+        "band_50_60": 130,
+        "band_60_75": 41,
+        "band_75_100": 274,
+        "pct_50_100": 32.2
+      },
+      "tenure": {
+        "total": 1383,
+        "pre_1990": 13,
+        "moved_1990_1999": 126,
+        "moved_2000_2009": 77,
+        "pct_15yr_plus": 15.6
+      }
+    },
+    "13089022013": {
+      "name": "Tract 13089022013",
+      "hvac_age": {
+        "total": 1549,
+        "built_1980_1989": 193,
+        "built_1990_1999": 186,
+        "pct_1980_1999": 24.5
+      },
+      "gas": {
+        "total": 1143,
+        "utility_gas": 685,
+        "pct_gas": 59.9
+      },
+      "income": {
+        "total": 1143,
+        "band_50_60": 196,
+        "band_60_75": 162,
+        "band_75_100": 132,
+        "pct_50_100": 42.9
+      },
+      "tenure": {
+        "total": 1143,
+        "pre_1990": 7,
+        "moved_1990_1999": 0,
+        "moved_2000_2009": 7,
+        "pct_15yr_plus": 1.2
+      }
+    },
+    "13089022014": {
+      "name": "Tract 13089022014",
+      "hvac_age": {
+        "total": 1011,
+        "built_1980_1989": 11,
+        "built_1990_1999": 89,
+        "pct_1980_1999": 9.9
+      },
+      "gas": {
+        "total": 760,
+        "utility_gas": 155,
+        "pct_gas": 20.4
+      },
+      "income": {
+        "total": 760,
+        "band_50_60": 52,
+        "band_60_75": 0,
+        "band_75_100": 150,
+        "pct_50_100": 26.6
+      },
+      "tenure": {
+        "total": 760,
+        "pre_1990": 0,
+        "moved_1990_1999": 81,
+        "moved_2000_2009": 24,
+        "pct_15yr_plus": 13.8
+      }
+    },
+    "13089022001": {
+      "name": "Tract 13089022001",
+      "hvac_age": {
+        "total": 1995,
+        "built_1980_1989": 216,
+        "built_1990_1999": 101,
+        "pct_1980_1999": 15.9
+      },
+      "gas": {
+        "total": 1797,
+        "utility_gas": 1117,
+        "pct_gas": 62.2
+      },
+      "income": {
+        "total": 1797,
+        "band_50_60": 5,
+        "band_60_75": 201,
+        "band_75_100": 159,
+        "pct_50_100": 20.3
+      },
+      "tenure": {
+        "total": 1797,
+        "pre_1990": 102,
+        "moved_1990_1999": 386,
+        "moved_2000_2009": 202,
+        "pct_15yr_plus": 38.4
+      }
+    },
+    "13089022007": {
+      "name": "Tract 13089022007",
+      "hvac_age": {
+        "total": 1298,
+        "built_1980_1989": 111,
+        "built_1990_1999": 255,
+        "pct_1980_1999": 28.2
+      },
+      "gas": {
+        "total": 1137,
+        "utility_gas": 484,
+        "pct_gas": 42.6
+      },
+      "income": {
+        "total": 1137,
+        "band_50_60": 122,
+        "band_60_75": 86,
+        "band_75_100": 16,
+        "pct_50_100": 19.7
+      },
+      "tenure": {
+        "total": 1137,
+        "pre_1990": 0,
+        "moved_1990_1999": 66,
+        "moved_2000_2009": 1,
+        "pct_15yr_plus": 5.9
+      }
+    },
+    "13089022010": {
+      "name": "Tract 13089022010",
+      "hvac_age": {
+        "total": 699,
+        "built_1980_1989": 47,
+        "built_1990_1999": 32,
+        "pct_1980_1999": 11.3
+      },
+      "gas": {
+        "total": 631,
+        "utility_gas": 383,
+        "pct_gas": 60.7
+      },
+      "income": {
+        "total": 631,
+        "band_50_60": 112,
+        "band_60_75": 55,
+        "band_75_100": 123,
+        "pct_50_100": 46
+      },
+      "tenure": {
+        "total": 631,
+        "pre_1990": 0,
+        "moved_1990_1999": 124,
+        "moved_2000_2009": 117,
+        "pct_15yr_plus": 38.2
+      }
+    },
+    "13089022012": {
+      "name": "Tract 13089022012",
+      "hvac_age": {
+        "total": 1003,
+        "built_1980_1989": 17,
+        "built_1990_1999": 172,
+        "pct_1980_1999": 18.8
+      },
+      "gas": {
+        "total": 952,
+        "utility_gas": 321,
+        "pct_gas": 33.7
+      },
+      "income": {
+        "total": 952,
+        "band_50_60": 93,
+        "band_60_75": 129,
+        "band_75_100": 17,
+        "pct_50_100": 25.1
+      },
+      "tenure": {
+        "total": 952,
+        "pre_1990": 0,
+        "moved_1990_1999": 81,
+        "moved_2000_2009": 25,
+        "pct_15yr_plus": 11.1
+      }
+    }
+  }
+}

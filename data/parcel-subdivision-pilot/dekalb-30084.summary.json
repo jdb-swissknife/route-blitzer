@@ -1,0 +1,73 @@
+{
+  "county": "DeKalb",
+  "zip": "30084",
+  "fetchedAt": "2026-06-30T19:16:36.707Z",
+  "parcelCount": 1496,
+  "subdivisionCount": 65,
+  "topSubdivisions": [
+    {
+      "subdivisionName": "BENTLEY PLACE CONDOMINIUM",
+      "parcelCount": 118,
+      "ownerOccupancyPct": 72.88,
+      "medianAppraisedValue": 199300
+    },
+    {
+      "subdivisionName": "NORTHLAKE MANOR CONDOMINIUM",
+      "parcelCount": 93,
+      "ownerOccupancyPct": 0,
+      "medianAppraisedValue": 179600
+    },
+    {
+      "subdivisionName": "Spring Valley Townhomes",
+      "parcelCount": 86,
+      "ownerOccupancyPct": 66.28,
+      "medianAppraisedValue": 337900
+    },
+    {
+      "subdivisionName": "BROWNING CHASE",
+      "parcelCount": 85,
+      "ownerOccupancyPct": 64.71,
+      "medianAppraisedValue": 409800
+    },
+    {
+      "subdivisionName": "Trinity Park",
+      "parcelCount": 77,
+      "ownerOccupancyPct": 29.87,
+      "medianAppraisedValue": 461600
+    },
+    {
+      "subdivisionName": "IDLEWOOD PARC",
+      "parcelCount": 71,
+      "ownerOccupancyPct": 84.51,
+      "medianAppraisedValue": 420200
+    },
+    {
+      "subdivisionName": "IVEY CREST BLDGS A, B, E, F, G & J",
+      "parcelCount": 69,
+      "ownerOccupancyPct": 82.61,
+      "medianAppraisedValue": 286600
+    },
+    {
+      "subdivisionName": "CAS DEVELOPMENT LLC",
+      "parcelCount": 67,
+      "ownerOccupancyPct": 89.55,
+      "medianAppraisedValue": 278400
+    },
+    {
+      "subdivisionName": "The Enclave On Lavista",
+      "parcelCount": 67,
+      "ownerOccupancyPct": 57.58,
+      "medianAppraisedValue": 935500
+    },
+    {
+      "subdivisionName": "Idlewood Station",
+      "parcelCount": 61,
+      "ownerOccupancyPct": 70.49,
+      "medianAppraisedValue": 747700
+    }
+  ],
+  "outputs": {
+    "parcels": "/root/projects/route-blitzer/data/parcel-subdivision-pilot/dekalb-30084.parcels.json",
+    "subdivisions": "/root/projects/route-blitzer/data/parcel-subdivision-pilot/dekalb-30084.subdivisions.json"
+  }
+}

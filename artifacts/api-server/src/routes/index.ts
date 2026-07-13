@@ -11,7 +11,12 @@ import mediaRouter from "./media";
 import geocodeRouter from "./geocode";
 import managerRouter from "./manager";
 import coachRouter from "./coach";
+import agentRouter from "./agent";
+import suggestionsRouter from "./suggestions";
 import neighborhoodAssignmentsRouter from "./neighborhood-assignments";
+import availabilityRouter from "./availability";
+import appointmentsRouter from "./appointments";
+import jobStagesRouter from "./job-stages";
 import { requireAuth } from "../middlewares/local-auth";
 
 const router: IRouter = Router();
@@ -20,11 +25,15 @@ const router: IRouter = Router();
 router.use(healthRouter);
 router.use(coachRouter);
 
+// Agent API surface (API-key auth applied inside agent router)
+router.use(agentRouter);
+
 // Auth routes (requireAuth applied inside for /auth/me)
 router.use(authRouter);
 
 // All app routes below require a valid session
 router.use(requireAuth);
+router.use(suggestionsRouter);
 router.use(neighborhoodsRouter);
 router.use(routePlansRouter);
 router.use(homesRouter);
@@ -35,5 +44,8 @@ router.use(notesRouter);
 router.use(mediaRouter);
 router.use(geocodeRouter);
 router.use(managerRouter);
+router.use(availabilityRouter);
+router.use(appointmentsRouter);
+router.use(jobStagesRouter);
 
 export default router;

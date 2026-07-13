@@ -1,7 +1,9 @@
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type Request } from "express";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
-import { db, homeTasksTable, homeVisitsTable, usersTable } from "@workspace/db";
-import { canSeeAllReps, sessionContext } from "../middlewares/local-auth";
+import { db, homeTasksTable, homeVisitsTable, neighborhoodsTable, usersTable } from "@workspace/db";
+import { canSeeAllReps, requireManager, sessionContext, requireAuth } from "../middlewares/local-auth";
+import { runCoachingForRep, runCoachingAll } from "../lib/coaching-runner";
+import { runCalendarAgent, runWeeklyLoadBalance } from "../lib/calendar-agent";
 
 const router: IRouter = Router();
 
@@ -42,26 +44,20 @@ function calcLevel(xp: number): number {
   return Math.floor(xp / 100) + 1;
 }
 
-// GET /api/coach/xp-summary?repName=Bob
-// Public, read-only, aggregate-only endpoint for the standalone Coach app.
-// Does not return homeowner addresses, names, phones, or notes.
-// Internally resolves repUserId from session when caller is a rep, falling
-// back to repName for backwards compat with the coach iframe.
-router.get("/coach/xp-summary", sessionContext, async (req, res): Promise<void> => {
-  const daysParam = typeof req.query.days === "string" ? Number(req.query.days) : 30;
-  const days = Number.isFinite(daysParam) ? Math.min(Math.max(daysParam, 1), 365) : 30;
-  const since = new Date(Date.now() - days * DAY_MS);
-
-  // Rep callers get their own data; iframe callers use ?repName=
+/**
+ * Resolve the effective rep identity from the request.
+ * - Authenticated rep callers use their own userId.
+ * - Unauthenticated iframe callers pass ?repName=.
+ * Returns { effectiveRepUserId, effectiveRepName } or null on failure.
+ */
+async function resolveRep(req: Request): Promise<{ effectiveRepUserId: number | null; effectiveRepName: string } | null> {
   const repUserIdFilter = canSeeAllReps(req.userRole) ? null : (req.userId ?? null);
   const repNameParam = typeof req.query.repName === "string" ? req.query.repName.trim() : "";
 
-  // Resolve: authenticated reps use their userId; iframe callers use repName param
   let effectiveRepUserId: number | null = repUserIdFilter;
   let effectiveRepName: string;
 
   if (effectiveRepUserId !== null) {
-    // Authenticated rep -- look up username from DB for queries that need repName
     const [user] = await db
       .select({ username: usersTable.username })
       .from(usersTable)
@@ -69,17 +65,29 @@ router.get("/coach/xp-summary", sessionContext, async (req, res): Promise<void> 
       .limit(1);
     effectiveRepName = user?.username ?? req.repName ?? "";
   } else if (repNameParam) {
-    // Unauthenticated iframe caller with repName param
     effectiveRepName = repNameParam;
   } else {
+    return null;
+  }
+
+  if (!effectiveRepName) return null;
+  return { effectiveRepUserId, effectiveRepName };
+}
+
+// GET /api/coach/xp-summary?repName=Bob
+// Public, read-only, aggregate-only endpoint for the standalone Coach app.
+// Does not return homeowner addresses, names, phones, or notes.
+router.get("/coach/xp-summary", sessionContext, async (req, res): Promise<void> => {
+  const daysParam = typeof req.query.days === "string" ? Number(req.query.days) : 30;
+  const days = Number.isFinite(daysParam) ? Math.min(Math.max(daysParam, 1), 365) : 30;
+  const since = new Date(Date.now() - days * DAY_MS);
+
+  const resolved = await resolveRep(req);
+  if (!resolved) {
     res.status(400).json({ error: "repName is required for unauthenticated requests" });
     return;
   }
-
-  if (!effectiveRepName) {
-    res.status(400).json({ error: "repName is required" });
-    return;
-  }
+  const { effectiveRepUserId, effectiveRepName } = resolved;
 
   // Build filters: use repUserId when available, fall back to repName for legacy rows
   const repUserIdCondition = effectiveRepUserId !== null
@@ -211,6 +219,107 @@ router.get("/coach/xp-summary", sessionContext, async (req, res): Promise<void> 
     recentEvents,
     generatedAt: new Date().toISOString(),
   });
+});
+
+// GET /api/coach/visits?repName=Bob&days=30
+// Returns individual visit instances for the Coach debrief page.
+// Joined with neighborhoods for the neighborhood name.
+router.get("/coach/visits", sessionContext, async (req, res): Promise<void> => {
+  const daysParam = typeof req.query.days === "string" ? Number(req.query.days) : 30;
+  const days = Number.isFinite(daysParam) ? Math.min(Math.max(daysParam, 1), 365) : 30;
+  const since = new Date(Date.now() - days * DAY_MS);
+
+  const resolved = await resolveRep(req);
+  if (!resolved) {
+    res.status(400).json({ error: "repName is required for unauthenticated requests" });
+    return;
+  }
+  const { effectiveRepUserId, effectiveRepName } = resolved;
+
+  const repUserIdCondition = effectiveRepUserId !== null
+    ? eq(homeVisitsTable.repUserId, effectiveRepUserId)
+    : eq(homeVisitsTable.repName, effectiveRepName);
+
+  const visits = await db
+    .select({
+      id: homeVisitsTable.id,
+      neighborhoodId: homeVisitsTable.neighborhoodId,
+      neighborhoodName: neighborhoodsTable.name,
+      streetAddress: homeVisitsTable.streetAddress,
+      outcome: homeVisitsTable.outcome,
+      contactName: homeVisitsTable.contactName,
+      hvacAge: homeVisitsTable.hvacAge,
+      hvacBrand: homeVisitsTable.hvacBrand,
+      hvacCondition: homeVisitsTable.hvacCondition,
+      hasGas: homeVisitsTable.hasGas,
+      financingStatus: homeVisitsTable.financingStatus,
+      nextActionDate: homeVisitsTable.nextActionDate,
+      notes: homeVisitsTable.notes,
+      occurredAt: homeVisitsTable.visitedAt,
+    })
+    .from(homeVisitsTable)
+    .leftJoin(neighborhoodsTable, eq(homeVisitsTable.neighborhoodId, neighborhoodsTable.id))
+    .where(and(repUserIdCondition, gte(homeVisitsTable.visitedAt, since)))
+    .orderBy(desc(homeVisitsTable.visitedAt))
+    .limit(200);
+
+  res.json({
+    source: "route-blitzer",
+    repName: effectiveRepName,
+    rangeDays: days,
+    visits,
+    generatedAt: new Date().toISOString(),
+  });
+});
+
+// POST /api/coach/run-coaching  (manager only)
+// Manually trigger the coaching agent for all reps or a single rep.
+router.post("/coach/run-coaching", requireAuth, requireManager, async (req, res): Promise<void> => {
+  const repName = typeof req.query.repName === "string" ? req.query.repName.trim() : null;
+  const now = new Date();
+
+  try {
+    const results = repName
+      ? [await runCoachingForRep(repName)]
+      : await runCoachingAll();
+    res.json({ triggered: true, results, generatedAt: now.toISOString() });
+  } catch (err) {
+    res.status(500).json({
+      error: "Coaching run failed",
+      detail: err instanceof Error ? err.message : String(err),
+    });
+  }
+});
+
+// POST /api/coach/run-calendar-agent  (manager only)
+// Manually trigger the calendar coordinator agent.
+// Checks unassigned appts, sends closer reminders, detects no-shows.
+router.post("/coach/run-calendar-agent", requireAuth, requireManager, async (req, res): Promise<void> => {
+  const now = new Date();
+  try {
+    const result = await runCalendarAgent(now);
+    res.json({ triggered: true, result, generatedAt: now.toISOString() });
+  } catch (err) {
+    res.status(500).json({
+      error: "Calendar agent failed",
+      detail: err instanceof Error ? err.message : String(err),
+    });
+  }
+});
+
+// POST /api/coach/run-weekly-balance  (manager only)
+// Generate the weekly load balance summary card.
+router.post("/coach/run-weekly-balance", requireAuth, requireManager, async (req, res): Promise<void> => {
+  const now = new Date();
+  try {
+    const result = await runWeeklyLoadBalance(now);
+    res.json({ triggered: true, ...result, generatedAt: now.toISOString() });
+  } catch (err) {
+    res.status(500).json({
+      error: "Weekly balance failed",
+      detail: err instanceof Error ? err.message : String(err),
+    });
+  }
 });
 
 export default router;

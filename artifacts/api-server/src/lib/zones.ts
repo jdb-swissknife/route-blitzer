@@ -6,6 +6,7 @@ import {
   usersTable,
 } from "@workspace/db";
 import { zoneNeighborhoodsTable, zonesTable } from "../../../../lib/db/src/schema/zones";
+import { getNeighborhoodHulls } from "./parcel-hulls";
 
 export interface ZoneOwnerSummary {
   userId: number;
@@ -22,6 +23,7 @@ export interface ZoneNeighborhoodSummary {
   scoreTier: string;
   knockScore: number | null;
   estimatedKnocks: number;
+  hull: number[][] | null; // [lng, lat][] polygon ring from parcel data
 }
 
 export interface ManagerZoneSummary {
@@ -35,9 +37,41 @@ export interface ManagerZoneSummary {
   neighborhoodCount: number;
   estimatedKnocks: number;
   neighborhoods: ZoneNeighborhoodSummary[];
+  hullPolygon: number[][] | null;
 }
 
 type DbLike = Pick<typeof db, "select" | "update" | "insert" | "delete">;
+
+// Andrew's monotone chain convex hull.
+// Points are [lng, lat] pairs. Returns ordered hull ring (closed).
+function convexHull(points: number[][]): number[][] {
+  if (points.length < 3) return points;
+  const pts = [...points].sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]));
+  const cross = (o: number[], a: number[], b: number[]): number =>
+    (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower: number[][] = [];
+  for (const p of pts) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2]!, lower[lower.length - 1]!, p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  const upper: number[][] = [];
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const p = pts[i]!;
+    while (upper.length >= 2 && cross(upper[upper.length - 2]!, upper[upper.length - 1]!, p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  lower.pop();
+  upper.pop();
+  return lower.concat(upper);
+}
+
+function computeZoneHull(neighborhoods: ZoneNeighborhoodSummary[]): number[][] | null {
+  const pts = neighborhoods
+    .filter((nb) => nb.latitude != null && nb.longitude != null)
+    .map((nb) => [nb.longitude!, nb.latitude!]);
+  if (pts.length < 3) return null;
+  return convexHull(pts);
+}
 
 function getRepInitials(name: string | null | undefined): string | null {
   if (!name) return null;
@@ -125,6 +159,7 @@ export async function buildManagerZoneRows(options?: {
       neighborhoodCount: 0,
       estimatedKnocks: 0,
       neighborhoods: [],
+      hullPolygon: null,
     };
 
     if (row.neighborhoodId && row.neighborhoodName) {
@@ -138,12 +173,32 @@ export async function buildManagerZoneRows(options?: {
         scoreTier: row.scoreTier ?? "skip",
         knockScore: row.knockScore,
         estimatedKnocks,
+        hull: null, // populated after all zones are built
       });
       existing.neighborhoodCount += 1;
       existing.estimatedKnocks += estimatedKnocks;
     }
 
     zones.set(row.zoneId, existing);
+  }
+
+  // Collect all unique neighborhood IDs and names for hull lookup
+  const allNeighborhoods: Array<{ id: number; name: string }> = [];
+  for (const zone of zones.values()) {
+    for (const nb of zone.neighborhoods) {
+      allNeighborhoods.push({ id: nb.id, name: nb.name });
+    }
+  }
+
+  // Batch load parcel hulls for all neighborhoods
+  const hullMap = getNeighborhoodHulls(allNeighborhoods);
+
+  // Attach hulls + compute zone-level hull from neighborhood centroids
+  for (const zone of zones.values()) {
+    for (const nb of zone.neighborhoods) {
+      nb.hull = hullMap.get(nb.id) ?? null;
+    }
+    zone.hullPolygon = computeZoneHull(zone.neighborhoods);
   }
 
   return [...zones.values()];

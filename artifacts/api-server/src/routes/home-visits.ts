@@ -15,6 +15,7 @@ import { matchParcel } from "../lib/parcel-match";
 import { forwardGeocode } from "../lib/geocode";
 import { canSeeAllReps } from "../middlewares/local-auth";
 import { ensureNeighborhoodAccess } from "./neighborhood-assignments";
+import { runCoachingForVisit } from "../lib/coaching-runner";
 
 const router: IRouter = Router();
 
@@ -342,6 +343,17 @@ router.post("/visits", async (req, res): Promise<void> => {
     }
 
     return visit;
+  });
+
+  // --- Auto-run coaching (fire-and-forget) ---
+  // Per-visit coaching runs automatically when a visit is logged. We do NOT
+  // await it -- the LLM call takes several seconds and the rep doesn't need
+  // to wait for it to get their "visit logged" confirmation. The coaching
+  // card appears on the Coaching page (and the SSE stream) within seconds.
+  // runCoachingForVisit never throws and is self-contained (own run row,
+  // dedupeKey, error handling), so we can safely fire it and forget it.
+  void runCoachingForVisit(result.id).catch(() => {
+    // Swallow -- the function already logs its own errors to agent_runs.
   });
 
   res.status(201).json(result);

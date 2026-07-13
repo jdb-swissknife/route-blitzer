@@ -1,0 +1,54 @@
+{
+  "metadata": {
+    "source": "Census Reporter API (https://api.censusreporter.org)",
+    "release": "ACS 2024 5-year",
+    "fetchedAt": "2026-06-30",
+    "zip": "30039",
+    "tables": {
+      "B25034": "Year Structure Built",
+      "B25040": "House Heating Fuel",
+      "B19001": "Household Income",
+      "B25038": "Year Householder Moved In by Tenure"
+    },
+    "note": "Tract-level estimates (~4K people per tract). Not parcel-level."
+  },
+  "subdivisionTracts": {
+    "NORRIS RESERVE": "13089023315",
+    "NORRIS LANDING S/D": "13089023315",
+    "ALEXANDER VALLEY ESTATES": "13089023315",
+    "HIGHTOWER RIDGE": "13089023315",
+    "JOHNSTON HOMES": "13089023315",
+    "NORRIS LANDING": "13089023315",
+    "@16 253 01 057PA": "13089023315"
+  },
+  "tracts": {
+    "13089023315": {
+      "name": "Tract 13089023315",
+      "hvac_age": {
+        "total": 2367,
+        "built_1980_1989": 1081,
+        "built_1990_1999": 174,
+        "pct_1980_1999": 53
+      },
+      "gas": {
+        "total": 2291,
+        "utility_gas": 1535,
+        "pct_gas": 67
+      },
+      "income": {
+        "total": 2291,
+        "band_50_60": 27,
+        "band_60_75": 378,
+        "band_75_100": 310,
+        "pct_50_100": 31.2
+      },
+      "tenure": {
+        "total": 2291,
+        "pre_1990": 0,
+        "moved_1990_1999": 707,
+        "moved_2000_2009": 201,
+        "pct_15yr_plus": 39.6
+      }
+    }
+  }
+}

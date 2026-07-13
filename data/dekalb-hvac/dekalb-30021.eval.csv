@@ -1,0 +1,212 @@
+zip,parcelId,siteAddress,subdivisionName,propertyClass,ownerOccupiedProxy,appraisedValue,latitude,longitude,permitRecencyBand,permitConfidence,lastHvacPermitDate,lastHvacPermitWorkType,lastHvacPermitDescription,lastHvacPermitComments,allMatchedPermitCount
+30021,18 044 09 096,"101 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,110400,33.79519872547766,-84.23865777484164,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 097,"102 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,132000,33.79509500526552,-84.23873648042459,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 098,"104 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,132000,33.7949691009361,-84.2388202640723,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 099,"106 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,110400,33.79486051869725,-84.23888827271037,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 100,"110 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,110400,33.79518539796554,-84.23862315528986,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 101,"111 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,111100,33.79515886173796,-84.23857912083508,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 102,"112 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,132000,33.79506936419472,-84.2387007704004,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 103,"113 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,132000,33.795047601493096,-84.23865555410931,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 104,"114 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,132000,33.79495856796929,-84.2387774703983,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 105,"115 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,132000,33.794936483164435,-84.23873289807537,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 106,"116 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,true,111100,33.79484097740527,-84.2388585426011,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 107,"117 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,110400,33.7948190431986,-84.23881466582273,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 108,"120 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,110400,33.79514107783899,-84.23853065817816,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 109,"121 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,110400,33.79512196890484,-84.23850330795125,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 110,"122 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,144700,33.795025926958395,-84.23861086242387,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 111,"123 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,132000,33.79501492131131,-84.23857036610997,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 112,"124 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,132000,33.79491468736422,-84.23868862489554,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 113,"125 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,132000,33.79489092115141,-84.23865513560368,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 114,"126 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,110400,33.79479633869789,-84.2387707816763,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 115,"127 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,110400,33.7947854248676,-84.23873507312575,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 116,"210 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,118500,33.79559171147177,-84.23900785921975,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 117,"211 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,118500,33.79563278491865,-84.23898431680462,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 118,"212 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,true,132000,33.79552169062228,-84.23887105061435,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 119,"213 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,132000,33.795560699406195,-84.23884356923602,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 120,"214 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,true,132000,33.795456062404156,-84.238731761921,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 121,"215 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,132000,33.79549446503415,-84.23871192563844,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 122,"216 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,100000,33.795393206666134,-84.23860145783613,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 123,"217 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,118500,33.79542406325277,-84.23857470736905,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 124,"220 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,118500,33.79568013937431,-84.23895017912375,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 126,"222 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,true,132000,33.79560813350159,-84.23881048224007,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 127,"223 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,132000,33.795647351664826,-84.23879066658806,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 128,"224 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,132000,33.79554143871155,-84.23867877232996,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 129,"225 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,132000,33.7955788665237,-84.23865130716135,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 130,"226 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,118500,33.795470490791644,-84.2385413624911,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 131,"227 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,118500,33.795511203043006,-84.23851980650407,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 132,"301 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,110400,33.795278492085764,-84.23949137026526,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 133,"303 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,132000,33.795382354127355,-84.23940903517752,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 134,"305 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,132000,33.79550244461184,-84.23932460461441,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 135,"307 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,true,110400,33.79561113379954,-84.23925206020056,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 136,"310 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,110400,33.795290181034474,-84.23952802782154,recent_install_0_7,exact,2023-07-19T13:15:55.000Z,M-R+,Residential General Combination,Remove & replace the existing HVAC system,1
+30021,18 044 09 137,"311 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,110400,33.79531420064073,-84.23957194438742,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 138,"312 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,132000,33.7954057577178,-84.23944487635309,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 139,"313 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,132000,33.795428228155295,-84.23948762876599,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 140,"314 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,132000,33.79551454622447,-84.23936426244343,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 141,"315 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,132000,33.79553614715783,-84.23940862256632,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 143,"317 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,110400,33.79565172229165,-84.23932344635588,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 144,"320 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,110400,33.795337396073876,-84.2396158639005,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 145,"321 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,110400,33.79535780550454,-84.23964506498328,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 146,"322 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,132000,33.79545109046283,-84.23953201099306,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 147,"323 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,true,132000,33.79546262142814,-84.23957713739385,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 148,"324 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,true,132000,33.795558555105444,-84.23945376665046,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 149,"325 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,132000,33.795584700569464,-84.23948726920483,recent_install_0_7,exact,2024-06-10T13:56:35.000Z,M-R+,Residential General Combination,Remove & replace the existing HVAC system,1
+30021,18 044 09 150,"326 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,true,110400,33.795674495142904,-84.23936746607455,unknown_no_permit,no_match,,,,,0
+30021,18 044 09 151,"327 Ridgecreek Drive Clarkston, GA 30021",RIDGECREEK 2 OWNERS CONDO,R3,false,110400,33.795688595307396,-84.23940536293799,unknown_no_permit,no_match,,,,,0
+30021,18 065 08 011,"1101 Milam Circle Clarkston, GA 30021",THE VILLAGE ON PONCE,R3,true,594500,33.80320734849903,-84.25351308890478,recent_install_0_7,exact,2025-05-23T14:43:57.000Z,M-R+,Residential General Combination,install hvac,1
+30021,18 065 08 012,"1111 Milam Circle Clarkston, GA 30021",THE VILLAGE ON PONCE,R3,true,478000,33.802963033094215,-84.25346490033957,recent_install_0_7,exact,2025-06-30T20:10:43.000Z,M-R+,Residential General Combination,install hvac,1
+30021,18 065 08 013,"1121 Milam Circle Clarkston, GA 30021",THE VILLAGE ON PONCE,R3,true,544800,33.80269579391708,-84.25346368018936,unknown_no_permit,no_match,,,,,0
+30021,18 065 08 015,"3744 East Ponce De Leon Avenue Clarkston, GA 30021",THE VILLAGE ON PONCE,R3,false,668600,33.80260207344342,-84.25378159857863,unknown_no_permit,no_match,,,,,0
+30021,18 065 08 016,"831 Milam Circle Clarkston, GA 30021",THE VILLAGE ON PONCE,R3,false,586100,33.80234000095047,-84.2541331934084,unknown_no_permit,no_match,,,,,0
+30021,18 065 08 017,"841 Milam Circle Clarkston, GA 30021",THE VILLAGE ON PONCE,R3,false,465200,33.8025945074397,-84.25420116078536,unknown_no_permit,no_match,,,,,0
+30021,18 065 08 018,"851 Milam Circle Clarkston, GA 30021",THE VILLAGE ON PONCE,R3,true,616600,33.80290004667773,-84.25406313497695,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 025,"3809 East Avenue Clarkston, GA 30021",ParkSide,R3,false,75000,33.80389314290525,-84.23232307030734,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 187,"3972 Market Street Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,422100,33.80113328229119,-84.23624545240823,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 188,"3736 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,false,417800,33.80113065934371,-84.23608160156066,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 189,"3740 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,415400,33.801128076805604,-84.23591706548382,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 190,"3744 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,463900,33.801125494267424,-84.2357525323542,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 191,"3748 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,391900,33.80112290928014,-84.23558796533152,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 192,"3752 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,379900,33.801120324292754,-84.23542339683522,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 193,"3756 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,422100,33.80111773930531,-84.23525883128613,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 194,"3760 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,398200,33.801115155542306,-84.23509426426345,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 195,"3764 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,422000,33.80111257055468,-84.23492969576716,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 196,"3768 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,430600,33.80110998556698,-84.23476512874447,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 197,"3772 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,false,410800,33.80110804468434,-84.23459659475999,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 198,"3776 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,414200,33.80112807684242,-84.23435948184985,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 199,"3780 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,402900,33.80108343399861,-84.23418687922441,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 200,"3784 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,405700,33.80087359302364,-84.23417530548076,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 201,"3788 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,437200,33.80069688258078,-84.23418493553102,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 202,"3792 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,318000,33.800553049431784,-84.2341870472161,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 203,"3796 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,427900,33.800414011347286,-84.23418766171204,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 204,"3800 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,430100,33.800267259623865,-84.23423466991454,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 205,"3801 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,332500,33.800271884721994,-84.23469887075672,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 206,"3797 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,460800,33.80042484242176,-84.23474264438228,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 207,"3779 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,364600,33.800650189588126,-84.23462048494743,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 208,"3767 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,341300,33.80065278928414,-84.23478151235561,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 209,"3763 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,false,379000,33.80065534367211,-84.23494059459681,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 210,"3759 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,410800,33.80065789928449,-84.23509966504912,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 211,"3755 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,405700,33.800660180600616,-84.23526148083937,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 212,"795 Market Place Court Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,410800,33.800430632055935,-84.23514596297093,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 213,"791 Market Place Court Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,417200,33.80027396032107,-84.23519284002204,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 214,"790 Market Place Court Clarkston, GA 30021",MARKET STREET COMMONS,R3,false,410300,33.80027383419175,-84.23570669272547,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 215,"794 Market Place Court Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,404000,33.800435947788536,-84.23574783006033,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 216,"800 Market Place Court Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,454600,33.80066606818199,-84.23560801676135,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 217,"3743 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,390000,33.80066866053028,-84.23576906037925,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 218,"3739 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,340000,33.80067120267239,-84.2359273203453,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 219,"3735 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,false,422100,33.80067374114077,-84.23608558473217,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 220,"3731 Market Walk Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,417900,33.80067579101912,-84.23624319630923,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 221,"3992 Market Street Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,401900,33.80044174354525,-84.2361435123949,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 222,"3996 Market Street Clarkston, GA 30021",MARKET STREET COMMONS,R3,true,337100,33.800276244091215,-84.23614480180485,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 228,"3780 Cottage Circle Clarkston, GA 30021",ParkSide,R3,false,75000,33.80448378109442,-84.2325663576491,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 229,"3786 Cottage Circle Clarkston, GA 30021",ParkSide,R3,false,75000,33.804483298647696,-84.23236801250673,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 230,"3792 Cottage Circle Clarkston, GA 30021",ParkSide,R3,false,75000,33.80448279171132,-84.23216061349612,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 231,"3798 Cottage Circle Clarkston, GA 30021",ParkSide,R3,true,75000,33.804482245591466,-84.23195321595915,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 232,"3804 Cottage Circle Clarkston, GA 30021",ParkSide,R3,false,75000,33.80448185987887,-84.23174581547494,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 233,"3810 Cottage Circle Clarkston, GA 30021",ParkSide,R3,false,75000,33.80447908274631,-84.23155323657384,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 234,"3815 Cottage Circle Clarkston, GA 30021",ParkSide,R3,true,459400,33.80422989867327,-84.23159431496423,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 235,"3819 Cottage Circle Clarkston, GA 30021",ParkSide,R3,true,411200,33.80411172573905,-84.2315946612629,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 236,"3823 Cottage Circle Clarkston, GA 30021",ParkSide,R3,true,458400,33.80399355264164,-84.23159508124213,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 237,"3827 Cottage Circle Clarkston, GA 30021",ParkSide,R3,false,384400,33.80387544060574,-84.23159549974775,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 238,"907 East Green Lane Clarkston, GA 30021",ParkSide,R3,false,341900,33.80387602836219,-84.23185886209713,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 239,"911 East Green Lane Clarkston, GA 30021",ParkSide,R3,false,634600,33.80399420284637,-84.2318584421179,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 240,"915 East Green Lane Clarkston, GA 30021",ParkSide,R3,false,468800,33.80411237594288,-84.23185802361226,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 241,"919 East Green Lane Clarkston, GA 30021",ParkSide,R3,false,433300,33.804230550100655,-84.23185760510663,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 242,"918 East Green Lane Clarkston, GA 30021",ParkSide,R3,false,75000,33.80423140356854,-84.23220326865068,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 243,"914 East Green Lane Clarkston, GA 30021",ParkSide,R3,false,75000,33.804113229411925,-84.23220368715629,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 244,"910 East Green Lane Clarkston, GA 30021",ParkSide,R3,false,75000,33.80399505509212,-84.23220410566194,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 245,"906 East Green Lane Clarkston, GA 30021",ParkSide,R3,false,75000,33.8038768818336,-84.23220452269393,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 246,"929 West Green Lane Clarkston, GA 30021",ParkSide,R3,false,75000,33.80387753081473,-84.2324678850433,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 247,"933 West Green Lane Clarkston, GA 30021",ParkSide,R3,false,75000,33.80399570407235,-84.23246746653768,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 248,"937 West Green Lane Clarkston, GA 30021",ParkSide,R3,false,75000,33.80411387839126,-84.23246704950566,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 249,"941 West Green Lane Clarkston, GA 30021",ParkSide,R3,false,75000,33.80423205254698,-84.23246663247365,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 250,"940 West Green Lane Clarkston, GA 30021",ParkSide,R3,false,75000,33.804232902341354,-84.23281229454408,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 251,"936 West Green Lane Clarkston, GA 30021",ParkSide,R3,false,75000,33.804114729411296,-84.23281221054822,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 252,"932 West Green Lane Clarkston, GA 30021",ParkSide,R3,false,75000,33.80399655509356,-84.23281241832743,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 253,"928 West Green Lane Clarkston, GA 30021",ParkSide,R3,false,75000,33.803878383061615,-84.23281309618866,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 254,"3881 Cottage Circle Clarkston, GA 30021",ParkSide,R3,false,75000,33.803879033267236,-84.23307683578251,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 255,"3885 Cottage Circle Clarkston, GA 30021",ParkSide,R3,false,75000,33.80399720284929,-84.23307649243107,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 256,"3889 Cottage Circle Clarkston, GA 30021",ParkSide,R3,false,75000,33.80411537716611,-84.23307569668094,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 257,"3893 Cottage Circle Clarkston, GA 30021",ParkSide,R3,false,75000,33.804233490095456,-84.23307552279479,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 258,"3870 Cottage Circle Clarkston, GA 30021",ParkSide,R3,false,75000,33.80360670440143,-84.23289970032852,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 259,"3864 Cottage Circle Clarkston, GA 30021",ParkSide,R3,false,75000,33.803606022356675,-84.23267913607401,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 260,"3858 Cottage Circle Clarkston, GA 30021",ParkSide,R3,true,75000,33.80360575051877,-84.23245857181949,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 261,"3852 Cottage Circle Clarkston, GA 30021",ParkSide,R3,false,421400,33.80360477826798,-84.23223800609136,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 262,"3846 Cottage Circle Clarkston, GA 30021",ParkSide,R3,false,456700,33.80360407050877,-84.23201744331045,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 263,"3840 Cottage Circle Clarkston, GA 30021",ParkSide,R3,true,456700,33.8036037068337,-84.23179687758233,unknown_no_permit,no_match,,,,,0
+30021,18 067 02 264,"3774 Cottage Circle Clarkston, GA 30021",ParkSide,R3,false,75000,33.80448413252144,-84.23277677608937,unknown_no_permit,no_match,,,,,0
+30021,18 096 01 003,"1128 PATRICIA DAVIS DRIVE Clarkston, GA 30021",A A A HOMES INC,R3,false,341700,33.81152622229298,-84.24058546628494,unknown_no_permit,no_match,,,,,0
+30021,18 096 01 004,"1134 PATRICIA DAVIS DRIVE Clarkston, GA 30021",A A A HOMES INC,R3,false,385700,33.81168167720652,-84.24048891526837,unknown_no_permit,no_match,,,,,0
+30021,18 096 01 005,"1140 PATRICIA DAVIS DRIVE Clarkston, GA 30021",A A A HOMES INC,R3,false,333600,33.81177826744227,-84.2403770342728,unknown_no_permit,no_match,,,,,0
+30021,18 096 14 023,"3833 Market Street Clarkston, GA 30021",CARROLL PARK,R3,false,48000,33.80600850956999,-84.23669927018472,unknown_no_permit,no_match,,,,,0
+30021,18 096 14 032,"3827 Market Street Clarkston, GA 30021",CARROLL PARK,R3,true,404800,33.806270067838625,-84.23666703051529,unknown_no_permit,no_match,,,,,0
+30021,18 096 14 033,"3821 Market Street Clarkston, GA 30021",CARROLL PARK,R3,true,410500,33.806491246368815,-84.23665717794972,unknown_no_permit,no_match,,,,,0
+30021,18 096 14 034,"3811 Market Street Clarkston, GA 30021",CARROLL PARK,R3,true,466300,33.80685324604276,-84.23666194508247,unknown_no_permit,no_match,,,,,0
+30021,18 096 14 035,"3803 Market Street Clarkston, GA 30021",CARROLL PARK,R3,true,415200,33.807040280576274,-84.236653661913,unknown_no_permit,no_match,,,,,0
+30021,18 096 14 036,"3795 Market Street Clarkston, GA 30021",CARROLL PARK,R3,false,48000,33.80732315058169,-84.23664423522109,unknown_no_permit,no_match,,,,,0
+30021,18 096 14 038,"3757 Carroll Park Drive Clarkston, GA 30021",CARROLL PARK,R3,false,52800,33.8063551954751,-84.23701555139176,unknown_no_permit,no_match,,,,,0
+30021,18 096 14 039,"3753 Carroll Park Drive Clarkston, GA 30021",CARROLL PARK,R4,false,52800,33.80643802391556,-84.23725716765821,unknown_no_permit,no_match,,,,,0
+30021,18 096 14 040,"3749 Carroll Park Drive Clarkston, GA 30021",CARROLL PARK,R4,false,52800,33.806562241282485,-84.23744231513723,unknown_no_permit,no_match,,,,,0
+30021,18 096 14 041,"3743 Carroll Park Drive Clarkston, GA 30021",CARROLL PARK,R3,true,436400,33.8068173413283,-84.23754803938454,unknown_no_permit,no_match,,,,,0
+30021,18 096 14 042,"3737 Carroll Park Drive Clarkston, GA 30021",CARROLL PARK,R4,false,52800,33.80694384542541,-84.23769562745709,unknown_no_permit,no_match,,,,,0
+30021,18 096 14 043,"3731 Carroll Park Drive Clarkston, GA 30021",CARROLL PARK,R4,false,52800,33.80704049720697,-84.23804565141717,unknown_no_permit,no_match,,,,,0
+30021,18 096 14 044,"3724 Carroll Park Drive Clarkston, GA 30021",CARROLL PARK,R3,false,497200,33.80734600979543,-84.23801638402185,unknown_no_permit,no_match,,,,,0
+30021,18 096 14 045,"3730 Carroll Park Drive Clarkston, GA 30021",CARROLL PARK,R3,true,442900,33.80752307744632,-84.23769809575612,unknown_no_permit,no_match,,,,,0
+30021,18 096 14 046,"3734 Carroll Park Drive Clarkston, GA 30021",CARROLL PARK,R3,true,355000,33.807398704783,-84.23743570746386,unknown_no_permit,no_match,,,,,0
+30021,18 096 14 047,"3738 Carroll Park Drive Clarkston, GA 30021",CARROLL PARK,R3,true,550800,33.80728052033406,-84.23719805226476,unknown_no_permit,no_match,,,,,0
+30021,18 096 14 048,"3744 Carroll Park Drive Clarkston, GA 30021",CARROLL PARK,R4,false,52800,33.80710693805718,-84.23708542856905,unknown_no_permit,no_match,,,,,0
+30021,18 096 14 049,"3750 Carroll Park Drive Clarkston, GA 30021",CARROLL PARK,R9,false,0,33.80692704106616,-84.23703374901851,unknown_no_permit,no_match,,,,,0
+30021,18 097 03 012,"3525 Bacon Street Clarkston, GA 30021",JOLLY AVENUE,R3,true,315000,33.80622576925023,-84.24483984271083,unknown_no_permit,no_match,,,,,0
+30021,18 097 03 013,"3535 Bacon Street Clarkston, GA 30021",JOLLY AVENUE,R3,true,448100,33.80620473308307,-84.244596362326,unknown_no_permit,no_match,,,,,0
+30021,18 097 03 014,"3532 Orchard Street Clarkston, GA 30021",JOLLY AVENUE,R3,true,398700,33.80595446304005,-84.24458810715515,unknown_no_permit,no_match,,,,,0
+30021,18 097 03 015,"3536 Orchard Street Clarkston, GA 30021",JOLLY AVENUE,R3,true,426000,33.806013964572216,-84.24443942566296,unknown_no_permit,no_match,,,,,0
+30021,18 097 03 016,"1060 Jolly Avenue Clarkston, GA 30021",JOLLY AVENUE,R3,true,310200,33.80613920110078,-84.2442138776548,unknown_no_permit,no_match,,,,,0
+30021,18 097 05 007,"916 Rowland Street Clarkston, GA 30021",@18 097 05 007PA,R3,false,75000,33.805314562302,-84.2415738071115,unknown_no_permit,no_match,,,,,0
+30021,18 119 05 010,"1160 Vaughan Street Clarkston, GA 30021",The Cottages at Vaughan,R9,false,0,33.812468332117575,-84.23905086951464,unknown_no_permit,no_match,,,,,0
+30021,18 119 05 020,"1190 Vaughan Street Clarkston, GA 30021",The Cottages at Vaughan,R3,true,227700,33.81254345356571,-84.23910748418965,unknown_no_permit,no_match,,,,,0
+30021,18 119 05 023,"1178 Vaughan Street Clarkston, GA 30021",The Cottages at Vaughan,R3,true,227700,33.812711627791,-84.23883819202815,unknown_no_permit,no_match,,,,,0
+30021,18 119 05 024,"1174 Vaughan Street Clarkston, GA 30021",The Cottages at Vaughan,R3,true,227700,33.81265558607222,-84.23872210534572,unknown_no_permit,no_match,,,,,0
+30021,18 119 05 025,"1170 Vaughan Street Clarkston, GA 30021",The Cottages at Vaughan,R3,false,227700,33.812564780834315,-84.2387816480865,unknown_no_permit,no_match,,,,,0
+30021,18 119 05 026,"1166 Vaughan Street Clarkston, GA 30021",The Cottages at Vaughan,R3,false,227700,33.81246666601969,-84.23885288098623,unknown_no_permit,no_match,,,,,0
+30021,18 119 05 027,"1162 Vaughan Street Clarkston, GA 30021",The Cottages at Vaughan,R3,true,201300,33.81239607130087,-84.23890309724068,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 001,"3804 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,262200,33.81961570475694,-84.23219068548323,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 002,"3808 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,254300,33.81955561034468,-84.23219061769711,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 003,"3812 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,255900,33.81949537632339,-84.23219052338598,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 004,"3816 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,261500,33.8194351104287,-84.23219262917664,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 005,"3820 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,false,254300,33.81937509669149,-84.23220676995128,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 006,"3700 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,256100,33.819118025113,-84.23253314244894,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 007,"3704 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,261500,33.81906657739994,-84.23259708981409,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 008,"3708 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,247000,33.819035080471586,-84.23263834356422,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 009,"3712 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,254300,33.8189836106716,-84.23270227619324,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 010,"3716 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,false,262800,33.81894214808996,-84.2327546571828,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 011,"3719 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R9,false,0,33.81928480605261,-84.23276246290219,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 012,"3720 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,279800,33.81913293555733,-84.23296083309596,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 013,"3724 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,279400,33.8191771171594,-84.23300726953727,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 014,"3728 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,false,274700,33.819221301185195,-84.23305370745217,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 015,"3732 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,279400,33.81926698982008,-84.23310172802569,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 016,"3736 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,279400,33.81931344359977,-84.23315007426731,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 017,"3740 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,279800,33.81940207348309,-84.23324703494785,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 018,"3744 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,279400,33.81944934255468,-84.23329651734383,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 019,"3748 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,279400,33.81949674381907,-84.23334602479122,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 020,"3752 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,279400,33.81954394672806,-84.23339532298579,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 021,"3756 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,265900,33.81958669327646,-84.23343962711147,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 022,"3760 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,false,254300,33.81971399865955,-84.23315311285396,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 023,"3764 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,261500,33.819713712181304,-84.23308017351226,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 024,"3768 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,261500,33.81971353955966,-84.23300921028341,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 025,"3772 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,235000,33.81971313555199,-84.23293702837798,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 026,"3776 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,false,254300,33.81971296660316,-84.23286276720691,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 027,"3780 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,254800,33.81971268012492,-84.23279490150915,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 028,"3784 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,254600,33.81971590973871,-84.23266009554158,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 029,"3788 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,254300,33.81971553266489,-84.23258767343748,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 030,"3792 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,262200,33.819715264550624,-84.2325150833417,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 031,"3796 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,false,262200,33.81971511274155,-84.23244229283475,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 032,"3800 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,254300,33.81971473444345,-84.23237029513072,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 033,"3701 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,254300,33.81940705625294,-84.23251840780893,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 034,"3705 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,261500,33.819406813847074,-84.2325916065062,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 035,"3709 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,254600,33.81940581851434,-84.23266364399774,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 036,"3713 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,261500,33.81940564711607,-84.23273648018662,unknown_no_permit,no_match,,,,,0
+30021,18 119 14 037,"3717 Prescott Ridge Circle Clarkston, GA 30021",PRESCOTT RIDGE,R3,true,261500,33.819405746282015,-84.23280884187264,unknown_no_permit,no_match,,,,,0
+30021,18 120 03 022,"3925 Williams Street Clarkston, GA 30021",PRESTON & ASSOCIATES S/D,R3,true,320400,33.81531898347275,-84.22851707108477,recent_install_0_7,exact,2024-05-15T15:56:20.000Z,M-RAC,Residential Air Conditioning,MECHANICAL REPLACEMENT- 2 ton 14 seer 80% gas,1
+30021,18 120 03 023,"3929 Williams Street Clarkston, GA 30021",PRESTON & ASSOCIATES S/D,R3,false,287000,33.81531021240609,-84.22830777700997,recent_install_0_7,exact,2023-04-10T12:27:40.000Z,M-R+,Residential General Combination,Replace Lennox Heat Pump System,1
+30021,18 120 03 024,"3933 Williams Street Clarkston, GA 30021",PRESTON & ASSOCIATES S/D,R3,true,331800,33.8152966346319,-84.22809685901544,unknown_no_permit,no_match,,,,,0
+30021,18 120 03 025,"1219 Melrose Drive Clarkston, GA 30021",PRESTON & ASSOCIATES S/D,R3,true,328600,33.81500863045329,-84.22830591289159,unknown_no_permit,no_match,,,,,0
+30021,18 120 09 110,"1266 Country Address Clarkston, GA 30021",@18 120 09 110PA,R3,false,2400,33.81674305255529,-84.22662105197051,recent_install_0_7,exact,2024-11-19T17:05:25.000Z,M-RAC,Residential Air Conditioning,Hvac system installation,1

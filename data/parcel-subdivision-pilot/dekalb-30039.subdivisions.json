@@ -1,0 +1,181 @@
+{
+  "metadata": {
+    "county": "DeKalb",
+    "zip": "30039",
+    "source": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+    "fetchedAt": "2026-06-30T19:16:53.274Z",
+    "subdivisionCount": 7,
+    "parcelCount": 290,
+    "filter": "ZIP='30039' AND CLASSDSCRP LIKE 'R%' AND CNVYNAME IS NOT NULL"
+  },
+  "subdivisions": [
+    {
+      "county": "DeKalb",
+      "zip": "30039",
+      "subdivisionName": "NORRIS RESERVE",
+      "subdivisionId": 1550,
+      "parcelCount": 216,
+      "ownerOccupancyPct": 41.67,
+      "medianAssessedValue": 174020,
+      "medianAppraisedValue": 435050,
+      "centroidLatitude": 33.76436,
+      "centroidLongitude": -84.056179,
+      "sampleStartAddress": "1000 Luke Street Snellville, GA 30039",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:53.274Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30039",
+      "subdivisionName": "NORRIS LANDING S/D",
+      "subdivisionId": 391,
+      "parcelCount": 45,
+      "ownerOccupancyPct": 17.78,
+      "medianAssessedValue": 31920,
+      "medianAppraisedValue": 79800,
+      "centroidLatitude": 33.74879,
+      "centroidLongitude": -84.043831,
+      "sampleStartAddress": "1488 Anderson Valley Drive Snellville, GA 30039",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:53.274Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30039",
+      "subdivisionName": "ALEXANDER VALLEY ESTATES",
+      "subdivisionId": 1643,
+      "parcelCount": 8,
+      "ownerOccupancyPct": 12.5,
+      "medianAssessedValue": 24800,
+      "medianAppraisedValue": 62000,
+      "centroidLatitude": 33.748468,
+      "centroidLongitude": -84.040499,
+      "sampleStartAddress": "1470 Anderson Valley Drive Snellville, GA 30039",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:53.274Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30039",
+      "subdivisionName": "HIGHTOWER RIDGE",
+      "subdivisionId": 3016,
+      "parcelCount": 8,
+      "ownerOccupancyPct": 25,
+      "medianAssessedValue": 149220,
+      "medianAppraisedValue": 373050,
+      "centroidLatitude": 33.756637,
+      "centroidLongitude": -84.03557,
+      "sampleStartAddress": "4878 Tower View Drive Snellville, GA 30039",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:53.274Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30039",
+      "subdivisionName": "JOHNSTON HOMES",
+      "subdivisionId": 2404,
+      "parcelCount": 7,
+      "ownerOccupancyPct": 28.57,
+      "medianAssessedValue": 97200,
+      "medianAppraisedValue": 243000,
+      "centroidLatitude": 33.764417,
+      "centroidLongitude": -84.051958,
+      "sampleStartAddress": "6224 Hillside Climb Way Snellville, GA 30039",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:53.274Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30039",
+      "subdivisionName": "NORRIS LANDING",
+      "subdivisionId": 108,
+      "parcelCount": 5,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 31920,
+      "medianAppraisedValue": 79800,
+      "centroidLatitude": 33.74671,
+      "centroidLongitude": -84.041246,
+      "sampleStartAddress": "8461 Norris Lake Way Snellville, GA 30039",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:53.274Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30039",
+      "subdivisionName": "@16 253 01 057PA",
+      "subdivisionId": 1605,
+      "parcelCount": 1,
+      "ownerOccupancyPct": 100,
+      "medianAssessedValue": 294840,
+      "medianAppraisedValue": 737100,
+      "centroidLatitude": 33.748877,
+      "centroidLongitude": -84.041312,
+      "sampleStartAddress": "1478 Anderson Valley Drive Snellville, GA 30039",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:53.274Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    }
+  ]
+}

@@ -6,7 +6,15 @@ import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import { useSession } from "@/lib/use-session";
 import {
   CheckCircle2,
   CalendarClock,
@@ -15,6 +23,9 @@ import {
   Camera,
   Mic,
   MicOff,
+  User,
+  Users,
+  Crown,
 } from "lucide-react";
 
 export const OUTCOMES = [
@@ -249,20 +260,62 @@ export function VisitLogForm({
   const [hasGas, setHasGas] = useState<string>("");
   const [heareEligible, setHeareEligible] = useState<string>("unknown");
   const [nextActionDate, setNextActionDate] = useState("");
+  const [closerChoice, setCloserChoice] = useState<string>("manager"); // self | manager | user:<id>
   const [notes, setNotes] = useState("");
   const [createdVisitId, setCreatedVisitId] = useState<number | null>(null);
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const { session } = useSession();
+
+  // Fetch available closers (loaded lazily when outcome=book)
+  const { data: closersData } = useQuery({
+    queryKey: ["closers"],
+    queryFn: () => api.getClosers(),
+    enabled: outcome === "book",
+  });
 
   const createMutation = useMutation({
     mutationFn: (data: Record<string, unknown>) =>
       api.createVisit({ ...data, neighborhoodId } as never),
-    onSuccess: (visit) => {
+    onSuccess: async (visit) => {
       queryClient.invalidateQueries({ queryKey: ["visits"] });
       queryClient.invalidateQueries({ queryKey: ["homes"] });
       queryClient.invalidateQueries({ queryKey: ["neighborhood", neighborhoodId] });
       queryClient.invalidateQueries({ queryKey: ["neighborhood-homes", neighborhoodId] });
-      toast({ title: "Visit logged - add photos/voice below" });
+
+      // If booking, always create the appointment. closerChoice determines who gets assigned:
+      // - "self" => assign to current user
+      // - "user:N" => assign to that user
+      // - "manager" => no closer (triggers real-time manager alert)
+      if (visit.outcome === "book" && visit.nextActionDate) {
+        try {
+          const closerUserId =
+            closerChoice === "self"
+              ? closersData?.currentUserId
+              : closerChoice.startsWith("user:")
+                ? Number(closerChoice.slice(5))
+                : undefined; // "manager" => null closer
+          await api.createAppointment({
+            homeVisitId: visit.id,
+            closerUserId,
+            scheduledAt: visit.nextActionDate,
+          });
+          queryClient.invalidateQueries({ queryKey: ["appointments"] });
+          const msg =
+            closerChoice === "manager"
+              ? "Booked - manager will assign closer"
+              : "Booked - appointment created";
+          toast({ title: msg });
+        } catch (err) {
+          toast({
+            title: "Visit logged, appointment failed",
+            description: err instanceof Error ? err.message : "Appointment not created",
+            variant: "destructive",
+          });
+        }
+      } else {
+        toast({ title: "Visit logged - add photos/voice below" });
+      }
       setCreatedVisitId(visit.id);
     },
     onError: (err: Error) => {
@@ -407,6 +460,68 @@ export function VisitLogForm({
               ? "Required for booked appointments."
               : "Leave blank if the callback is open-ended for now."}
           </p>
+        </div>
+      )}
+
+      {outcome === "book" && (
+        <div>
+          <Label className="text-xs">Who's running the appointment?</Label>
+          <div className="mt-1.5 space-y-1.5">
+            {/* Quick choices */}
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => setCloserChoice("self")}
+                className={`flex flex-col items-center gap-1 rounded-lg border-2 p-2.5 text-xs font-medium transition-all ${closerChoice === "self" ? "border-green-500 bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-300" : "border-slate-200 text-slate-600 hover:border-slate-300"}`}
+                style={{ minHeight: "52px" }}
+              >
+                <User className="h-4 w-4" />
+                Myself
+              </button>
+              <button
+                type="button"
+                onClick={() => setCloserChoice("manager")}
+                className={`flex flex-col items-center gap-1 rounded-lg border-2 p-2.5 text-xs font-medium transition-all ${closerChoice === "manager" ? "border-amber-500 bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300" : "border-slate-200 text-slate-600 hover:border-slate-300"}`}
+                style={{ minHeight: "52px" }}
+              >
+                <Crown className="h-4 w-4" />
+                Manager
+              </button>
+              <button
+                type="button"
+                onClick={() => setCloserChoice(closersData?.closers?.find((c) => c.id !== closersData.currentUserId) ? `user:${closersData.closers.find((c) => c.id !== closersData.currentUserId)!.id}` : "manager")}
+                className={`flex flex-col items-center gap-1 rounded-lg border-2 p-2.5 text-xs font-medium transition-all ${closerChoice.startsWith("user:") ? "border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300" : "border-slate-200 text-slate-600 hover:border-slate-300"}`}
+                style={{ minHeight: "52px" }}
+              >
+                <Users className="h-4 w-4" />
+                Other
+              </button>
+            </div>
+
+            {/* Dropdown for picking a specific closer */}
+            {closerChoice.startsWith("user:") && closersData && (
+              <Select value={closerChoice} onValueChange={setCloserChoice}>
+                <SelectTrigger className="h-9 text-xs">
+                  <SelectValue placeholder="Select a closer..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {closersData.closers
+                    .filter((c) => c.id !== closersData.currentUserId)
+                    .map((c) => (
+                      <SelectItem key={c.id} value={`user:${c.id}`} className="text-xs">
+                        {c.firstName} {c.lastName} {c.role === "manager" ? "(Mgr)" : ""}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            )}
+
+            <p className="text-xs text-slate-400">
+              {closerChoice === "self" && "You'll run this appointment yourself."}
+              {closerChoice === "manager" && "Manager will assign a closer from the calendar."}
+              {closerChoice.startsWith("user:") && "Selected closer will be notified."}
+            </p>
+          </div>
         </div>
       )}
 

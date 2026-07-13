@@ -1,0 +1,1573 @@
+{
+  "metadata": {
+    "county": "DeKalb",
+    "zip": "30084",
+    "source": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+    "fetchedAt": "2026-06-30T19:16:36.707Z",
+    "subdivisionCount": 65,
+    "parcelCount": 1496,
+    "filter": "ZIP='30084' AND CLASSDSCRP LIKE 'R%' AND CNVYNAME IS NOT NULL"
+  },
+  "subdivisions": [
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "BENTLEY PLACE CONDOMINIUM",
+      "subdivisionId": 2146,
+      "parcelCount": 118,
+      "ownerOccupancyPct": 72.88,
+      "medianAssessedValue": 79720,
+      "medianAppraisedValue": 199300,
+      "centroidLatitude": 33.885201,
+      "centroidLongitude": -84.220875,
+      "sampleStartAddress": "100 Bentley Place Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "NORTHLAKE MANOR CONDOMINIUM",
+      "subdivisionId": 198,
+      "parcelCount": 93,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 71840,
+      "medianAppraisedValue": 179600,
+      "centroidLatitude": 33.843624,
+      "centroidLongitude": -84.230515,
+      "sampleStartAddress": "3591 Woodbriar Circle Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "Spring Valley Townhomes",
+      "subdivisionId": 3534,
+      "parcelCount": 86,
+      "ownerOccupancyPct": 66.28,
+      "medianAssessedValue": 135160,
+      "medianAppraisedValue": 337900,
+      "centroidLatitude": 33.88478,
+      "centroidLongitude": -84.218068,
+      "sampleStartAddress": "3231 Tucker Norcross Road Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "BROWNING CHASE",
+      "subdivisionId": 2515,
+      "parcelCount": 85,
+      "ownerOccupancyPct": 64.71,
+      "medianAssessedValue": 163920,
+      "medianAppraisedValue": 409800,
+      "centroidLatitude": 33.837416,
+      "centroidLongitude": -84.216415,
+      "sampleStartAddress": "1833 Raylene Court Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "Trinity Park",
+      "subdivisionId": 3519,
+      "parcelCount": 77,
+      "ownerOccupancyPct": 29.87,
+      "medianAssessedValue": 184640,
+      "medianAppraisedValue": 461600,
+      "centroidLatitude": 33.828617,
+      "centroidLongitude": -84.245518,
+      "sampleStartAddress": "1577 Chittenden Lane Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "IDLEWOOD PARC",
+      "subdivisionId": 803,
+      "parcelCount": 71,
+      "ownerOccupancyPct": 84.51,
+      "medianAssessedValue": 168080,
+      "medianAppraisedValue": 420200,
+      "centroidLatitude": 33.820268,
+      "centroidLongitude": -84.221702,
+      "sampleStartAddress": "1370 Idlewood Parc Crossing Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "IVEY CREST BLDGS A, B, E, F, G & J",
+      "subdivisionId": 1590,
+      "parcelCount": 69,
+      "ownerOccupancyPct": 82.61,
+      "medianAssessedValue": 114640,
+      "medianAppraisedValue": 286600,
+      "centroidLatitude": 33.856342,
+      "centroidLongitude": -84.203149,
+      "sampleStartAddress": "2401 Ivey Crest Circle Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "CAS DEVELOPMENT LLC",
+      "subdivisionId": 3221,
+      "parcelCount": 67,
+      "ownerOccupancyPct": 89.55,
+      "medianAssessedValue": 111360,
+      "medianAppraisedValue": 278400,
+      "centroidLatitude": 33.862918,
+      "centroidLongitude": -84.17875,
+      "sampleStartAddress": "2593 Bloom Cir Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "The Enclave On Lavista",
+      "subdivisionId": 3548,
+      "parcelCount": 67,
+      "ownerOccupancyPct": 57.58,
+      "medianAssessedValue": 374200,
+      "medianAppraisedValue": 935500,
+      "centroidLatitude": 33.854303,
+      "centroidLongitude": -84.227927,
+      "sampleStartAddress": "3831 Enclave Way Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "Idlewood Station",
+      "subdivisionId": 3552,
+      "parcelCount": 61,
+      "ownerOccupancyPct": 70.49,
+      "medianAssessedValue": 299080,
+      "medianAppraisedValue": 747700,
+      "centroidLatitude": 33.840104,
+      "centroidLongitude": -84.216115,
+      "sampleStartAddress": "1930 Idlewood Road Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "COOLEDGE HILLS",
+      "subdivisionId": 542,
+      "parcelCount": 58,
+      "ownerOccupancyPct": 72.41,
+      "medianAssessedValue": 160760,
+      "medianAppraisedValue": 401900,
+      "centroidLatitude": 33.835107,
+      "centroidLongitude": -84.239782,
+      "sampleStartAddress": "1760 Morning Star Lane Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "DILLARD CROSSING",
+      "subdivisionId": 89,
+      "parcelCount": 54,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 108680,
+      "medianAppraisedValue": 271700,
+      "centroidLatitude": 33.846758,
+      "centroidLongitude": -84.209346,
+      "sampleStartAddress": "2093 Dillard Crossing Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "WESTON",
+      "subdivisionId": 3168,
+      "parcelCount": 46,
+      "ownerOccupancyPct": 19.57,
+      "medianAssessedValue": 240080,
+      "medianAppraisedValue": 600200,
+      "centroidLatitude": 33.837658,
+      "centroidLongitude": -84.235394,
+      "sampleStartAddress": "1851 Weston Lane Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "WEMBLEY WALK",
+      "subdivisionId": 363,
+      "parcelCount": 34,
+      "ownerOccupancyPct": 85.29,
+      "medianAssessedValue": 214340,
+      "medianAppraisedValue": 535850,
+      "centroidLatitude": 33.877842,
+      "centroidLongitude": -84.217396,
+      "sampleStartAddress": "3315 Wembley Walk Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "LEESHIRE CLOSE CONDOMINIUM",
+      "subdivisionId": 275,
+      "parcelCount": 30,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 95760,
+      "medianAppraisedValue": 239400,
+      "centroidLatitude": 33.865073,
+      "centroidLongitude": -84.18412,
+      "sampleStartAddress": "5088 Leeshire Trace Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "WYNSLEY PARK",
+      "subdivisionId": 718,
+      "parcelCount": 29,
+      "ownerOccupancyPct": 51.72,
+      "medianAssessedValue": 243240,
+      "medianAppraisedValue": 608100,
+      "centroidLatitude": 33.856833,
+      "centroidLongitude": -84.201596,
+      "sampleStartAddress": "2437 Wynsley Way Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "Frontporch",
+      "subdivisionId": 3549,
+      "parcelCount": 28,
+      "ownerOccupancyPct": 42.86,
+      "medianAssessedValue": 190680,
+      "medianAppraisedValue": 476700,
+      "centroidLatitude": 33.8493,
+      "centroidLongitude": -84.221109,
+      "sampleStartAddress": "2210 Nena Way Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "ARBOR SPRINGS",
+      "subdivisionId": 251,
+      "parcelCount": 26,
+      "ownerOccupancyPct": 100,
+      "medianAssessedValue": 323340,
+      "medianAppraisedValue": 808350,
+      "centroidLatitude": 33.866959,
+      "centroidLongitude": -84.23693,
+      "sampleStartAddress": "2747 Arbor Springs Trace Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "LIVSEY COMMONS",
+      "subdivisionId": 641,
+      "parcelCount": 23,
+      "ownerOccupancyPct": 47.83,
+      "medianAssessedValue": 153600,
+      "medianAppraisedValue": 384000,
+      "centroidLatitude": 33.88045,
+      "centroidLongitude": -84.217754,
+      "sampleStartAddress": "3219 Lina Drive Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "The Enclave At Belvedere",
+      "subdivisionId": 3476,
+      "parcelCount": 22,
+      "ownerOccupancyPct": 13.64,
+      "medianAssessedValue": 240740,
+      "medianAppraisedValue": 601850,
+      "centroidLatitude": 33.822972,
+      "centroidLongitude": -84.249669,
+      "sampleStartAddress": "1313 Montreal Road E Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "THE WOODS OF MIDVALE",
+      "subdivisionId": 1302,
+      "parcelCount": 18,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 277980,
+      "medianAppraisedValue": 694950,
+      "centroidLatitude": 33.857732,
+      "centroidLongitude": -84.240394,
+      "sampleStartAddress": "3533 Reevley Lane Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "ARBOR COVE",
+      "subdivisionId": 2636,
+      "parcelCount": 17,
+      "ownerOccupancyPct": 94.12,
+      "medianAssessedValue": 161160,
+      "medianAppraisedValue": 402900,
+      "centroidLatitude": 33.883478,
+      "centroidLongitude": -84.216953,
+      "sampleStartAddress": "3198 Scyler Place Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "CREEK STONE AT LAVISTA",
+      "subdivisionId": 3657,
+      "parcelCount": 17,
+      "ownerOccupancyPct": 58.82,
+      "medianAssessedValue": 307720,
+      "medianAppraisedValue": 769300,
+      "centroidLatitude": 33.847003,
+      "centroidLongitude": -84.232935,
+      "sampleStartAddress": "3756 Creek Stone Way Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "SUTTON PLACE",
+      "subdivisionId": 596,
+      "parcelCount": 17,
+      "ownerOccupancyPct": 100,
+      "medianAssessedValue": 238520,
+      "medianAppraisedValue": 596300,
+      "centroidLatitude": 33.847613,
+      "centroidLongitude": -84.237842,
+      "sampleStartAddress": "3760 Sutton Place Court Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "BROCKETT WALK",
+      "subdivisionId": 2628,
+      "parcelCount": 16,
+      "ownerOccupancyPct": 100,
+      "medianAssessedValue": 164100,
+      "medianAppraisedValue": 410250,
+      "centroidLatitude": 33.845103,
+      "centroidLongitude": -84.225141,
+      "sampleStartAddress": "3944 Brockett Walk Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "HENDERSON CHASE",
+      "subdivisionId": 2156,
+      "parcelCount": 16,
+      "ownerOccupancyPct": 93.75,
+      "medianAssessedValue": 200800,
+      "medianAppraisedValue": 502000,
+      "centroidLatitude": 33.86694,
+      "centroidLongitude": -84.247905,
+      "sampleStartAddress": "2664 Henderson Chase Court Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "PLANTERS WALK",
+      "subdivisionId": 2272,
+      "parcelCount": 16,
+      "ownerOccupancyPct": 100,
+      "medianAssessedValue": 241260,
+      "medianAppraisedValue": 603150,
+      "centroidLatitude": 33.845456,
+      "centroidLongitude": -84.258878,
+      "sampleStartAddress": "3138 Evelyn Street Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "WHITFIELD",
+      "subdivisionId": 2378,
+      "parcelCount": 16,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 212160,
+      "medianAppraisedValue": 530400,
+      "centroidLatitude": 33.849805,
+      "centroidLongitude": -84.236609,
+      "sampleStartAddress": "2200 Whitfield Cove Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "CARRINGTON POINTE",
+      "subdivisionId": 601,
+      "parcelCount": 15,
+      "ownerOccupancyPct": 92.86,
+      "medianAssessedValue": 267040,
+      "medianAppraisedValue": 667600,
+      "centroidLatitude": 33.828401,
+      "centroidLongitude": -84.235213,
+      "sampleStartAddress": "1688 Carrington Pointe Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "MONTREAL PARC TOWNHOMES",
+      "subdivisionId": 368,
+      "parcelCount": 14,
+      "ownerOccupancyPct": 85.71,
+      "medianAssessedValue": 151760,
+      "medianAppraisedValue": 379400,
+      "centroidLatitude": 33.83287,
+      "centroidLongitude": -84.258374,
+      "sampleStartAddress": "1820 Rue De Montreal Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "BROOKES WALK",
+      "subdivisionId": 722,
+      "parcelCount": 13,
+      "ownerOccupancyPct": 76.92,
+      "medianAssessedValue": 294320,
+      "medianAppraisedValue": 735800,
+      "centroidLatitude": 33.864603,
+      "centroidLongitude": -84.209027,
+      "sampleStartAddress": "2656 Old Norcross Road Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "CARDINAL LAKES",
+      "subdivisionId": 2380,
+      "parcelCount": 13,
+      "ownerOccupancyPct": 100,
+      "medianAssessedValue": 257080,
+      "medianAppraisedValue": 642700,
+      "centroidLatitude": 33.859854,
+      "centroidLongitude": -84.231877,
+      "sampleStartAddress": "2926 Pine Orchard Drive Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "CREEKSIDE AT DRAYTON WOODS",
+      "subdivisionId": 1564,
+      "parcelCount": 12,
+      "ownerOccupancyPct": 100,
+      "medianAssessedValue": 203400,
+      "medianAppraisedValue": 508500,
+      "centroidLatitude": 33.82488,
+      "centroidLongitude": -84.210602,
+      "sampleStartAddress": "1473 Theory Way Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "BROCKETT WALK II",
+      "subdivisionId": 2373,
+      "parcelCount": 11,
+      "ownerOccupancyPct": 100,
+      "medianAssessedValue": 168440,
+      "medianAppraisedValue": 421100,
+      "centroidLatitude": 33.844658,
+      "centroidLongitude": -84.225321,
+      "sampleStartAddress": "3951 Brockett Walk Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "SPRINGVIEW",
+      "subdivisionId": 2284,
+      "parcelCount": 11,
+      "ownerOccupancyPct": 9.09,
+      "medianAssessedValue": 256040,
+      "medianAppraisedValue": 640100,
+      "centroidLatitude": 33.862747,
+      "centroidLongitude": -84.229225,
+      "sampleStartAddress": "1980 Springview Trail Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "BROCKETT COMMONS",
+      "subdivisionId": 41,
+      "parcelCount": 10,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 234800,
+      "medianAppraisedValue": 587000,
+      "centroidLatitude": 33.83434,
+      "centroidLongitude": -84.226153,
+      "sampleStartAddress": "1736 Brockett Road Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "NORTHFORKE ESTATES",
+      "subdivisionId": 2634,
+      "parcelCount": 10,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 180840,
+      "medianAppraisedValue": 452100,
+      "centroidLatitude": 33.86539,
+      "centroidLongitude": -84.193672,
+      "sampleStartAddress": "2661 Northforke Court Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "OAKVALE PLACE",
+      "subdivisionId": 2631,
+      "parcelCount": 10,
+      "ownerOccupancyPct": 80,
+      "medianAssessedValue": 272280,
+      "medianAppraisedValue": 680700,
+      "centroidLatitude": 33.859416,
+      "centroidLongitude": -84.241767,
+      "sampleStartAddress": "2500 Oakvale Place Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "TUCKER POINTE",
+      "subdivisionId": 132,
+      "parcelCount": 10,
+      "ownerOccupancyPct": 80,
+      "medianAssessedValue": 125240,
+      "medianAppraisedValue": 313100,
+      "centroidLatitude": 33.884363,
+      "centroidLongitude": -84.22149,
+      "sampleStartAddress": "3018 Pleasantdale Road Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "HENDERSON SUMMIT",
+      "subdivisionId": 2155,
+      "parcelCount": 9,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 277000,
+      "medianAppraisedValue": 692500,
+      "centroidLatitude": 33.866516,
+      "centroidLongitude": -84.24416,
+      "sampleStartAddress": "2698 Henderson Summit Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "TUCKER LANDING",
+      "subdivisionId": 2379,
+      "parcelCount": 9,
+      "ownerOccupancyPct": 11.11,
+      "medianAssessedValue": 101080,
+      "medianAppraisedValue": 252700,
+      "centroidLatitude": 33.852966,
+      "centroidLongitude": -84.215802,
+      "sampleStartAddress": "4215 1st Avenue Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "WALNUT GROVE",
+      "subdivisionId": 743,
+      "parcelCount": 8,
+      "ownerOccupancyPct": 62.5,
+      "medianAssessedValue": 269900,
+      "medianAppraisedValue": 674750,
+      "centroidLatitude": 33.834854,
+      "centroidLongitude": -84.236625,
+      "sampleStartAddress": "1830 Walnut Grove Lane Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "Greenway Estates",
+      "subdivisionId": 3487,
+      "parcelCount": 6,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 32000,
+      "medianAppraisedValue": 80000,
+      "centroidLatitude": 33.868698,
+      "centroidLongitude": -84.207278,
+      "sampleStartAddress": "2785 Goodfellows Road Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "WESTHAMPTON",
+      "subdivisionId": 2152,
+      "parcelCount": 6,
+      "ownerOccupancyPct": 83.33,
+      "medianAssessedValue": 229500,
+      "medianAppraisedValue": 573750,
+      "centroidLatitude": 33.869038,
+      "centroidLongitude": -84.198587,
+      "sampleStartAddress": "4675 Westhampton Drive Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "INDIAN TRAIL",
+      "subdivisionId": 2151,
+      "parcelCount": 5,
+      "ownerOccupancyPct": 100,
+      "medianAssessedValue": 180080,
+      "medianAppraisedValue": 450200,
+      "centroidLatitude": 33.867257,
+      "centroidLongitude": -84.19305,
+      "sampleStartAddress": "2745 Indian Trail Drive Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "IVY PLACE",
+      "subdivisionId": 2982,
+      "parcelCount": 5,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 202840,
+      "medianAppraisedValue": 507100,
+      "centroidLatitude": 33.828076,
+      "centroidLongitude": -84.221153,
+      "sampleStartAddress": "1524 Idlewood Road Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "LAVISTA COVE",
+      "subdivisionId": 1820,
+      "parcelCount": 5,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 278200,
+      "medianAppraisedValue": 695500,
+      "centroidLatitude": 33.851358,
+      "centroidLongitude": -84.229575,
+      "sampleStartAddress": "2270 Lavista Cove Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "THE COTTAGES AT LAKEVIEW",
+      "subdivisionId": 444,
+      "parcelCount": 5,
+      "ownerOccupancyPct": 100,
+      "medianAssessedValue": 300240,
+      "medianAppraisedValue": 750600,
+      "centroidLatitude": 33.84662,
+      "centroidLongitude": -84.237133,
+      "sampleStartAddress": "3698 Lakeview Drive Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "MRS. VELMA ADAMS SUBDIVISION",
+      "subdivisionId": 530,
+      "parcelCount": 4,
+      "ownerOccupancyPct": 100,
+      "medianAssessedValue": 213520,
+      "medianAppraisedValue": 533800,
+      "centroidLatitude": 33.853789,
+      "centroidLongitude": -84.220757,
+      "sampleStartAddress": "4084 Adrian Street Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "NEW MONTREAL WOODS",
+      "subdivisionId": 2263,
+      "parcelCount": 4,
+      "ownerOccupancyPct": 25,
+      "medianAssessedValue": 159040,
+      "medianAppraisedValue": 397600,
+      "centroidLatitude": 33.820233,
+      "centroidLongitude": -84.246243,
+      "sampleStartAddress": "1355 Juneau Court Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "3482 Johns Road and 3459 Settlement Road",
+      "subdivisionId": 3660,
+      "parcelCount": 3,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 36000,
+      "medianAppraisedValue": 90000,
+      "centroidLatitude": 33.82794,
+      "centroidLongitude": -84.247663,
+      "sampleStartAddress": "3443 Settlement Road Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "COMANCHE ESTATES",
+      "subdivisionId": 3261,
+      "parcelCount": 3,
+      "ownerOccupancyPct": 100,
+      "medianAssessedValue": 215880,
+      "medianAppraisedValue": 539700,
+      "centroidLatitude": 33.85282,
+      "centroidLongitude": -84.221671,
+      "sampleStartAddress": "4076 Comanche Drive Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "Presidents Way",
+      "subdivisionId": 3538,
+      "parcelCount": 3,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 92480,
+      "medianAppraisedValue": 231200,
+      "centroidLatitude": 33.862503,
+      "centroidLongitude": -84.185117,
+      "sampleStartAddress": "4958 Presidents Way Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "JOSE & JOSEPHA DOMINGUEZ DROP CUT OUT",
+      "subdivisionId": 2828,
+      "parcelCount": 2,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 1120,
+      "medianAppraisedValue": 2800,
+      "centroidLatitude": 33.848855,
+      "centroidLongitude": -84.23434,
+      "sampleStartAddress": "4505 Lavista Road Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "THAWLEY HILL",
+      "subdivisionId": 2273,
+      "parcelCount": 2,
+      "ownerOccupancyPct": 50,
+      "medianAssessedValue": 220400,
+      "medianAppraisedValue": 551000,
+      "centroidLatitude": 33.858047,
+      "centroidLongitude": -84.227799,
+      "sampleStartAddress": "2469 Cardinal Way Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "TUCKERSHAM CROSSING",
+      "subdivisionId": 1729,
+      "parcelCount": 2,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 256400,
+      "medianAppraisedValue": 641000,
+      "centroidLatitude": 33.879707,
+      "centroidLongitude": -84.217673,
+      "sampleStartAddress": "4163 Tuckersham Lane Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "@18 213 08 013PA",
+      "subdivisionId": 1203,
+      "parcelCount": 1,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 173600,
+      "medianAppraisedValue": 434000,
+      "centroidLatitude": 33.853793,
+      "centroidLongitude": -84.22051,
+      "sampleStartAddress": "4110 Adrian Street Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "@18 213 08 049PA",
+      "subdivisionId": 1202,
+      "parcelCount": 1,
+      "ownerOccupancyPct": 100,
+      "medianAssessedValue": 183840,
+      "medianAppraisedValue": 459600,
+      "centroidLatitude": 33.853797,
+      "centroidLongitude": -84.220345,
+      "sampleStartAddress": "4112 Adrian Street Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "@18 224 06 028PA",
+      "subdivisionId": 1500,
+      "parcelCount": 1,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 108960,
+      "medianAppraisedValue": 272400,
+      "centroidLatitude": 33.860099,
+      "centroidLongitude": -84.200592,
+      "sampleStartAddress": "4565 Lawrenceville Highway Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "@18 225 04 021PA",
+      "subdivisionId": 1031,
+      "parcelCount": 1,
+      "ownerOccupancyPct": 100,
+      "medianAssessedValue": 201720,
+      "medianAppraisedValue": 504300,
+      "centroidLatitude": 33.859766,
+      "centroidLongitude": -84.212241,
+      "sampleStartAddress": "2520 Pine Lake Road Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "@18 226 02 034PA",
+      "subdivisionId": 1477,
+      "parcelCount": 1,
+      "ownerOccupancyPct": 100,
+      "medianAssessedValue": 22000,
+      "medianAppraisedValue": 55000,
+      "centroidLatitude": 33.860123,
+      "centroidLongitude": -84.215694,
+      "sampleStartAddress": "2540 Oak Avenue Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "@18 228 01 094PA",
+      "subdivisionId": 1770,
+      "parcelCount": 1,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 334400,
+      "medianAppraisedValue": 836000,
+      "centroidLatitude": 33.857145,
+      "centroidLongitude": -84.237776,
+      "sampleStartAddress": "3752 Midvale Road Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "@18 251 02 078PA",
+      "subdivisionId": 1340,
+      "parcelCount": 1,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 4800,
+      "medianAppraisedValue": 12000,
+      "centroidLatitude": 33.863412,
+      "centroidLongitude": -84.234841,
+      "sampleStartAddress": "2620 Henderson Ridge Drive  REAR Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "@18 251 02 079PA",
+      "subdivisionId": 1367,
+      "parcelCount": 1,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 324600,
+      "medianAppraisedValue": 811500,
+      "centroidLatitude": 33.863684,
+      "centroidLongitude": -84.234171,
+      "sampleStartAddress": "2792 Henderson Road Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30084",
+      "subdivisionName": "The Enclave at Ashbrooke phase 2 Unit 2",
+      "subdivisionId": 3467,
+      "parcelCount": 1,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 0,
+      "medianAppraisedValue": 0,
+      "centroidLatitude": 33.827161,
+      "centroidLongitude": -84.207669,
+      "sampleStartAddress": "1539 Bassett Street Tucker, GA 30084",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T19:16:36.707Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    }
+  ]
+}

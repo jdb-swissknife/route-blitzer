@@ -1,0 +1,781 @@
+{
+  "metadata": {
+    "county": "DeKalb",
+    "zip": "30087",
+    "source": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+    "fetchedAt": "2026-06-30T03:28:58.647Z",
+    "subdivisionCount": 32,
+    "parcelCount": 2312,
+    "filter": "ZIP='30087' AND CLASSDSCRP LIKE 'R%' AND CNVYNAME IS NOT NULL"
+  },
+  "subdivisions": [
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "WATERS EDGE",
+      "subdivisionId": 2413,
+      "parcelCount": 261,
+      "ownerOccupancyPct": 66.28,
+      "medianAssessedValue": 151240,
+      "medianAppraisedValue": 378100,
+      "centroidLatitude": 33.784029,
+      "centroidLongitude": -84.095013,
+      "sampleStartAddress": "185 Mistybrook Circle Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "DEER CREEK",
+      "subdivisionId": 2613,
+      "parcelCount": 217,
+      "ownerOccupancyPct": 59.45,
+      "medianAssessedValue": 144800,
+      "medianAppraisedValue": 362000,
+      "centroidLatitude": 33.798609,
+      "centroidLongitude": -84.109183,
+      "sampleStartAddress": "633 Deer Lake Trail Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "THE GATES OF SOUTHLAND",
+      "subdivisionId": 2504,
+      "parcelCount": 191,
+      "ownerOccupancyPct": 25.13,
+      "medianAssessedValue": 157600,
+      "medianAppraisedValue": 394000,
+      "centroidLatitude": 33.774322,
+      "centroidLongitude": -84.145545,
+      "sampleStartAddress": "1074 Falkirk Lane Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "PARK PLACE AT ROCKBRIDGE",
+      "subdivisionId": 2090,
+      "parcelCount": 170,
+      "ownerOccupancyPct": 49.41,
+      "medianAssessedValue": 120720,
+      "medianAppraisedValue": 301800,
+      "centroidLatitude": 33.779916,
+      "centroidLongitude": -84.138827,
+      "sampleStartAddress": "1017 Erie Circle Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "MOUNTAIN OAKS",
+      "subdivisionId": 2592,
+      "parcelCount": 150,
+      "ownerOccupancyPct": 61.33,
+      "medianAssessedValue": 136680,
+      "medianAppraisedValue": 341700,
+      "centroidLatitude": 33.781029,
+      "centroidLongitude": -84.11172,
+      "sampleStartAddress": "413 Spring Gate Road Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "THE MEADOWS AT WYNBROOKE",
+      "subdivisionId": 2362,
+      "parcelCount": 142,
+      "ownerOccupancyPct": 39.29,
+      "medianAssessedValue": 146200,
+      "medianAppraisedValue": 365500,
+      "centroidLatitude": 33.792412,
+      "centroidLongitude": -84.110191,
+      "sampleStartAddress": "575 Wynmeadow Court Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "HARBOR POINTE AT WATERS EDGE",
+      "subdivisionId": 2606,
+      "parcelCount": 128,
+      "ownerOccupancyPct": 53.91,
+      "medianAssessedValue": 145040,
+      "medianAppraisedValue": 362600,
+      "centroidLatitude": 33.780969,
+      "centroidLongitude": -84.082957,
+      "sampleStartAddress": "164 Scenic View Lane Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "CARRIAGE POINT",
+      "subdivisionId": 2339,
+      "parcelCount": 122,
+      "ownerOccupancyPct": 26.67,
+      "medianAssessedValue": 115560,
+      "medianAppraisedValue": 288900,
+      "centroidLatitude": 33.768679,
+      "centroidLongitude": -84.121348,
+      "sampleStartAddress": "1002 Brigade Street Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "ARBOR GLEN",
+      "subdivisionId": 2094,
+      "parcelCount": 94,
+      "ownerOccupancyPct": 50.54,
+      "medianAssessedValue": 104260,
+      "medianAppraisedValue": 260650,
+      "centroidLatitude": 33.789404,
+      "centroidLongitude": -84.104274,
+      "sampleStartAddress": "385 Registry Bluff Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "CARRIAGE TRACE",
+      "subdivisionId": 2558,
+      "parcelCount": 83,
+      "ownerOccupancyPct": 73.49,
+      "medianAssessedValue": 127120,
+      "medianAppraisedValue": 317800,
+      "centroidLatitude": 33.766113,
+      "centroidLongitude": -84.128467,
+      "sampleStartAddress": "1001 Carriage Trace Circle Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "CHESTER HILLS",
+      "subdivisionId": 545,
+      "parcelCount": 83,
+      "ownerOccupancyPct": 48.19,
+      "medianAssessedValue": 120800,
+      "medianAppraisedValue": 302000,
+      "centroidLatitude": 33.778054,
+      "centroidLongitude": -84.124641,
+      "sampleStartAddress": "517 Wren Walk Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "THE LINKS AT SOUTHLAND",
+      "subdivisionId": 252,
+      "parcelCount": 73,
+      "ownerOccupancyPct": 19.18,
+      "medianAssessedValue": 157720,
+      "medianAppraisedValue": 394300,
+      "centroidLatitude": 33.769146,
+      "centroidLongitude": -84.13204,
+      "sampleStartAddress": "1080 Falkirk Lane Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "LEGACY AT PINE VALLEY WOODS",
+      "subdivisionId": 663,
+      "parcelCount": 67,
+      "ownerOccupancyPct": 76.12,
+      "medianAssessedValue": 149680,
+      "medianAppraisedValue": 374200,
+      "centroidLatitude": 33.796189,
+      "centroidLongitude": -84.116569,
+      "sampleStartAddress": "6603 Pine Valley Trace Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "THE SOUTHLAND",
+      "subdivisionId": 2384,
+      "parcelCount": 64,
+      "ownerOccupancyPct": 76.56,
+      "medianAssessedValue": 165860,
+      "medianAppraisedValue": 414650,
+      "centroidLatitude": 33.77341,
+      "centroidLongitude": -84.154113,
+      "sampleStartAddress": "5610 Mountain Meadow Court Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "ALFORD CROSSING",
+      "subdivisionId": 2540,
+      "parcelCount": 57,
+      "ownerOccupancyPct": 47.37,
+      "medianAssessedValue": 105560,
+      "medianAppraisedValue": 263900,
+      "centroidLatitude": 33.767884,
+      "centroidLongitude": -84.116093,
+      "sampleStartAddress": "6610 Etterlee Drive Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "ENGLISH MANOR ESTATES",
+      "subdivisionId": 1521,
+      "parcelCount": 57,
+      "ownerOccupancyPct": 92.98,
+      "medianAssessedValue": 174880,
+      "medianAppraisedValue": 437200,
+      "centroidLatitude": 33.804966,
+      "centroidLongitude": -84.113344,
+      "sampleStartAddress": "1251 Bermuda Road Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "DOCKSIDE AT WATERS EDGE",
+      "subdivisionId": 2616,
+      "parcelCount": 54,
+      "ownerOccupancyPct": 62.96,
+      "medianAssessedValue": 131500,
+      "medianAppraisedValue": 328750,
+      "centroidLatitude": 33.799741,
+      "centroidLongitude": -84.102632,
+      "sampleStartAddress": "6810 Waters Edge Drive Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "IVEY OAKS",
+      "subdivisionId": 32,
+      "parcelCount": 54,
+      "ownerOccupancyPct": 90.57,
+      "medianAssessedValue": 280300,
+      "medianAppraisedValue": 700750,
+      "centroidLatitude": 33.850715,
+      "centroidLongitude": -84.158157,
+      "sampleStartAddress": "2177 Ivey Creek Way Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "STEPHENSON CROSSING",
+      "subdivisionId": 2502,
+      "parcelCount": 53,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 122200,
+      "medianAppraisedValue": 305500,
+      "centroidLatitude": 33.779105,
+      "centroidLongitude": -84.131044,
+      "sampleStartAddress": "624 Conisburgh Court Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "CARRIAGE WALK",
+      "subdivisionId": 2117,
+      "parcelCount": 43,
+      "ownerOccupancyPct": 88.37,
+      "medianAssessedValue": 121800,
+      "medianAppraisedValue": 304500,
+      "centroidLatitude": 33.789882,
+      "centroidLongitude": -84.161071,
+      "sampleStartAddress": "499 Carriage Walk Path Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "TRAILS OF SOUTHLAND",
+      "subdivisionId": 2205,
+      "parcelCount": 39,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 146800,
+      "medianAppraisedValue": 367000,
+      "centroidLatitude": 33.77432,
+      "centroidLongitude": -84.129882,
+      "sampleStartAddress": "6202 Southland Trace Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "WYNBROOKE CHASE",
+      "subdivisionId": 171,
+      "parcelCount": 35,
+      "ownerOccupancyPct": 34.29,
+      "medianAssessedValue": 147760,
+      "medianAppraisedValue": 369400,
+      "centroidLatitude": 33.791658,
+      "centroidLongitude": -84.116004,
+      "sampleStartAddress": "503 Pineburr Lane Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "THE LINKS OF SOUTHLAND",
+      "subdivisionId": 571,
+      "parcelCount": 24,
+      "ownerOccupancyPct": 4.17,
+      "medianAssessedValue": 173280,
+      "medianAppraisedValue": 433200,
+      "centroidLatitude": 33.772763,
+      "centroidLongitude": -84.131691,
+      "sampleStartAddress": "6259 Southland Ridge Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "MOUNTAIN VIEW OF THE SOUTHLAND",
+      "subdivisionId": 181,
+      "parcelCount": 20,
+      "ownerOccupancyPct": 90,
+      "medianAssessedValue": 173200,
+      "medianAppraisedValue": 433000,
+      "centroidLatitude": 33.774916,
+      "centroidLongitude": -84.161253,
+      "sampleStartAddress": "5450 Mountain View Pass Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "MOUNTAIN SHADOW",
+      "subdivisionId": 303,
+      "parcelCount": 12,
+      "ownerOccupancyPct": 58.33,
+      "medianAssessedValue": 327220,
+      "medianAppraisedValue": 818050,
+      "centroidLatitude": 33.830168,
+      "centroidLongitude": -84.174672,
+      "sampleStartAddress": "1545 Mountain Shadow Trail Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "THE ENCLAVE AT BILTMORE PARC",
+      "subdivisionId": 496,
+      "parcelCount": 9,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 89440,
+      "medianAppraisedValue": 223600,
+      "centroidLatitude": 33.778552,
+      "centroidLongitude": -84.104049,
+      "sampleStartAddress": "806 South Deshon Road Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "Summertree Phase 1 Revision 1",
+      "subdivisionId": 3696,
+      "parcelCount": 4,
+      "ownerOccupancyPct": 75,
+      "medianAssessedValue": 136100,
+      "medianAppraisedValue": 340250,
+      "centroidLatitude": 33.772696,
+      "centroidLongitude": -84.117659,
+      "sampleStartAddress": "6631 Red Oak Way Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "JAN FITZGERALD SOAPES CUT OUT",
+      "subdivisionId": 2859,
+      "parcelCount": 2,
+      "ownerOccupancyPct": 50,
+      "medianAssessedValue": 102560,
+      "medianAppraisedValue": 256400,
+      "centroidLatitude": 33.793637,
+      "centroidLongitude": -84.115888,
+      "sampleStartAddress": "575 Pineburr Lane Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "@18 030 01 115PA",
+      "subdivisionId": 1361,
+      "parcelCount": 1,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 13360,
+      "medianAppraisedValue": 33400,
+      "centroidLatitude": 33.786457,
+      "centroidLongitude": -84.102439,
+      "sampleStartAddress": "385 North Deshon Road Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "@18 030 01 116PA",
+      "subdivisionId": 1362,
+      "parcelCount": 1,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 6040,
+      "medianAppraisedValue": 15100,
+      "centroidLatitude": 33.787506,
+      "centroidLongitude": -84.102388,
+      "sampleStartAddress": "427 Janie Way Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "@18 034 03 018PA",
+      "subdivisionId": 1739,
+      "parcelCount": 1,
+      "ownerOccupancyPct": 0,
+      "medianAssessedValue": 16160,
+      "medianAppraisedValue": 40400,
+      "centroidLatitude": 33.786777,
+      "centroidLongitude": -84.142974,
+      "sampleStartAddress": "360 Greenhaven Road Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    },
+    {
+      "county": "DeKalb",
+      "zip": "30087",
+      "subdivisionName": "@18 175 02 083PA",
+      "subdivisionId": 1984,
+      "parcelCount": 1,
+      "ownerOccupancyPct": 100,
+      "medianAssessedValue": 191680,
+      "medianAppraisedValue": 479200,
+      "centroidLatitude": 33.831397,
+      "centroidLongitude": -84.150552,
+      "sampleStartAddress": "1665 Lilburn Stone Mountain Road Stone Mountain, GA 30087",
+      "yearBuiltMedian": null,
+      "gasPct": null,
+      "source": {
+        "service": "https://dcgis.dekalbcountyga.gov/mapping/rest/services/TaxParcels/FeatureServer/0/query",
+        "fetchedAt": "2026-06-30T03:28:58.647Z",
+        "limitations": [
+          "Year built is not exposed in the verified DeKalb parcel feed used by this pilot.",
+          "Owner occupancy is a mailing-versus-site address proxy.",
+          "Parcels with blank county subdivision names are intentionally excluded from this first subdivision rollup export."
+        ]
+      }
+    }
+  ]
+}

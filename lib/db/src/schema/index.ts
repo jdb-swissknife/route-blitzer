@@ -9,3 +9,8 @@ export * from "./users";
 export * from "./invites";
 export * from "./neighborhood-assignments";
 export * from "./zones";
+export * from "./agent-runs";
+export * from "./agent-suggestions";
+export * from "./rep-insights";
+export * from "./appointments";
+export * from "./job-stages";
