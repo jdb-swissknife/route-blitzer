@@ -23,7 +23,7 @@
   "devDependencies": {
     "@types/node": "catalog:",
     "@types/pg": "^8.18.0",
-    "drizzle-kit": "^0.32.0",
+    "drizzle-kit": "^0.31.10",
     "tsx": "catalog:"
   }
 }

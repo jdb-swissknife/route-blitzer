@@ -34,6 +34,7 @@ import {
   MapPin,
   Users,
 } from "lucide-react";
+import { marketConfig } from "@workspace/market-config";
 
 const TIER_LABEL: Record<string, { label: string; color: string }> = {
   priority: { label: "Priority", color: "text-emerald-700 bg-emerald-50 border-emerald-200" },
@@ -68,7 +69,7 @@ const COVERAGE_STATUS_META: Record<TerritoryCoverage["effectiveStatus"], { label
   needs_revisit: { label: "Needs revisit", className: "border-rose-200 bg-rose-100 text-rose-800" },
 };
 
-const ATLANTA_ZIPS = ["30039", "30087", "30047", "30084", "30021", "30071"];
+const MARKET_ZIPS = marketConfig.geography.targetZipCodes;
 
 type ManagerPointFeature = {
   type: "Feature";
@@ -788,7 +789,7 @@ function ManagerTerritoryControl() {
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Team Territory Map</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Assign one owner per zone first. Neighborhood controls stay underneath for coverage and access rules.
+          {marketConfig.geography.city}, {marketConfig.geography.state} • {MARKET_ZIPS.join(", ")} • Assign one owner per zone first. Neighborhood controls stay underneath for coverage and access rules.
         </p>
       </div>
 

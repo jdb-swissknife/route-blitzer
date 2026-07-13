@@ -1,9 +1,10 @@
 import { Router, type IRouter } from "express";
+import { buildNominatimUserAgent } from "@workspace/market-config";
 import { forwardGeocode } from "../lib/geocode";
 
 const router: IRouter = Router();
 
-const NOMINATIM_UA = "RouteBlitzer/1.0 (D2D HVAC route tool)";
+const NOMINATIM_UA = buildNominatimUserAgent("route");
 
 const US_STATES: Record<string, string> = {
   alabama: "AL", alaska: "AK", arizona: "AZ", arkansas: "AR",

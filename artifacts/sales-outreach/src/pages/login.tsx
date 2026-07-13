@@ -2,10 +2,17 @@ import { useState } from "react";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { MapPin, LogIn } from "lucide-react";
 import { login, useSession } from "@/lib/use-session";
+import { marketConfig } from "@workspace/market-config";
 
 export default function LoginPage() {
   const [, setLocation] = useLocation();
@@ -39,7 +46,7 @@ export default function LoginPage() {
         <CardHeader>
           <div className="flex items-center gap-2">
             <MapPin className="h-6 w-6 text-emerald-600" />
-            <CardTitle>Route Blitzer</CardTitle>
+            <CardTitle>{marketConfig.app.productName}</CardTitle>
           </div>
           <CardDescription>Sign in to continue</CardDescription>
         </CardHeader>

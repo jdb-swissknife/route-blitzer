@@ -1,8 +1,19 @@
 import { Link, useLocation } from "wouter";
-import { MapPin, Map as MapIcon, ClipboardList, BarChart3, GraduationCap, LogOut, CalendarDays, Lightbulb, Briefcase } from "lucide-react";
+import {
+  MapPin,
+  Map as MapIcon,
+  ClipboardList,
+  BarChart3,
+  GraduationCap,
+  LogOut,
+  CalendarDays,
+  Lightbulb,
+  Briefcase,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useSession } from "@/lib/use-session";
 import { CoachingFeed } from "@/components/coaching-feed";
+import { buildCoachHref, marketConfig } from "@workspace/market-config";
 
 type NavItem = {
   path: string;
@@ -49,7 +60,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   const { session } = useSession();
   const coachRepName = session?.repName ?? "";
-  const coachHref = `https://jdb-swissknife.github.io/sales-team-training/?source=route-blitzer&api=${encodeURIComponent("https://route-erica.trustmvs.com/api")}${coachRepName ? `&repName=${encodeURIComponent(coachRepName)}` : ""}`;
+  const coachHref = buildCoachHref(coachRepName);
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
@@ -59,12 +70,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <div className="flex items-center gap-2">
               <MapPin className="h-5 w-5 text-emerald-600" />
               <span className="text-lg font-bold text-slate-900 dark:text-white">
-                Route Blitzer
+                {marketConfig.app.productName}
               </span>
             </div>
           </Link>
           <nav className="flex items-center gap-1">
-            {NAV_ITEMS.filter((item) => item.path !== "/manager" || session?.role === "manager").map((item) => {
+            {NAV_ITEMS.filter(
+              (item) => item.path !== "/manager" || session?.role === "manager",
+            ).map((item) => {
               const isActive = location === item.path;
               const Icon = item.icon;
               const content = (
@@ -81,7 +94,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   <Icon className="h-4 w-4" />
                   <span className="hidden sm:inline">{item.label}</span>
                   {item.badge && (
-                    <Badge variant="outline" className="hidden border-amber-200 bg-amber-50 text-[10px] text-amber-700 sm:inline-flex">
+                    <Badge
+                      variant="outline"
+                      className="hidden border-amber-200 bg-amber-50 text-[10px] text-amber-700 sm:inline-flex"
+                    >
                       {item.badge}
                     </Badge>
                   )}

@@ -1,4 +1,6 @@
-const NOMINATIM_UA = "RouteBlitzer/1.0 (D2D HVAC route tool)";
+import { buildNominatimUserAgent } from "@workspace/market-config";
+
+const NOMINATIM_UA = buildNominatimUserAgent("api");
 
 export interface GeocodeResult {
   latitude: number;
@@ -11,21 +13,29 @@ export interface GeocodeResult {
  * Census geocoder primary (free, no key), Nominatim fallback.
  * Returns null if both fail or address is empty.
  */
-export async function forwardGeocode(address: string): Promise<GeocodeResult | null> {
+export async function forwardGeocode(
+  address: string,
+): Promise<GeocodeResult | null> {
   const trimmed = address?.trim();
   if (!trimmed) return null;
 
   try {
     // Primary: US Census Bureau geocoder
-    const censusUrl = new URL("https://geocoding.geo.census.gov/geocoder/locations/onelineaddress");
+    const censusUrl = new URL(
+      "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress",
+    );
     censusUrl.searchParams.set("address", trimmed);
     censusUrl.searchParams.set("benchmark", "Public_AR_Current");
     censusUrl.searchParams.set("format", "json");
 
-    const censusRes = await fetch(censusUrl, { signal: AbortSignal.timeout(10_000) });
+    const censusRes = await fetch(censusUrl, {
+      signal: AbortSignal.timeout(10_000),
+    });
     if (censusRes.ok) {
       const censusData = (await censusRes.json()) as {
-        result?: { addressMatches?: Array<{ coordinates?: { x: number; y: number } }> };
+        result?: {
+          addressMatches?: Array<{ coordinates?: { x: number; y: number } }>;
+        };
       };
       const match = censusData.result?.addressMatches?.[0]?.coordinates;
       if (match) {
@@ -49,7 +59,10 @@ export async function forwardGeocode(address: string): Promise<GeocodeResult | n
     });
 
     if (nomRes.ok) {
-      const nomData = (await nomRes.json()) as Array<{ lat: string; lon: string }>;
+      const nomData = (await nomRes.json()) as Array<{
+        lat: string;
+        lon: string;
+      }>;
       if (nomData[0]) {
         return {
           latitude: parseFloat(nomData[0].lat),
