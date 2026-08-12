@@ -13,6 +13,7 @@ d("return visit authorization and setter/closer attribution", () => {
   let managerUserId = 0;
   let setterUserId = 0;
   let closerUserId = 0;
+  let alternateCloserUserId = 0;
   let neighborhoodId = 0;
   let firstVisitId = 0;
   let appointmentId = 0;
@@ -22,6 +23,7 @@ d("return visit authorization and setter/closer attribution", () => {
   const managerUsername = `Return Manager ${tag}`;
   const setterUsername = `Return Setter ${tag}`;
   const closerUsername = `Return Closer ${tag}`;
+  const alternateCloserUsername = `Return Alternate Closer ${tag}`;
 
   async function login(username: string) {
     const response = await fetch(`${baseUrl}/api/auth/login`, {
@@ -64,14 +66,16 @@ d("return visit authorization and setter/closer attribution", () => {
         VALUES
           ($1, 'Return', 'Manager', 'manager', $4, false),
           ($2, 'Return', 'Setter', 'rep', $4, false),
-          ($3, 'Return', 'Closer', 'rep', $4, false)
+          ($3, 'Return', 'Closer', 'rep', $4, false),
+          ($5, 'Return', 'Alternate Closer', 'rep', $4, false)
         RETURNING id, username
       `,
-      [managerUsername, setterUsername, closerUsername, hashPassword(password)],
+      [managerUsername, setterUsername, closerUsername, hashPassword(password), alternateCloserUsername],
     );
     managerUserId = Number(users.rows.find((row) => row.username === managerUsername)!.id);
     setterUserId = Number(users.rows.find((row) => row.username === setterUsername)!.id);
     closerUserId = Number(users.rows.find((row) => row.username === closerUsername)!.id);
+    alternateCloserUserId = Number(users.rows.find((row) => row.username === alternateCloserUsername)!.id);
 
     const neighborhood = await pool.query(
       `
@@ -109,7 +113,7 @@ d("return visit authorization and setter/closer attribution", () => {
     await pool.query(`DELETE FROM homes WHERE neighborhood_id = $1`, [neighborhoodId]).catch(() => {});
     await pool.query(`DELETE FROM neighborhood_assignments WHERE neighborhood_id = $1`, [neighborhoodId]).catch(() => {});
     await pool.query(`DELETE FROM neighborhoods WHERE id = $1`, [neighborhoodId]).catch(() => {});
-    await pool.query(`DELETE FROM users WHERE id = ANY($1::int[])`, [[managerUserId, setterUserId, closerUserId]]).catch(() => {});
+    await pool.query(`DELETE FROM users WHERE id = ANY($1::int[])`, [[managerUserId, setterUserId, closerUserId, alternateCloserUserId]]).catch(() => {});
   });
 
   it("allows the assigned closer to create a return visit without neighborhood assignment", async () => {
@@ -146,6 +150,17 @@ d("return visit authorization and setter/closer attribution", () => {
     appointmentId = Number(appointment.body?.appointment?.id);
     assert.ok(appointmentId > 0);
     assert.equal(Number(appointment.body?.appointment?.closerUserId), closerUserId);
+
+    const reassigned = await requestJson(`/api/appointments/${appointmentId}`, "PATCH", manager.cookie, {
+      closerUserId: alternateCloserUserId,
+      assignmentReason: "Synthetic manager reassignment for tracking verification.",
+    });
+    assert.equal(reassigned.status, 200, JSON.stringify(reassigned.body));
+    const restored = await requestJson(`/api/appointments/${appointmentId}`, "PATCH", manager.cookie, {
+      closerUserId,
+      assignmentReason: "Synthetic closer restored for return-visit verification.",
+    });
+    assert.equal(restored.status, 200, JSON.stringify(restored.body));
 
     const brief = await requestJson(`/api/appointments/${appointmentId}/brief`, "GET", closer.cookie);
     assert.equal(brief.status, 200, JSON.stringify(brief.body));
@@ -195,5 +210,23 @@ d("return visit authorization and setter/closer attribution", () => {
       [returnVisitId],
     );
     assert.ok(tasks.rows.some((row) => row.task_type === "callback" && Number(row.source_visit_id) === returnVisitId && row.status === "open"));
+
+    const closed = await requestJson(`/api/appointments/${appointmentId}`, "PATCH", closer.cookie, {
+      status: "closed_won",
+      outcomeNotes: "Synthetic close after the return-visit tracking check.",
+      dealValueCents: 425000,
+    });
+    assert.equal(closed.status, 200, JSON.stringify(closed.body));
+
+    const attributionResponse = await requestJson(`/api/appointments/${appointmentId}/attribution`, "GET", setter.cookie);
+    assert.equal(attributionResponse.status, 200, JSON.stringify(attributionResponse.body));
+    assert.equal(attributionResponse.body?.setter?.id, setterUserId);
+    assert.equal(attributionResponse.body?.deal?.status, "closed_won");
+    assert.equal(attributionResponse.body?.deal?.grossValueCents, 425000);
+    assert.equal(attributionResponse.body?.assignmentEvents?.length, 3);
+    assert.equal(attributionResponse.body?.assignmentEvents?.[1]?.toCloserUserId, alternateCloserUserId);
+    assert.equal(attributionResponse.body?.assignmentEvents?.[2]?.toCloserUserId, closerUserId);
+    assert.ok(attributionResponse.body?.participants?.some((participant: { userId: number; role: string }) => participant.userId === setterUserId && participant.role === "setter"));
+    assert.ok(attributionResponse.body?.participants?.some((participant: { userId: number; role: string }) => participant.userId === closerUserId && participant.role === "closer"));
   });
 });

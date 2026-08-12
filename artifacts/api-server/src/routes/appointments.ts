@@ -18,6 +18,11 @@ import {
 import { canSeeAllReps, requireAuth } from "../middlewares/local-auth";
 import { suggestionBus } from "../lib/suggestion-bus";
 import {
+  ensureDealForClosedWon,
+  getAppointmentAttribution,
+  recordAppointmentAssignment,
+} from "../lib/deal-attribution";
+import {
   createJobStageForAppointment,
   defaultStageScheduledAt,
 } from "./job-stages";
@@ -280,6 +285,14 @@ router.post("/appointments", async (req, res): Promise<void> => {
     })
     .returning();
 
+  await recordAppointmentAssignment({
+    appointmentId: appt.id,
+    fromCloserUserId: null,
+    toCloserUserId: closerUserId,
+    changedByUserId: req.userId,
+    reason: "appointment_created",
+  });
+
   // Soft conflict check -- return warning alongside the created row.
   let conflict: { available: boolean; reasons: string[] } | null = null;
   if (closerUserId) {
@@ -369,6 +382,37 @@ router.post("/appointments", async (req, res): Promise<void> => {
   }
 
   res.status(201).json({ appointment: appt, conflict });
+});
+
+// --- Attribution -------------------------------------------------------------
+
+router.get("/appointments/:id/attribution", async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(404).json({ error: "Appointment not found" });
+    return;
+  }
+
+  const [appointment] = await db
+    .select({
+      closerUserId: appointmentsTable.closerUserId,
+      createdByUserId: appointmentsTable.createdByUserId,
+      setterUserId: homeVisitsTable.repUserId,
+    })
+    .from(appointmentsTable)
+    .leftJoin(homeVisitsTable, eq(appointmentsTable.homeVisitId, homeVisitsTable.id))
+    .where(eq(appointmentsTable.id, id))
+    .limit(1);
+  if (!appointment) {
+    res.status(404).json({ error: "Appointment not found" });
+    return;
+  }
+  if (!canSeeAllReps(req.userRole) && appointment.closerUserId !== req.userId && appointment.createdByUserId !== req.userId && appointment.setterUserId !== req.userId) {
+    res.status(404).json({ error: "Appointment not found" });
+    return;
+  }
+
+  res.json(await getAppointmentAttribution(id));
 });
 
 // --- Detail -----------------------------------------------------------------
@@ -663,6 +707,7 @@ const PatchBody = z.object({
    * Frontend sends dollars; api layer converts. 0 = unset/unknown.
    */
   dealValueCents: z.number().int().min(0).optional(),
+  assignmentReason: z.string().trim().max(500).nullable().optional(),
 });
 
 router.patch("/appointments/:id", async (req, res): Promise<void> => {
@@ -738,6 +783,16 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
     .where(eq(appointmentsTable.id, id))
     .returning();
 
+  if (isManager && data.closerUserId !== undefined && data.closerUserId !== existing.closerUserId) {
+    await recordAppointmentAssignment({
+      appointmentId: id,
+      fromCloserUserId: existing.closerUserId,
+      toCloserUserId: data.closerUserId,
+      changedByUserId: req.userId,
+      reason: data.assignmentReason ?? "manager_reassignment",
+    });
+  }
+
   // --- Closer outcome handling ---------------------------------------------
   // closed_won: auto-create the site_survey job_stage (Part 2). Default
   //   scheduled_at = now + 5 days. The installation stage is NOT created
@@ -760,6 +815,10 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
     if (created) {
       createdJobStage = { id: created.id, scheduledAt: surveyAt };
     }
+    await ensureDealForClosedWon({
+      appointmentId: id,
+      actualCloserUserId: existing.closerUserId,
+    });
   }
 
   if (data.status === "rescheduled" && data.rescheduleTo) {
@@ -779,6 +838,13 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
       .returning({ id: appointmentsTable.id, scheduledAt: appointmentsTable.scheduledAt });
 
     if (next) {
+      await recordAppointmentAssignment({
+        appointmentId: next.id,
+        fromCloserUserId: null,
+        toCloserUserId: existing.closerUserId,
+        changedByUserId: req.userId,
+        reason: "rescheduled_appointment_created",
+      });
       await db
         .update(appointmentsTable)
         .set({ rescheduledToAppointmentId: next.id, updatedAt: new Date() })

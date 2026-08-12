@@ -702,6 +702,40 @@ export interface AppointmentConflict {
   reasons: string[];
 }
 
+export interface AppointmentAttribution {
+  setter: { id: number; username: string; firstName: string; lastName: string } | null;
+  appointmentCreator: { id: number; username: string; firstName: string; lastName: string } | null;
+  deal: {
+    id: number;
+    homeId: number | null;
+    originatingVisitId: number | null;
+    originatingAppointmentId: number;
+    status: string;
+    grossValueCents: number;
+    currency: string;
+    closedAt: string;
+  } | null;
+  participants: Array<{
+    userId: number;
+    role: string;
+    assignedAt: string;
+    endedAt: string | null;
+    source: string;
+    user: { id: number; username: string; firstName: string; lastName: string } | null;
+  }>;
+  assignmentEvents: Array<{
+    id: number;
+    fromCloserUserId: number | null;
+    toCloserUserId: number | null;
+    changedByUserId: number | null;
+    reason: string | null;
+    createdAt: string;
+    fromCloser: { username: string; firstName: string; lastName: string } | null;
+    toCloser: { username: string; firstName: string; lastName: string } | null;
+    changedBy: { username: string; firstName: string; lastName: string } | null;
+  }>;
+}
+
 export interface HandoffBrief {
   id: number;
   title: string;
@@ -1169,6 +1203,9 @@ export const api = {
 
   getAppointment: (id: number) => fetchAPI<Appointment>(`/appointments/${id}`),
 
+  getAppointmentAttribution: (id: number) =>
+    fetchAPI<AppointmentAttribution>(`/appointments/${id}/attribution`),
+
   getHandoffBrief: (appointmentId: number) =>
     fetchAPI<HandoffBrief | null>(`/appointments/${appointmentId}/handoff`),
 
@@ -1207,6 +1244,7 @@ export const api = {
        * auto-creates a new scheduled appointment row and links it back.
        */
       rescheduleTo?: string;
+      assignmentReason?: string | null;
     },
   ) =>
     fetchAPI<{

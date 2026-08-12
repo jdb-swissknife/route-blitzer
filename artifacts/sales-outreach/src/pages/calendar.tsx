@@ -47,7 +47,7 @@ import {
   parseISO,
   isToday,
 } from "date-fns";
-import { api, type Appointment, type HandoffBrief, type TeamUser } from "@/lib/api";
+import { api, type Appointment, type AppointmentAttribution, type HandoffBrief, type TeamUser } from "@/lib/api";
 import { Link } from "wouter";
 import { useSession } from "@/lib/use-session";
 import {
@@ -663,6 +663,8 @@ function AppointmentDetail({
   const [saving, setSaving] = useState(false);
   const [handoff, setHandoff] = useState<HandoffBrief | null>(null);
   const [handoffLoading, setHandoffLoading] = useState(false);
+  const [attribution, setAttribution] = useState<AppointmentAttribution | null>(null);
+  const [attributionLoading, setAttributionLoading] = useState(false);
 
   // managerIds is passed from parent (resolved via /auth/team-roles fallback)
   // so reps without /manager/users access still see managers in green.
@@ -719,6 +721,27 @@ function AppointmentDetail({
       cancelled = true;
     };
   }, [appt?.id, appt?.homeVisitId]);
+
+  useEffect(() => {
+    if (!appt?.id) {
+      setAttribution(null);
+      return;
+    }
+    let cancelled = false;
+    setAttributionLoading(true);
+    api
+      .getAppointmentAttribution(appt.id)
+      .then((data) => {
+        if (!cancelled) setAttribution(data);
+      })
+      .catch(() => setAttribution(null))
+      .finally(() => {
+        if (!cancelled) setAttributionLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [appt?.id]);
 
   if (!appt) return null;
 
@@ -828,6 +851,31 @@ function AppointmentDetail({
               <div className="flex items-start gap-2">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
                 <span>{appt.locationAddress}</span>
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-md border border-slate-200 bg-slate-50 p-2.5 text-xs dark:border-slate-700 dark:bg-slate-900/50">
+            <div className="mb-1 font-semibold text-slate-600 dark:text-slate-300">Deal attribution</div>
+            {attributionLoading ? (
+              <div className="text-slate-500">Loading setter/closer tracking…</div>
+            ) : (
+              <div className="space-y-1 text-slate-700 dark:text-slate-200">
+                <div><span className="text-slate-500">Setter:</span> {attribution?.setter ? `${attribution.setter.firstName} ${attribution.setter.lastName}` : "Not captured"}</div>
+                <div><span className="text-slate-500">Assigned closer:</span> {closerDisplay(appt)}</div>
+                {attribution?.deal && <div><span className="text-slate-500">Deal tracking:</span> #{attribution.deal.id} · {attribution.deal.status.replaceAll("_", " ")}</div>}
+                {attribution && attribution.assignmentEvents.length > 0 && (
+                  <div>
+                    <span className="text-slate-500">Assignment history:</span>{" "}
+                    {attribution.assignmentEvents.map((event, index) => (
+                      <span key={event.id}>
+                        {index > 0 ? " · " : ""}
+                        {event.toCloser ? `${event.toCloser.firstName} ${event.toCloser.lastName}` : "Unassigned"}
+                        {event.reason && index > 0 ? ` (${event.reason.replaceAll("_", " ")})` : ""}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>

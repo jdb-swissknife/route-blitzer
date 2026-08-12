@@ -23,6 +23,7 @@ import { runCoachingForVisit } from "../lib/coaching-runner";
 import { resolveActiveCampaignForVisit, type CampaignContext } from "../lib/blitz-campaigns";
 import { canAccessVisit } from "../lib/visit-access";
 import { createJobStageForAppointment, defaultStageScheduledAt } from "./job-stages";
+import { ensureDealForClosedWon } from "../lib/deal-attribution";
 
 const router: IRouter = Router();
 
@@ -604,6 +605,10 @@ router.post("/visits", async (req, res): Promise<void> => {
       ownerUserId: returnAppointment.closerUserId ?? req.userId!,
       homeId: result.homeId,
       dealValueCents: dealValueCents ?? 0,
+    });
+    await ensureDealForClosedWon({
+      appointmentId: returnAppointment.id,
+      actualCloserUserId: req.userId,
     });
   }
 
