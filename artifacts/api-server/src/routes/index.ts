@@ -17,7 +17,9 @@ import neighborhoodAssignmentsRouter from "./neighborhood-assignments";
 import availabilityRouter from "./availability";
 import appointmentsRouter from "./appointments";
 import jobStagesRouter from "./job-stages";
-import { requireAuth } from "../middlewares/local-auth";
+import teamsRouter from "./teams";
+import blitzCampaignsRouter from "./blitz-campaigns";
+import { requireActiveOperationalMembership, requireAuth } from "../middlewares/local-auth";
 
 const router: IRouter = Router();
 
@@ -33,6 +35,7 @@ router.use(authRouter);
 
 // All app routes below require a valid session
 router.use(requireAuth);
+router.use(requireActiveOperationalMembership);
 router.use(suggestionsRouter);
 router.use(neighborhoodsRouter);
 router.use(routePlansRouter);
@@ -47,5 +50,7 @@ router.use(managerRouter);
 router.use(availabilityRouter);
 router.use(appointmentsRouter);
 router.use(jobStagesRouter);
+router.use(teamsRouter);
+router.use(blitzCampaignsRouter);
 
 export default router;

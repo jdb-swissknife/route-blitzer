@@ -6,11 +6,13 @@ import {
   serial,
   text,
   timestamp,
+  unique,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { neighborhoodsTable } from "./neighborhoods";
+import { blitzCampaignsTable } from "./blitz-campaigns";
 import { usersTable } from "./users";
 
 export const zonesTable = pgTable(
@@ -20,6 +22,9 @@ export const zonesTable = pgTable(
     name: text("name").notNull(),
     color: text("color").notNull(),
     ownerRepUserId: integer("owner_rep_user_id").references(() => usersTable.id, { onDelete: "set null" }),
+    // Legacy zones remain null-scoped. Campaign APIs must use this explicit
+    // relation and never authorize from planningScopeKey.
+    blitzCampaignId: integer("blitz_campaign_id").references(() => blitzCampaignsTable.id, { onDelete: "restrict" }),
     planningScopeKey: text("planning_scope_key").notNull(),
     status: text("status").notNull().default("active"),
     sortOrder: integer("sort_order").notNull(),
@@ -31,6 +36,8 @@ export const zonesTable = pgTable(
     uniqueIndex("zones_scope_sort_order_uq").on(t.planningScopeKey, t.sortOrder),
     uniqueIndex("zones_scope_name_uq").on(t.planningScopeKey, t.name),
     index("zones_owner_rep_idx").on(t.ownerRepUserId),
+    unique("zones_id_campaign_uq").on(t.id, t.blitzCampaignId),
+    index("zones_campaign_status_idx").on(t.blitzCampaignId, t.status),
   ],
 );
 
@@ -52,18 +59,26 @@ export const zoneNeighborhoodsTable = pgTable(
     neighborhoodId: integer("neighborhood_id")
       .notNull()
       .references(() => neighborhoodsTable.id, { onDelete: "cascade" }),
+    blitzCampaignId: integer("blitz_campaign_id").references(() => blitzCampaignsTable.id, { onDelete: "restrict" }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex("zone_neighborhoods_zone_membership_uq").on(t.zoneId, t.neighborhoodId),
-    uniqueIndex("zone_neighborhoods_neighborhood_uq").on(t.neighborhoodId),
+    uniqueIndex("zone_neighborhoods_zone_membership_uq")
+      .on(t.zoneId, t.neighborhoodId)
+      .where(sql`${t.revokedAt} IS NULL`),
+    uniqueIndex("zone_neighborhoods_campaign_neighborhood_uq")
+      .on(t.blitzCampaignId, t.neighborhoodId)
+      .where(sql`${t.blitzCampaignId} IS NOT NULL AND ${t.revokedAt} IS NULL`),
     index("zone_neighborhoods_neighborhood_idx").on(t.neighborhoodId),
+    index("zone_neighborhoods_campaign_idx").on(t.blitzCampaignId, t.revokedAt),
   ],
 );
 
 export const insertZoneNeighborhoodSchema = createInsertSchema(zoneNeighborhoodsTable).omit({
   id: true,
   createdAt: true,
+  revokedAt: true,
 });
 export type InsertZoneNeighborhood = z.infer<typeof insertZoneNeighborhoodSchema>;
 export type ZoneNeighborhood = typeof zoneNeighborhoodsTable.$inferSelect;

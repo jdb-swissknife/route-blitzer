@@ -1,4 +1,12 @@
 export type VisitOutcome = "not_home" | "callback" | "book" | "not_interested";
+export type ReturnVisitOutcome =
+  | "closed_won"
+  | "closed_lost"
+  | "follow_up_required"
+  | "rescheduled"
+  | "no_show"
+  | "customer_not_ready"
+  | "not_interested";
 export type HomeCurrentStatus = "to_knock" | "retry_not_home" | "callback_due" | "booked" | "not_interested";
 export type HomeTaskType = "callback" | "appointment" | "retry_visit" | "manager_review";
 
@@ -112,6 +120,17 @@ export function outcomeToStatus(outcome: string): HomeCurrentStatus {
     case "callback": return "callback_due";
     case "not_interested": return "not_interested";
     case "not_home": return "retry_not_home";
+    // Return/closing visits are still part of an active booked-home workflow.
+    // Appointment status carries the terminal sales outcome; the home status
+    // remains useful for the field board and historical re-derivation.
+    case "closed_won":
+    case "closed_lost":
+    case "lost":
+    case "follow_up_required":
+    case "rescheduled":
+    case "no_show":
+    case "customer_not_ready":
+      return "booked";
     default: return "to_knock";
   }
 }

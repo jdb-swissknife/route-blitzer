@@ -15,6 +15,9 @@ import ManagerDashboard from "@/pages/manager";
 import CalendarPage from "@/pages/calendar";
 import CoachingPage from "@/pages/coaching";
 import JobsPage from "@/pages/jobs";
+import TeamRosterPage from "@/pages/team-roster";
+import CampaignsPage, { CampaignBuilderPage, CampaignDetailPage } from "@/pages/campaigns";
+import ReturnVisitPage from "@/pages/return-visit";
 import { useSession } from "@/lib/use-session";
 
 const queryClient = new QueryClient();
@@ -40,9 +43,15 @@ function AuthenticatedApp() {
         <Route path="/neighborhoods/:id" component={NeighborhoodDetail} />
         <Route path="/board" component={RepBoard} />
         <Route path="/calendar" component={CalendarPage} />
+        <Route path="/appointments/:id/return" component={ReturnVisitPage} />
         <Route path="/jobs" component={JobsPage} />
         <Route path="/coaching" component={CoachingPage} />
         <Route path="/manager" component={ManagerDashboard} />
+        <Route path="/team" component={TeamRosterPage} />
+        <Route path="/campaigns/new" component={CampaignBuilderPage} />
+        <Route path="/campaigns/:id/edit" component={CampaignBuilderPage} />
+        <Route path="/campaigns/:id" component={CampaignDetailPage} />
+        <Route path="/campaigns" component={CampaignsPage} />
         <Route component={NotFound} />
       </Switch>
     </Layout>

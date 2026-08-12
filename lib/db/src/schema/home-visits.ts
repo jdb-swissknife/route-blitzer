@@ -1,9 +1,10 @@
-import { pgTable, text, serial, timestamp, integer, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, integer, boolean, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { neighborhoodsTable } from "./neighborhoods";
 import { homesTable } from "./homes";
 import { usersTable } from "./users";
+import { blitzCampaignsTable } from "./blitz-campaigns";
 
 export const homeVisitsTable = pgTable("home_visits", {
   id: serial("id").primaryKey(),
@@ -12,6 +13,10 @@ export const homeVisitsTable = pgTable("home_visits", {
   /** Single rep MVP: just a label, no auth */
   repName: text("rep_name"),
   repUserId: integer("rep_user_id").references(() => usersTable.id, { onDelete: "set null" }),
+  /** Nullable: only new visits with defensible server campaign context are attributed. */
+  blitzCampaignId: integer("blitz_campaign_id").references(() => blitzCampaignsTable.id, { onDelete: "set null" }),
+  /** Optional appointment being completed; the original booking remains a separate row. */
+  appointmentId: integer("appointment_id"),
   streetAddress: text("street_address"),
   visitedAt: timestamp("visited_at", { withTimezone: true }).notNull().defaultNow(),
   /** not_home | callback | book | not_interested */
@@ -32,7 +37,9 @@ export const homeVisitsTable = pgTable("home_visits", {
   nextActionDate: timestamp("next_action_date", { withTimezone: true }),
   notes: text("notes"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [
+  index("home_visits_blitz_campaign_idx").on(t.blitzCampaignId, t.visitedAt),
+]);
 
 export const insertHomeVisitSchema = createInsertSchema(homeVisitsTable).omit({ id: true, createdAt: true });
 export type InsertHomeVisit = z.infer<typeof insertHomeVisitSchema>;

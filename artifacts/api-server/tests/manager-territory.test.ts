@@ -50,6 +50,14 @@ d("manager territory", () => {
     return { status: res.status, body: json };
   }
 
+  async function getJson(path: string, cookie: string) {
+    const res = await fetch(`${baseUrl}${path}`, { headers: { cookie } });
+    const json = res.headers.get("content-type")?.includes("json")
+      ? await res.json().catch(() => null)
+      : null;
+    return { status: res.status, body: json };
+  }
+
   before(async () => {
     process.env.SESSION_SECRET = process.env.SESSION_SECRET || "test-session-secret";
 
@@ -209,6 +217,20 @@ d("manager territory", () => {
     assert.equal(territory.coverage.suggestedStatus, "active");
     assert.equal(territory.coverage.effectiveStatus, "active");
     assert.equal(territory.coverage.overrideStatus, null);
+
+    // Territory assignment, not lastRepUserId, controls which doors a rep can
+    // see. Both reps must receive all four homes, including the three that
+    // have never been visited and therefore have no last rep.
+    const ownerCookie = await login(`Owner ${TAG}`);
+    const ownerHomes = await getJson(`/api/homes?neighborhoodId=${neighborhoodId}`, ownerCookie);
+    assert.equal(ownerHomes.status, 200);
+    assert.equal(ownerHomes.body?.length, 4);
+
+    const approvedCookie = await login(`Approved ${TAG}`);
+    const approvedHomes = await getJson(`/api/homes?neighborhoodId=${neighborhoodId}`, approvedCookie);
+    assert.equal(approvedHomes.status, 200);
+    assert.equal(approvedHomes.body?.length, 4);
+    assert.ok(approvedHomes.body?.some((home: { id: number }) => home.id === homeIds[1]));
 
     const override = await postJson(
       `/api/manager/neighborhoods/${neighborhoodId}/coverage-override`,

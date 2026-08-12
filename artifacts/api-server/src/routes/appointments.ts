@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, desc, eq, gte, lte, or, isNull, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, lte, or, isNull, inArray, sql, type SQL } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
   db,
@@ -11,6 +11,9 @@ import {
   usersTable,
   agentSuggestionsTable,
   agentRunsTable,
+  homeTasksTable,
+  mediaTable,
+  neighborhoodsTable,
 } from "@workspace/db";
 import { canSeeAllReps, requireAuth } from "../middlewares/local-auth";
 import { suggestionBus } from "../lib/suggestion-bus";
@@ -420,6 +423,132 @@ router.get("/appointments/:id", async (req, res): Promise<void> => {
   res.json(appt);
 });
 
+// --- Return Visit Brief ------------------------------------------------------
+// One compact, auditable read for the rep taking over an appointment. It
+// deliberately returns the home timeline and separate appointment/visit rows;
+// it never replaces the original booking or first visit.
+router.get("/appointments/:id/brief", async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(404).json({ error: "Appointment not found" });
+    return;
+  }
+
+  const [appointment] = await db
+    .select({
+      id: appointmentsTable.id,
+      homeVisitId: appointmentsTable.homeVisitId,
+      homeId: appointmentsTable.homeId,
+      closerUserId: appointmentsTable.closerUserId,
+      closerName: usersTable.username,
+      closerFirstName: usersTable.firstName,
+      closerLastName: usersTable.lastName,
+      scheduledAt: appointmentsTable.scheduledAt,
+      durationMinutes: appointmentsTable.durationMinutes,
+      status: appointmentsTable.status,
+      locationAddress: appointmentsTable.locationAddress,
+      notes: appointmentsTable.notes,
+      outcomeNotes: appointmentsTable.outcomeNotes,
+      rescheduledToAppointmentId: appointmentsTable.rescheduledToAppointmentId,
+      dealValueCents: appointmentsTable.dealValueCents,
+      createdByUserId: appointmentsTable.createdByUserId,
+      createdAt: appointmentsTable.createdAt,
+      updatedAt: appointmentsTable.updatedAt,
+      sourceNeighborhoodId: homeVisitsTable.neighborhoodId,
+      sourceHomeId: homeVisitsTable.homeId,
+    })
+    .from(appointmentsTable)
+    .leftJoin(usersTable, eq(appointmentsTable.closerUserId, usersTable.id))
+    .leftJoin(homeVisitsTable, eq(appointmentsTable.homeVisitId, homeVisitsTable.id))
+    .where(eq(appointmentsTable.id, id))
+    .limit(1);
+
+  if (!appointment) {
+    res.status(404).json({ error: "Appointment not found" });
+    return;
+  }
+  if (!canSeeAllReps(req.userRole) && appointment.closerUserId !== req.userId && appointment.createdByUserId !== req.userId) {
+    res.status(404).json({ error: "Appointment not found" });
+    return;
+  }
+
+  const homeId = appointment.homeId ?? appointment.sourceHomeId;
+  const [home] = homeId
+    ? await db.select().from(homesTable).where(eq(homesTable.id, homeId)).limit(1)
+    : [];
+  const visitRows = homeId
+    ? await db.select().from(homeVisitsTable).where(eq(homeVisitsTable.homeId, homeId)).orderBy(homeVisitsTable.visitedAt)
+    : appointment.homeVisitId
+      ? await db.select().from(homeVisitsTable).where(eq(homeVisitsTable.id, appointment.homeVisitId))
+      : [];
+  const timelineHomeId = home?.id ?? null;
+  const appointmentRows = timelineHomeId
+    ? await db
+        .select({
+          id: appointmentsTable.id,
+          homeVisitId: appointmentsTable.homeVisitId,
+          homeId: appointmentsTable.homeId,
+          closerUserId: appointmentsTable.closerUserId,
+          closerName: usersTable.username,
+          scheduledAt: appointmentsTable.scheduledAt,
+          durationMinutes: appointmentsTable.durationMinutes,
+          status: appointmentsTable.status,
+          locationAddress: appointmentsTable.locationAddress,
+          notes: appointmentsTable.notes,
+          outcomeNotes: appointmentsTable.outcomeNotes,
+          rescheduledToAppointmentId: appointmentsTable.rescheduledToAppointmentId,
+          dealValueCents: appointmentsTable.dealValueCents,
+          createdByUserId: appointmentsTable.createdByUserId,
+          createdAt: appointmentsTable.createdAt,
+          updatedAt: appointmentsTable.updatedAt,
+        })
+        .from(appointmentsTable)
+        .leftJoin(usersTable, eq(appointmentsTable.closerUserId, usersTable.id))
+        .where(eq(appointmentsTable.homeId, timelineHomeId))
+        .orderBy(appointmentsTable.scheduledAt)
+    : [];
+  const tasks = timelineHomeId
+    ? await db.select().from(homeTasksTable).where(eq(homeTasksTable.homeId, timelineHomeId)).orderBy(homeTasksTable.dueAt)
+    : [];
+  const visitIds = visitRows.map((visit) => visit.id);
+  const media = visitIds.length
+    ? await db.select().from(mediaTable).where(inArray(mediaTable.homeVisitId, visitIds)).orderBy(mediaTable.createdAt)
+    : [];
+  const coaching = visitIds.length
+    ? await db
+        .select({
+          id: agentSuggestionsTable.id,
+          title: agentSuggestionsTable.title,
+          body: agentSuggestionsTable.body,
+          data: agentSuggestionsTable.data,
+          createdAt: agentSuggestionsTable.createdAt,
+        })
+        .from(agentSuggestionsTable)
+        .where(
+          and(
+            eq(agentSuggestionsTable.type, "coaching"),
+            or(...visitIds.map((visitId) => sql`${agentSuggestionsTable.data}->>'visitId' = ${String(visitId)}`)),
+          ),
+        )
+        .orderBy(desc(agentSuggestionsTable.createdAt))
+        .limit(10)
+    : [];
+  const [neighborhood] = appointment.sourceNeighborhoodId
+    ? await db.select({ id: neighborhoodsTable.id, name: neighborhoodsTable.name }).from(neighborhoodsTable).where(eq(neighborhoodsTable.id, appointment.sourceNeighborhoodId)).limit(1)
+    : [];
+
+  res.json({
+    appointment,
+    home,
+    neighborhood: neighborhood ?? null,
+    visits: visitRows,
+    appointments: appointmentRows,
+    tasks,
+    media,
+    coaching,
+  });
+});
+
 // --- Handoff Brief -----------------------------------------------------------
 // Returns the closer handoff briefing for an appointment's linked visit.
 // The coaching runner generates `closer_handoff` rows in agent_suggestions
@@ -580,6 +709,10 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
 
   if (!isManager && !isCloser && !isCreator) {
     res.status(403).json({ error: "Not authorized to update this appointment" });
+    return;
+  }
+  if (!isManager && !isCloser && (parsed.data.outcomeNotes !== undefined || parsed.data.dealValueCents !== undefined)) {
+    res.status(403).json({ error: "Only the assigned closer or a manager can update appointment outcome data" });
     return;
   }
 

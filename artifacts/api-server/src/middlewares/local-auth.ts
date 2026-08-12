@@ -16,9 +16,10 @@
  */
 import type { Request, Response, NextFunction } from "express";
 import crypto from "node:crypto";
-import { db, usersTable } from "@workspace/db";
+import { db, usersTable, type TeamMembershipRole, type TeamMembershipStatus } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { logger } from "../lib/logger";
+import { getCurrentTeamMembership } from "../lib/team-memberships";
 
 // ---------------------------------------------------------------------------
 // Types -- extend Express Request
@@ -32,6 +33,11 @@ declare global {
       userRole?: UserRole;
       repName?: string;   // req.userRole === "manager" ? req.userRole : req.userId
       mustReset?: boolean;
+      workspaceId?: number;
+      teamId?: number;
+      teamMembershipId?: number;
+      teamMembershipRole?: TeamMembershipRole;
+      teamMembershipStatus?: TeamMembershipStatus;
     }
   }
 }
@@ -211,6 +217,32 @@ export async function sessionContext(
           req.userRole = undefined;
           req.repName = undefined;
           req.mustReset = undefined;
+          req.workspaceId = undefined;
+          req.teamId = undefined;
+          req.teamMembershipId = undefined;
+          req.teamMembershipRole = undefined;
+          req.teamMembershipStatus = undefined;
+        } else {
+          const membership = await getCurrentTeamMembership(session.userId);
+          if (membership) {
+            req.workspaceId = membership.workspaceId;
+            req.teamId = membership.teamId;
+            req.teamMembershipId = membership.id;
+            req.teamMembershipRole = membership.role;
+            req.teamMembershipStatus = membership.status;
+            if (membership.status === "deactivated") {
+              clearSession(_res);
+              req.userId = undefined;
+              req.userRole = undefined;
+              req.repName = undefined;
+              req.mustReset = undefined;
+              req.workspaceId = undefined;
+              req.teamId = undefined;
+              req.teamMembershipId = undefined;
+              req.teamMembershipRole = undefined;
+              req.teamMembershipStatus = undefined;
+            }
+          }
         }
       }
     } catch (err) {
@@ -235,7 +267,54 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
  * Require manager role. Must run after requireAuth.
  */
 export function requireManager(req: Request, res: Response, next: NextFunction): void {
-  if (req.userRole !== "manager") {
+  const hasTeamManagerRole = req.teamMembershipRole === "leader" || req.teamMembershipRole === "manager";
+  if (req.teamMembershipId ? !hasTeamManagerRole : req.userRole !== "manager") {
+    res.status(403).json({ error: "Manager access required" });
+    return;
+  }
+  next();
+}
+
+/**
+ * Central operational write guard. Legacy rows without a membership remain
+ * temporarily compatible; the deterministic Slice 1 backfill gives all
+ * production users a membership before this guard is relied on for strict
+ * workspace enforcement.
+ */
+export function requireActiveOperationalMembership(req: Request, res: Response, next: NextFunction): void {
+  if (["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+    next();
+    return;
+  }
+  if (req.teamMembershipStatus === "paused") {
+    res.status(403).json({
+      error: "Your team membership is paused. You have read-only access while on sabbatical.",
+      code: "TEAM_MEMBERSHIP_PAUSED",
+    });
+    return;
+  }
+  if (req.teamMembershipStatus === "deactivated") {
+    clearSession(res);
+    res.status(401).json({ error: "Authentication required" });
+    return;
+  }
+  next();
+}
+
+export function requireTeamMember(req: Request, res: Response, next: NextFunction): void {
+  if (!req.teamMembershipId || !req.teamId || !req.workspaceId) {
+    res.status(403).json({ error: "Canonical team membership is required" });
+    return;
+  }
+  next();
+}
+
+export function requireTeamManager(req: Request, res: Response, next: NextFunction): void {
+  if (!req.teamMembershipId || !req.teamId || !req.workspaceId) {
+    res.status(403).json({ error: "Canonical team membership is required" });
+    return;
+  }
+  if (req.teamMembershipRole !== "leader" && req.teamMembershipRole !== "manager") {
     res.status(403).json({ error: "Manager access required" });
     return;
   }

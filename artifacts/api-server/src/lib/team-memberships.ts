@@ -1,0 +1,323 @@
+import { and, asc, eq, isNull, ne } from "drizzle-orm";
+import {
+  db,
+  invitesTable,
+  teamMemberStatusEventsTable,
+  teamMembershipsTable,
+  teamsTable,
+  usersTable,
+  workspacesTable,
+  type TeamMembershipRole,
+  type TeamMembershipStatus,
+} from "@workspace/db";
+
+export const TEAM_MEMBERSHIP_STATUSES = ["active", "paused", "deactivated"] as const;
+export const TEAM_MEMBERSHIP_ROLES = ["leader", "manager", "rep"] as const;
+
+export type CurrentTeamMembership = {
+  id: number;
+  teamId: number;
+  workspaceId: number;
+  role: TeamMembershipRole;
+  status: TeamMembershipStatus;
+  teamName: string;
+  workspaceName: string;
+};
+
+function isTeamMembershipStatus(value: string): value is TeamMembershipStatus {
+  return (TEAM_MEMBERSHIP_STATUSES as readonly string[]).includes(value);
+}
+
+function isTeamMembershipRole(value: string): value is TeamMembershipRole {
+  return (TEAM_MEMBERSHIP_ROLES as readonly string[]).includes(value);
+}
+
+export async function getCurrentTeamMembership(userId: number): Promise<CurrentTeamMembership | null> {
+  const [membership] = await db
+    .select({
+      id: teamMembershipsTable.id,
+      teamId: teamMembershipsTable.teamId,
+      workspaceId: teamsTable.workspaceId,
+      role: teamMembershipsTable.role,
+      status: teamMembershipsTable.status,
+      teamName: teamsTable.name,
+      workspaceName: workspacesTable.name,
+    })
+    .from(teamMembershipsTable)
+    .innerJoin(teamsTable, eq(teamMembershipsTable.teamId, teamsTable.id))
+    .innerJoin(workspacesTable, eq(teamsTable.workspaceId, workspacesTable.id))
+    .where(eq(teamMembershipsTable.userId, userId))
+    .orderBy(asc(teamMembershipsTable.id))
+    .limit(1);
+
+  if (!membership || !isTeamMembershipRole(membership.role) || !isTeamMembershipStatus(membership.status)) {
+    return null;
+  }
+
+  return {
+    ...membership,
+    role: membership.role as TeamMembershipRole,
+    status: membership.status as TeamMembershipStatus,
+  };
+}
+
+export async function getTeamMembershipForUser(userId: number) {
+  const [membership] = await db
+    .select()
+    .from(teamMembershipsTable)
+    .where(eq(teamMembershipsTable.userId, userId))
+    .orderBy(asc(teamMembershipsTable.id))
+    .limit(1);
+  return membership ?? null;
+}
+
+export async function transitionTeamMembershipStatus(input: {
+  teamId: number;
+  teamMembershipId: number;
+  targetStatus: TeamMembershipStatus;
+  actorUserId: number | null;
+  reason?: string | null;
+}) {
+  if (!isTeamMembershipStatus(input.targetStatus)) {
+    throw new Error("Invalid team membership status");
+  }
+
+  return db.transaction(async (tx) => {
+    const [membership] = await tx
+      .select()
+      .from(teamMembershipsTable)
+      .where(
+        and(
+          eq(teamMembershipsTable.id, input.teamMembershipId),
+          eq(teamMembershipsTable.teamId, input.teamId),
+        ),
+      )
+      .limit(1);
+
+    if (!membership) {
+      throw new Error("Team membership not found");
+    }
+
+    if (!isTeamMembershipStatus(membership.status)) {
+      throw new Error("Team membership has an invalid status");
+    }
+
+    if (membership.status === input.targetStatus) {
+      return { membership, changed: false };
+    }
+
+    const now = new Date();
+    const [updatedMembership] = await tx
+      .update(teamMembershipsTable)
+      .set({
+        status: input.targetStatus,
+        statusChangedAt: now,
+        pausedAt: input.targetStatus === "paused" ? now : null,
+        deactivatedAt: input.targetStatus === "deactivated" ? now : null,
+        statusReason: input.reason?.trim() || null,
+        updatedAt: now,
+      })
+      .where(eq(teamMembershipsTable.id, membership.id))
+      .returning();
+
+    if (input.targetStatus === "deactivated") {
+      await tx
+        .update(usersTable)
+        .set({ deactivatedAt: now })
+        .where(eq(usersTable.id, membership.userId));
+    } else if (membership.status === "deactivated") {
+      await tx
+        .update(usersTable)
+        .set({ deactivatedAt: null })
+        .where(eq(usersTable.id, membership.userId));
+    }
+
+    await tx.insert(teamMemberStatusEventsTable).values({
+      teamMembershipId: membership.id,
+      fromStatus: membership.status,
+      toStatus: input.targetStatus,
+      reason: input.reason?.trim() || null,
+      changedByUserId: input.actorUserId,
+      changedAt: now,
+    });
+
+    return { membership: updatedMembership, changed: true };
+  });
+}
+
+export async function updateTeamMembershipRole(input: {
+  teamId: number;
+  teamMembershipId: number;
+  role: TeamMembershipRole;
+}) {
+  if (!isTeamMembershipRole(input.role)) {
+    throw new Error("Invalid team membership role");
+  }
+
+  return db.transaction(async (tx) => {
+    const [membership] = await tx
+      .select()
+      .from(teamMembershipsTable)
+      .where(
+        and(
+          eq(teamMembershipsTable.id, input.teamMembershipId),
+          eq(teamMembershipsTable.teamId, input.teamId),
+        ),
+      )
+      .limit(1);
+    if (!membership) throw new Error("Team membership not found");
+
+    const [team] = await tx
+      .select({ leaderUserId: teamsTable.leaderUserId })
+      .from(teamsTable)
+      .where(eq(teamsTable.id, input.teamId))
+      .limit(1);
+    if (!team) throw new Error("Team not found");
+    if (membership.role === "leader" && input.role !== "leader") {
+      throw new Error("Assign another leader before changing the current leader role");
+    }
+
+    if (input.role === "leader") {
+      await tx
+        .update(teamMembershipsTable)
+        .set({ role: "manager", updatedAt: new Date() })
+        .where(
+          and(
+            eq(teamMembershipsTable.teamId, input.teamId),
+            eq(teamMembershipsTable.role, "leader"),
+            ne(teamMembershipsTable.id, membership.id),
+          ),
+        );
+    }
+
+    const [updatedMembership] = await tx
+      .update(teamMembershipsTable)
+      .set({ role: input.role, updatedAt: new Date() })
+      .where(eq(teamMembershipsTable.id, membership.id))
+      .returning();
+
+    const userRole = input.role === "rep" ? "rep" : "manager";
+    await tx.update(usersTable).set({ role: userRole }).where(eq(usersTable.id, membership.userId));
+
+    if (input.role === "leader" && team.leaderUserId !== membership.userId) {
+      await tx
+        .update(teamsTable)
+        .set({ leaderUserId: membership.userId, updatedAt: new Date() })
+        .where(eq(teamsTable.id, input.teamId));
+    }
+
+    return updatedMembership;
+  });
+}
+
+export async function backfillRouteEricaTeam() {
+  return db.transaction(async (tx) => {
+    const workspaceSlug = "route-erica";
+    const teamSlug = "route-erica-sales";
+
+    const [existingWorkspace] = await tx
+      .select()
+      .from(workspacesTable)
+      .where(eq(workspacesTable.slug, workspaceSlug))
+      .limit(1);
+    const [workspace] = existingWorkspace
+      ? [existingWorkspace]
+      : await tx
+          .insert(workspacesTable)
+          .values({
+            name: "Route Erica",
+            slug: workspaceSlug,
+            verticalLabel: "Field Sales",
+            countryCode: "US",
+            stateCode: "GA",
+            timezone: "America/New_York",
+          })
+          .returning();
+
+    const [existingTeam] = await tx
+      .select()
+      .from(teamsTable)
+      .where(and(eq(teamsTable.workspaceId, workspace.id), eq(teamsTable.slug, teamSlug)))
+      .limit(1);
+    const users = await tx.select().from(usersTable).orderBy(asc(usersTable.id));
+    const existingLeader = existingTeam?.leaderUserId
+      ? users.find((user) => user.id === existingTeam.leaderUserId && !user.deactivatedAt)
+      : null;
+    const leader = existingLeader
+      ?? users.find((user) => !user.deactivatedAt && ilikeMatch(user.username, "erica"))
+      ?? users.find((user) => !user.deactivatedAt && user.role === "manager")
+      ?? null;
+
+    const [team] = existingTeam
+      ? [existingTeam]
+      : await tx
+          .insert(teamsTable)
+          .values({
+            workspaceId: workspace.id,
+            name: "Route Erica Sales Team",
+            slug: teamSlug,
+            leaderUserId: leader?.id ?? null,
+            status: "active",
+          })
+          .returning();
+
+    if (team.leaderUserId === null && leader) {
+      await tx.update(teamsTable).set({ leaderUserId: leader.id, updatedAt: new Date() }).where(eq(teamsTable.id, team.id));
+    }
+
+    await tx
+      .update(invitesTable)
+      .set({ teamId: team.id })
+      .where(isNull(invitesTable.teamId));
+
+    let membershipsCreated = 0;
+    let statusEventsCreated = 0;
+    for (const user of users) {
+      const status: TeamMembershipStatus = user.deactivatedAt ? "deactivated" : "active";
+      const role: TeamMembershipRole = user.id === leader?.id
+        ? "leader"
+        : user.role === "manager"
+          ? "manager"
+          : "rep";
+      const [membership] = await tx
+        .insert(teamMembershipsTable)
+        .values({
+          teamId: team.id,
+          userId: user.id,
+          role,
+          status,
+          hiredAt: user.createdAt,
+          statusChangedAt: user.deactivatedAt ?? user.createdAt,
+          deactivatedAt: user.deactivatedAt,
+          statusReason: user.deactivatedAt ? "Backfilled from legacy deactivated account" : "Backfilled from legacy active account",
+        })
+        .onConflictDoNothing()
+        .returning({ id: teamMembershipsTable.id });
+
+      if (membership) {
+        membershipsCreated++;
+        await tx.insert(teamMemberStatusEventsTable).values({
+          teamMembershipId: membership.id,
+          fromStatus: null,
+          toStatus: status,
+          reason: user.deactivatedAt ? "Backfilled from legacy deactivated account" : "Backfilled from legacy active account",
+          changedByUserId: null,
+          changedAt: user.deactivatedAt ?? user.createdAt,
+        });
+        statusEventsCreated++;
+      }
+    }
+
+    return {
+      workspaceId: workspace.id,
+      teamId: team.id,
+      leaderUserId: leader?.id ?? null,
+      membershipsCreated,
+      statusEventsCreated,
+    };
+  });
+}
+
+function ilikeMatch(value: string, needle: string): boolean {
+  return value.toLocaleLowerCase().includes(needle.toLocaleLowerCase());
+}

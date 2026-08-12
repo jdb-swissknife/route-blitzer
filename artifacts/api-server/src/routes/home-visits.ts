@@ -1,5 +1,6 @@
-import { Router, type IRouter } from "express";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { Router, type IRouter, type Request } from "express";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { z } from "zod/v4";
 import {
   db,
   homeVisitsTable,
@@ -8,14 +9,20 @@ import {
   neighborhoodsTable,
   notesTable,
   mediaTable,
+  homeVisitProductsTable,
+  productsTable,
+  appointmentsTable,
 } from "@workspace/db";
-import { deriveVisitWorkflow, type VisitOutcome, rederiveHomeState, type VisitRowForRederive } from "../lib/home-state";
+import { deriveVisitWorkflow, normalizeAddress, type VisitOutcome, rederiveHomeState, type VisitRowForRederive, type ReturnVisitOutcome } from "../lib/home-state";
 import { computeConditionScore, calcTier } from "../lib/scoring";
 import { matchParcel } from "../lib/parcel-match";
 import { forwardGeocode } from "../lib/geocode";
 import { canSeeAllReps } from "../middlewares/local-auth";
 import { ensureNeighborhoodAccess } from "./neighborhood-assignments";
 import { runCoachingForVisit } from "../lib/coaching-runner";
+import { resolveActiveCampaignForVisit, type CampaignContext } from "../lib/blitz-campaigns";
+import { canAccessVisit } from "../lib/visit-access";
+import { createJobStageForAppointment, defaultStageScheduledAt } from "./job-stages";
 
 const router: IRouter = Router();
 
@@ -23,6 +30,46 @@ function parseOptionalDate(value: unknown): Date | null {
   if (!value) return null;
   const parsed = value instanceof Date ? value : new Date(String(value));
   return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+const ProductInterestSchema = z.object({
+  productId: z.number().int().positive(),
+  interestLevel: z.enum(["high", "medium", "low", "unknown"]).nullable().optional(),
+  result: z.enum(["interested", "not_interested", "callback", "booked"]).nullable().optional(),
+});
+type ProductInterestWrite = z.infer<typeof ProductInterestSchema>;
+
+class VisitPayloadError extends Error {}
+
+async function normalizeProductInterests(value: unknown): Promise<ProductInterestWrite[] | undefined> {
+  if (value === undefined) return undefined;
+  const parsed = z.array(ProductInterestSchema).safeParse(value);
+  if (!parsed.success) throw new VisitPayloadError(parsed.error.message);
+  const seen = new Set<number>();
+  for (const product of parsed.data) {
+    if (seen.has(product.productId)) throw new VisitPayloadError("A product may be selected only once per visit");
+    seen.add(product.productId);
+  }
+  if (parsed.data.length === 0) return [];
+  const activeProducts = await db
+    .select({ id: productsTable.id })
+    .from(productsTable)
+    .where(and(inArray(productsTable.id, parsed.data.map((product) => product.productId)), eq(productsTable.status, "active")));
+  if (activeProducts.length !== parsed.data.length) {
+    throw new VisitPayloadError("Product interest must reference active catalog products");
+  }
+  return parsed.data;
+}
+
+function campaignContextFromRequest(req: Request): CampaignContext | null {
+  if (!req.workspaceId || !req.teamId || !req.userId || !req.teamMembershipId || !req.teamMembershipRole) return null;
+  return {
+    workspaceId: req.workspaceId,
+    teamId: req.teamId,
+    userId: req.userId,
+    teamMembershipId: req.teamMembershipId,
+    teamMembershipRole: req.teamMembershipRole,
+  };
 }
 
 // List home visits, optionally filtered by neighborhood or home
@@ -38,6 +85,8 @@ router.get("/visits", async (req, res): Promise<void> => {
       id: homeVisitsTable.id,
       neighborhoodId: homeVisitsTable.neighborhoodId,
       homeId: homeVisitsTable.homeId,
+      appointmentId: homeVisitsTable.appointmentId,
+      blitzCampaignId: homeVisitsTable.blitzCampaignId,
       neighborhoodName: neighborhoodsTable.name,
       repName: homeVisitsTable.repName,
       repUserId: homeVisitsTable.repUserId,
@@ -55,6 +104,7 @@ router.get("/visits", async (req, res): Promise<void> => {
       financingStatus: homeVisitsTable.financingStatus,
       nextActionDate: homeVisitsTable.nextActionDate,
       notes: homeVisitsTable.notes,
+      productInterestCount: sql<number>`(SELECT COUNT(*) FROM home_visit_products WHERE home_visit_products.home_visit_id = ${homeVisitsTable.id})::int`,
       noteCount: sql<number>`(SELECT COUNT(*) FROM notes WHERE notes.home_visit_id = ${homeVisitsTable.id})::int`,
     })
     .from(homeVisitsTable)
@@ -96,8 +146,7 @@ router.get("/visits/:id", async (req, res): Promise<void> => {
     return;
   }
 
-  // Reps can only view their own visits
-  if (!canSeeAllReps(req.userRole) && visit.repUserId !== req.userId) {
+  if (!(await canAccessVisit(req, id))) {
     res.status(404).json({ error: "Visit not found" });
     return;
   }
@@ -114,19 +163,113 @@ router.get("/visits/:id", async (req, res): Promise<void> => {
     .where(eq(mediaTable.homeVisitId, id))
     .orderBy(mediaTable.createdAt);
 
-  res.json({ ...visit, notes, media });
+  const productInterests = await db
+    .select({
+      id: homeVisitProductsTable.id,
+      homeVisitId: homeVisitProductsTable.homeVisitId,
+      productId: homeVisitProductsTable.productId,
+      productCode: productsTable.code,
+      productName: productsTable.name,
+      interestLevel: homeVisitProductsTable.interestLevel,
+      result: homeVisitProductsTable.result,
+      createdAt: homeVisitProductsTable.createdAt,
+      updatedAt: homeVisitProductsTable.updatedAt,
+    })
+    .from(homeVisitProductsTable)
+    .innerJoin(productsTable, eq(homeVisitProductsTable.productId, productsTable.id))
+    .where(eq(homeVisitProductsTable.homeVisitId, id))
+    .orderBy(productsTable.code);
+
+  res.json({ ...visit, notes, media, productInterests });
 });
 
 // Log a door knock and update home/task state
 router.post("/visits", async (req, res): Promise<void> => {
-  const neighborhoodId = Number(req.body.neighborhoodId);
+  const requestedAppointmentId = req.body.appointmentId == null ? null : Number(req.body.appointmentId);
+  if (requestedAppointmentId !== null && (!Number.isInteger(requestedAppointmentId) || requestedAppointmentId <= 0)) {
+    res.status(400).json({ error: "appointmentId must be a positive integer" });
+    return;
+  }
+
+  let returnAppointment: {
+    id: number;
+    homeId: number | null;
+    homeVisitId: number | null;
+    neighborhoodId: number | null;
+    streetAddress: string | null;
+    scheduledAt: Date;
+    closerUserId: number | null;
+    durationMinutes: number;
+  } | null = null;
+  if (requestedAppointmentId !== null) {
+    const [appointment] = await db
+      .select({
+        id: appointmentsTable.id,
+        homeId: appointmentsTable.homeId,
+        homeVisitId: appointmentsTable.homeVisitId,
+        sourceNeighborhoodId: homeVisitsTable.neighborhoodId,
+        streetAddress: appointmentsTable.locationAddress,
+        sourceStreetAddress: homeVisitsTable.streetAddress,
+        scheduledAt: appointmentsTable.scheduledAt,
+        closerUserId: appointmentsTable.closerUserId,
+        durationMinutes: appointmentsTable.durationMinutes,
+      })
+      .from(appointmentsTable)
+      .leftJoin(homeVisitsTable, eq(appointmentsTable.homeVisitId, homeVisitsTable.id))
+      .where(eq(appointmentsTable.id, requestedAppointmentId))
+      .limit(1);
+    if (!appointment) {
+      res.status(404).json({ error: "Appointment not found" });
+      return;
+    }
+    if (!canSeeAllReps(req.userRole) && appointment.closerUserId !== req.userId) {
+      res.status(403).json({ error: "Only the assigned closer or a manager can log this return visit" });
+      return;
+    }
+    returnAppointment = {
+      ...appointment,
+      neighborhoodId: appointment.sourceNeighborhoodId,
+      streetAddress: appointment.sourceStreetAddress ?? appointment.streetAddress,
+    };
+  }
+
+  const neighborhoodId = returnAppointment?.neighborhoodId ?? Number(req.body.neighborhoodId);
   if (!Number.isInteger(neighborhoodId) || neighborhoodId <= 0) {
     res.status(400).json({ error: "Valid neighborhoodId is required" });
     return;
   }
 
+  const isReturnVisit = returnAppointment !== null;
+  const returnOutcomes = new Set<ReturnVisitOutcome>([
+    "closed_won",
+    "closed_lost",
+    "follow_up_required",
+    "rescheduled",
+    "no_show",
+    "customer_not_ready",
+    "not_interested",
+  ]);
+  if (isReturnVisit && !returnOutcomes.has(req.body.outcome as ReturnVisitOutcome)) {
+    res.status(400).json({ error: "A return visit requires a normalized closing/follow-up outcome" });
+    return;
+  }
+
   const visitedAt = parseOptionalDate(req.body.visitedAt) ?? new Date();
   const nextActionDate = parseOptionalDate(req.body.nextActionDate);
+  if (req.body.nextActionDate && !nextActionDate) {
+    res.status(400).json({ error: "nextActionDate must be a valid date" });
+    return;
+  }
+  const rescheduleTo = parseOptionalDate(req.body.rescheduleTo);
+  if (isReturnVisit && req.body.rescheduleTo && !rescheduleTo) {
+    res.status(400).json({ error: "rescheduleTo must be a valid date" });
+    return;
+  }
+  const dealValueCents = req.body.dealValueCents == null ? undefined : Number(req.body.dealValueCents);
+  if (isReturnVisit && dealValueCents !== undefined && (!Number.isInteger(dealValueCents) || dealValueCents < 0)) {
+    res.status(400).json({ error: "dealValueCents must be a non-negative integer" });
+    return;
+  }
 
   const access = await ensureNeighborhoodAccess(neighborhoodId, req.userId, req.userRole);
   if (!access.allowed) {
@@ -134,19 +277,45 @@ router.post("/visits", async (req, res): Promise<void> => {
     return;
   }
 
+  let productInterests: ProductInterestWrite[] | undefined;
+  let attributedCampaignId: number | null = null;
+  try {
+    productInterests = await normalizeProductInterests(req.body.productInterests);
+    const context = campaignContextFromRequest(req);
+    if (context) {
+      const campaign = await resolveActiveCampaignForVisit(context, neighborhoodId);
+      attributedCampaignId = campaign?.id ?? null;
+    }
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Invalid visit payload" });
+    return;
+  }
+
   // repName comes from the authenticated Clerk session, not the request body.
   // Falls back to body.repName for backwards compatibility during transition.
   const repName = req.repName ?? (req.body.repName as string | undefined) ?? null;
+  const streetAddress = String(returnAppointment?.streetAddress ?? req.body.streetAddress ?? "").trim();
+  if (!streetAddress) {
+    res.status(400).json({ error: "A street address is required to log this visit" });
+    return;
+  }
 
   let workflow;
   try {
-    workflow = deriveVisitWorkflow({
-      outcome: req.body.outcome as VisitOutcome,
-      streetAddress: req.body.streetAddress,
-      nextActionDate,
-      userId: req.userId,
-      username: req.repName,
-    });
+    workflow = isReturnVisit
+      ? {
+          normalizedAddress: normalizeAddress(streetAddress),
+          currentStatus: "booked" as const,
+          bookedForAt: returnAppointment?.scheduledAt ?? null,
+          taskToCreate: null,
+        }
+      : deriveVisitWorkflow({
+          outcome: req.body.outcome as VisitOutcome,
+          streetAddress,
+          nextActionDate,
+          userId: req.userId,
+          username: req.repName,
+        });
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : "Invalid visit payload" });
     return;
@@ -167,7 +336,7 @@ router.post("/visits", async (req, res): Promise<void> => {
     // Try parcel match for accurate centroid coordinates.
     // Parcel centroids are more accurate than GPS (phone) or Census geocoder
     // (street interpolation) for pin placement on the map.
-    const parcelMatch = matchParcel(String(req.body.streetAddress).trim());
+    const parcelMatch = matchParcel(streetAddress);
     const gpsLat = typeof req.body.latitude === "number" ? req.body.latitude : null;
     const gpsLng = typeof req.body.longitude === "number" ? req.body.longitude : null;
 
@@ -176,7 +345,7 @@ router.post("/visits", async (req, res): Promise<void> => {
     let finalLat: number | null = parcelMatch ? parcelMatch.latitude : gpsLat;
     let finalLng: number | null = parcelMatch ? parcelMatch.longitude : gpsLng;
     if (finalLat === null && finalLng === null) {
-      const geoResult = await forwardGeocode(String(req.body.streetAddress).trim());
+      const geoResult = await forwardGeocode(streetAddress);
       if (geoResult) {
         finalLat = geoResult.latitude;
         finalLng = geoResult.longitude;
@@ -185,7 +354,7 @@ router.post("/visits", async (req, res): Promise<void> => {
 
     const homeValues = {
       neighborhoodId,
-      displayAddress: String(req.body.streetAddress).trim(),
+      displayAddress: streetAddress,
       normalizedAddress: workflow.normalizedAddress,
       latitude: finalLat,
       longitude: finalLng,
@@ -197,7 +366,7 @@ router.post("/visits", async (req, res): Promise<void> => {
       currentStatusUpdatedAt: visitedAt,
       lastVisitedAt: visitedAt,
       lastOutcome: req.body.outcome as string,
-      bookedForAt: workflow.bookedForAt,
+      bookedForAt: isReturnVisit ? existingHome?.bookedForAt ?? workflow.bookedForAt : workflow.bookedForAt,
       lastRepName: repName,
       lastRepUserId: req.userId ?? null,
       heareEligible: req.body.heareEligible ?? "unknown",
@@ -227,9 +396,11 @@ router.post("/visits", async (req, res): Promise<void> => {
       .values({
         neighborhoodId,
         homeId: home.id,
+        appointmentId: returnAppointment?.id ?? null,
+        blitzCampaignId: attributedCampaignId,
         repUserId: req.userId ?? null,
         repName: repName,
-        streetAddress: String(req.body.streetAddress).trim(),
+        streetAddress,
         visitedAt,
         outcome: req.body.outcome as string,
         contactName: req.body.contactName ?? null,
@@ -246,10 +417,21 @@ router.post("/visits", async (req, res): Promise<void> => {
       })
       .returning();
 
-    await tx
-      .update(homeTasksTable)
-      .set({ status: "cancelled", updatedAt: new Date() })
-      .where(and(eq(homeTasksTable.homeId, home.id), eq(homeTasksTable.status, "open")));
+    if (productInterests !== undefined && productInterests.length > 0) {
+      await tx.insert(homeVisitProductsTable).values(productInterests.map((product) => ({
+        homeVisitId: visit.id,
+        productId: product.productId,
+        interestLevel: product.interestLevel ?? null,
+        result: product.result ?? null,
+      })));
+    }
+
+    if (!isReturnVisit) {
+      await tx
+        .update(homeTasksTable)
+        .set({ status: "cancelled", updatedAt: new Date() })
+        .where(and(eq(homeTasksTable.homeId, home.id), eq(homeTasksTable.status, "open")));
+    }
 
     if (workflow.taskToCreate) {
       await tx.insert(homeTasksTable).values({
@@ -267,11 +449,72 @@ router.post("/visits", async (req, res): Promise<void> => {
       });
     }
 
+    if (isReturnVisit && returnAppointment) {
+      const outcome = req.body.outcome as ReturnVisitOutcome;
+      const appointmentStatus = outcome === "closed_won"
+        ? "closed_won"
+        : outcome === "closed_lost" || outcome === "not_interested"
+          ? "lost"
+          : outcome === "rescheduled"
+            ? "rescheduled"
+            : outcome === "no_show"
+              ? "no_show"
+              : "completed";
+      await tx
+        .update(appointmentsTable)
+        .set({
+          status: appointmentStatus,
+          outcomeNotes: req.body.outcomeNotes ?? req.body.notes ?? null,
+          ...(dealValueCents === undefined ? {} : { dealValueCents }),
+          updatedAt: new Date(),
+        })
+        .where(eq(appointmentsTable.id, returnAppointment.id));
+
+      if (outcome === "rescheduled" && rescheduleTo) {
+        const [nextAppointment] = await tx
+          .insert(appointmentsTable)
+          .values({
+            homeVisitId: returnAppointment.homeVisitId,
+            homeId: returnAppointment.homeId ?? home.id,
+            closerUserId: returnAppointment.closerUserId,
+            scheduledAt: rescheduleTo,
+            durationMinutes: returnAppointment.durationMinutes,
+            status: "scheduled",
+            locationAddress: streetAddress,
+            notes: req.body.notes ?? null,
+            createdByUserId: req.userId!,
+          })
+          .returning({ id: appointmentsTable.id });
+        if (nextAppointment) {
+          await tx
+            .update(appointmentsTable)
+            .set({ rescheduledToAppointmentId: nextAppointment.id, updatedAt: new Date() })
+            .where(eq(appointmentsTable.id, returnAppointment.id));
+        }
+      }
+
+      if ((outcome === "follow_up_required" || outcome === "customer_not_ready") && nextActionDate) {
+        await tx.insert(homeTasksTable).values({
+          homeId: home.id,
+          sourceVisitId: visit.id,
+          repUserId: req.userId ?? null,
+          repName,
+          taskType: "callback",
+          status: "open",
+          title: "Follow up after return visit",
+          details: req.body.outcomeNotes ?? req.body.notes ?? null,
+          dueAt: nextActionDate,
+          assignedBy: "return_visit",
+          taskData: { appointmentId: returnAppointment.id },
+        });
+      }
+    }
+
     await tx
       .update(neighborhoodsTable)
       .set({
         lastKnockedAt: visitedAt,
-        doorsKnocked: sql`${neighborhoodsTable.doorsKnocked} + 1`,
+        doorsKnocked: isReturnVisit ? neighborhoodsTable.doorsKnocked : sql`${neighborhoodsTable.doorsKnocked} + 1`,
         updatedAt: new Date(),
       })
       .where(eq(neighborhoodsTable.id, neighborhoodId));
@@ -345,6 +588,19 @@ router.post("/visits", async (req, res): Promise<void> => {
     return visit;
   });
 
+  // Keep the existing downstream handoff contract: a won return visit is
+  // ready for a site-survey job stage, but it is not marked installed.
+  if (isReturnVisit && req.body.outcome === "closed_won" && returnAppointment) {
+    await createJobStageForAppointment({
+      appointmentId: returnAppointment.id,
+      stageType: "site_survey",
+      scheduledAt: defaultStageScheduledAt("site_survey", new Date()),
+      ownerUserId: returnAppointment.closerUserId ?? req.userId!,
+      homeId: result.homeId,
+      dealValueCents: dealValueCents ?? 0,
+    });
+  }
+
   // --- Auto-run coaching (fire-and-forget) ---
   // Per-visit coaching runs automatically when a visit is logged. We do NOT
   // await it -- the LLM call takes several seconds and the rep doesn't need
@@ -375,9 +631,18 @@ router.put("/visits/:id", async (req, res): Promise<void> => {
     return;
   }
 
-  // Reps can only edit their own visits
+  // A closer may read the source visit for handoff context, but only the
+  // creating actor or a manager can edit that historical interaction.
   if (!canSeeAllReps(req.userRole) && existing.repUserId !== req.userId) {
     res.status(404).json({ error: "Visit not found" });
+    return;
+  }
+
+  let productInterests: ProductInterestWrite[] | undefined;
+  try {
+    productInterests = await normalizeProductInterests(req.body.productInterests);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Invalid product interest" });
     return;
   }
 
@@ -396,11 +661,24 @@ router.put("/visits/:id", async (req, res): Promise<void> => {
     updateData.nextActionDate = req.body.nextActionDate ? new Date(req.body.nextActionDate) : null;
   }
 
-  const [updated] = await db
-    .update(homeVisitsTable)
-    .set(updateData)
-    .where(eq(homeVisitsTable.id, id))
-    .returning();
+  const updated = await db.transaction(async (tx) => {
+    const [row] = Object.keys(updateData).length > 0
+      ? await tx.update(homeVisitsTable).set(updateData).where(eq(homeVisitsTable.id, id)).returning()
+      : await tx.select().from(homeVisitsTable).where(eq(homeVisitsTable.id, id)).limit(1);
+
+    if (productInterests !== undefined) {
+      await tx.delete(homeVisitProductsTable).where(eq(homeVisitProductsTable.homeVisitId, id));
+      if (productInterests.length > 0) {
+        await tx.insert(homeVisitProductsTable).values(productInterests.map((product) => ({
+          homeVisitId: id,
+          productId: product.productId,
+          interestLevel: product.interestLevel ?? null,
+          result: product.result ?? null,
+        })));
+      }
+    }
+    return row;
+  });
 
   res.json(updated);
 });

@@ -48,6 +48,7 @@ import {
   isToday,
 } from "date-fns";
 import { api, type Appointment, type HandoffBrief, type TeamUser } from "@/lib/api";
+import { Link } from "wouter";
 import { useSession } from "@/lib/use-session";
 import {
   useAppointments,
@@ -725,6 +726,7 @@ function AppointmentDetail({
     isManager ||
     appt.closerUserId === currentUserId ||
     appt.createdByUserId === currentUserId;
+  const canRunReturnVisit = isManager || appt.closerUserId === currentUserId;
 
   const handleSave = async () => {
     setSaving(true);
@@ -833,6 +835,14 @@ function AppointmentDetail({
           {/* Handoff Brief */}
           {(handoffLoading || handoff) && (
             <HandoffBriefSection brief={handoff} loading={handoffLoading} />
+          )}
+
+          {canRunReturnVisit && appt.status === "scheduled" && (
+            <Link href={`/appointments/${appt.id}/return`}>
+              <Button className="w-full bg-emerald-600 hover:bg-emerald-700">
+                Start return visit brief
+              </Button>
+            </Link>
           )}
 
           {conflictMsg && (

@@ -11,7 +11,7 @@
  */
 import { Router, type IRouter, type Request, type Response } from "express";
 import { eq, and, or, ilike, isNull, or as or_, sql } from "drizzle-orm";
-import { db, invitesTable, usersTable } from "@workspace/db";
+import { db, invitesTable, teamMemberStatusEventsTable, teamMembershipsTable, usersTable } from "@workspace/db";
 import {
   issueSession,
   clearSession,
@@ -142,6 +142,14 @@ router.get("/auth/me", requireAuth, (req: Request, res: Response): void => {
     role: req.userRole ?? "rep",
     mustReset: req.mustReset ?? false,
     repName: req.repName ?? "",
+    workspaceId: req.workspaceId ?? null,
+    teamId: req.teamId ?? null,
+    teamMembershipId: req.teamMembershipId ?? null,
+    teamMembershipRole: req.teamMembershipRole ?? null,
+    teamMembershipStatus: req.teamMembershipStatus ?? null,
+    readOnlyNotice: req.teamMembershipStatus === "paused"
+      ? "Your team membership is paused. You have read-only access while on sabbatical."
+      : null,
   });
 });
 
@@ -293,6 +301,10 @@ router.post("/auth/redeem", async (req: Request, res: Response): Promise<void> =
     res.status(404).json({ error: "Invite not found or expired" });
     return;
   }
+  if (!invite.teamId) {
+    res.status(409).json({ error: "Invite is missing canonical team context" });
+    return;
+  }
 
   // Compute username with collision resolution
   const baseUsername = `${invite.firstName} ${invite.lastName}`;
@@ -351,11 +363,67 @@ router.post("/auth/redeem", async (req: Request, res: Response): Promise<void> =
     return;
   }
 
-  // Mark invite as redeemed
-  await db
-    .update(invitesTable)
-    .set({ redeemedAt: new Date(), redeemedBy: user.id })
-    .where(eq(invitesTable.id, invite.id));
+  await db.transaction(async (tx) => {
+    const [membership] = await tx
+      .select()
+      .from(teamMembershipsTable)
+      .where(and(eq(teamMembershipsTable.teamId, invite.teamId!), eq(teamMembershipsTable.userId, user.id)))
+      .limit(1);
+
+    if (!membership) {
+      const now = new Date();
+      const [createdMembership] = await tx
+        .insert(teamMembershipsTable)
+        .values({
+          teamId: invite.teamId!,
+          userId: user.id,
+          role: invite.role === "manager" ? "manager" : "rep",
+          status: "active",
+          hiredAt: now,
+          statusChangedAt: now,
+          statusReason: "Invite redeemed",
+        })
+        .returning({ id: teamMembershipsTable.id });
+      await tx.insert(teamMemberStatusEventsTable).values({
+        teamMembershipId: createdMembership.id,
+        fromStatus: null,
+        toStatus: "active",
+        reason: "Invite redeemed",
+        changedByUserId: user.id,
+        changedAt: now,
+      });
+    } else if (membership.status !== "active") {
+      const now = new Date();
+      await tx
+        .update(teamMembershipsTable)
+        .set({
+          status: "active",
+          statusChangedAt: now,
+          pausedAt: null,
+          deactivatedAt: null,
+          statusReason: "Invite redeemed",
+          updatedAt: now,
+        })
+        .where(eq(teamMembershipsTable.id, membership.id));
+      await tx
+        .update(usersTable)
+        .set({ deactivatedAt: null })
+        .where(eq(usersTable.id, user.id));
+      await tx.insert(teamMemberStatusEventsTable).values({
+        teamMembershipId: membership.id,
+        fromStatus: membership.status,
+        toStatus: "active",
+        reason: "Invite redeemed",
+        changedByUserId: user.id,
+        changedAt: now,
+      });
+    }
+
+    await tx
+      .update(invitesTable)
+      .set({ redeemedAt: new Date(), redeemedBy: user.id })
+      .where(eq(invitesTable.id, invite.id));
+  });
 
   issueSession(res, user.id, user.role as UserRole, user.username, false);
 

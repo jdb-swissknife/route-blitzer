@@ -1,10 +1,11 @@
 import { Router, type IRouter } from "express";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, exists, isNull, sql } from "drizzle-orm";
 import {
   db,
   homeTasksTable,
   homeVisitsTable,
   homesTable,
+  neighborhoodAssignmentsTable,
   neighborhoodsTable,
 } from "@workspace/db";
 import { canSeeAllReps } from "../middlewares/local-auth";
@@ -26,16 +27,33 @@ router.get("/homes", async (req, res): Promise<void> => {
   const status = typeof req.query.status === "string" ? req.query.status : undefined;
   const repName = typeof req.query.repName === "string" ? req.query.repName : undefined;
 
-  // Role-based scoping: reps see only homes with their lastRepUserId.
+  // Role-based scoping: reps see all homes in neighborhoods they are actively
+  // assigned to, including homes nobody has visited yet. The previous
+  // lastRepUserId filter hid new/unvisited doors from an assigned rep.
   // Managers see all. Explicit ?repName= overrides for managers.
-  // Authenticated reps are ALWAYS scoped to their userId (can't see others).
-  const homeRepCondition = canSeeAllReps(req.userRole)
+  const homeScopeCondition = canSeeAllReps(req.userRole)
     ? repName
       ? eq(homesTable.lastRepName, repName)
       : undefined
     : req.userId
-      ? eq(homesTable.lastRepUserId, req.userId)
+      ? exists(
+          db
+            .select({ id: neighborhoodAssignmentsTable.id })
+            .from(neighborhoodAssignmentsTable)
+            .where(
+              and(
+                eq(neighborhoodAssignmentsTable.neighborhoodId, homesTable.neighborhoodId),
+                eq(neighborhoodAssignmentsTable.repUserId, req.userId),
+                isNull(neighborhoodAssignmentsTable.revokedAt),
+              ),
+            ),
+        )
       : undefined;
+
+  const conditions = [];
+  if (neighborhoodId != null) conditions.push(eq(homesTable.neighborhoodId, neighborhoodId));
+  if (status) conditions.push(eq(homesTable.currentStatus, status));
+  if (homeScopeCondition) conditions.push(homeScopeCondition);
 
   const homes = await db
     .select({
@@ -64,15 +82,7 @@ router.get("/homes", async (req, res): Promise<void> => {
     })
     .from(homesTable)
     .innerJoin(neighborhoodsTable, eq(homesTable.neighborhoodId, neighborhoodsTable.id))
-    .where(
-      neighborhoodId && status
-        ? and(eq(homesTable.neighborhoodId, neighborhoodId), eq(homesTable.currentStatus, status), homeRepCondition ?? sql`true`)
-        : neighborhoodId
-          ? and(eq(homesTable.neighborhoodId, neighborhoodId), homeRepCondition ?? sql`true`)
-          : status
-            ? and(eq(homesTable.currentStatus, status), homeRepCondition ?? sql`true`)
-            : homeRepCondition ?? undefined,
-    );
+    .where(conditions.length > 0 ? and(...conditions) : undefined);
 
   const openTasks = await db
     .select({
@@ -160,10 +170,25 @@ router.get("/homes/:id", async (req, res): Promise<void> => {
     return;
   }
 
-  // Reps can only see homes where they are the last rep
-  if (!canSeeAllReps(req.userRole) && home.lastRepUserId !== req.userId) {
-    res.status(404).json({ error: "Home not found" });
-    return;
+  // A rep may view a home when assigned to its neighborhood. Do not use
+  // lastRepUserId here: it is visit history, not territory authorization.
+  if (!canSeeAllReps(req.userRole)) {
+    const [assignment] = await db
+      .select({ id: neighborhoodAssignmentsTable.id })
+      .from(neighborhoodAssignmentsTable)
+      .where(
+        and(
+          eq(neighborhoodAssignmentsTable.neighborhoodId, home.neighborhoodId),
+          eq(neighborhoodAssignmentsTable.repUserId, req.userId!),
+          isNull(neighborhoodAssignmentsTable.revokedAt),
+        ),
+      )
+      .limit(1);
+
+    if (!assignment) {
+      res.status(404).json({ error: "Home not found" });
+      return;
+    }
   }
 
   // Build per-rep scoping conditions

@@ -97,10 +97,6 @@ d("manager zones", () => {
       ON zone_neighborhoods (zone_id, neighborhood_id);
     `);
 
-    await pool.query(`
-      CREATE UNIQUE INDEX IF NOT EXISTS zone_neighborhoods_neighborhood_uq
-      ON zone_neighborhoods (neighborhood_id);
-    `);
 
     const managerInsert = await pool.query(
       `

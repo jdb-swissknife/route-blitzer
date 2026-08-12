@@ -1,4 +1,5 @@
 import { Link, useLocation } from "wouter";
+import { useQuery } from "@tanstack/react-query";
 import {
   MapPin,
   Map as MapIcon,
@@ -9,11 +10,14 @@ import {
   CalendarDays,
   Lightbulb,
   Briefcase,
+  Target,
+  Users,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useSession } from "@/lib/use-session";
 import { CoachingFeed } from "@/components/coaching-feed";
 import { buildCoachHref, marketConfig } from "@workspace/market-config";
+import { api } from "@/lib/api";
 
 type NavItem = {
   path: string;
@@ -29,8 +33,37 @@ const NAV_ITEMS: NavItem[] = [
   { path: "/calendar", label: "Calendar", icon: CalendarDays },
   { path: "/jobs", label: "Jobs", icon: Briefcase },
   { path: "/coaching", label: "Coaching", icon: Lightbulb },
+  { path: "/campaigns", label: "Campaigns", icon: Target },
+  { path: "/team", label: "Team", icon: Users },
   { path: "/manager", label: "Manager", icon: BarChart3 },
 ];
+
+function CampaignContextSelector() {
+  const [, setLocation] = useLocation();
+  const { data: activeData } = useQuery({ queryKey: ["active-campaign"], queryFn: api.getActiveCampaign });
+  const { data: campaignData } = useQuery({ queryKey: ["campaigns"], queryFn: api.getCampaigns });
+  const campaigns = campaignData?.campaigns ?? [];
+  const activeId = activeData?.campaign?.id ?? null;
+  if (activeData === undefined && campaignData === undefined) return null;
+  if (campaigns.length === 0 && !activeId) return null;
+  const options = [...campaigns];
+  if (activeData?.campaign && !options.some((campaign) => campaign.id === activeData.campaign!.id)) options.unshift(activeData.campaign);
+  return (
+    <label className="hidden items-center gap-2 border-l border-slate-200 pl-3 text-xs text-slate-500 lg:flex">
+      <span className="whitespace-nowrap">Campaign</span>
+      <select
+        aria-label="Active campaign context"
+        value={activeId ?? ""}
+        onChange={(event) => {
+          if (event.target.value) setLocation(`/campaigns/${event.target.value}`);
+        }}
+        className="max-w-44 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-700"
+      >
+        {options.map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.status === "active" ? "● " : ""}{campaign.name}</option>)}
+      </select>
+    </label>
+  );
+}
 
 function UserBadge() {
   const { session, logout } = useSession();
@@ -114,6 +147,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 </Link>
               );
             })}
+            <CampaignContextSelector />
             <a
               href={coachHref}
               target="_blank"

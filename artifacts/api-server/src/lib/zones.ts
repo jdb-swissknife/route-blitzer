@@ -28,6 +28,7 @@ export interface ZoneNeighborhoodSummary {
 
 export interface ManagerZoneSummary {
   id: number;
+  blitzCampaignId: number | null;
   name: string;
   color: string;
   planningScopeKey: string;
@@ -117,6 +118,7 @@ export async function buildManagerZoneRows(options?: {
   const rows = await db
     .select({
       zoneId: zonesTable.id,
+      blitzCampaignId: zonesTable.blitzCampaignId,
       zoneName: zonesTable.name,
       zoneColor: zonesTable.color,
       planningScopeKey: zonesTable.planningScopeKey,
@@ -135,7 +137,10 @@ export async function buildManagerZoneRows(options?: {
     })
     .from(zonesTable)
     .leftJoin(usersTable, eq(zonesTable.ownerRepUserId, usersTable.id))
-    .leftJoin(zoneNeighborhoodsTable, eq(zoneNeighborhoodsTable.zoneId, zonesTable.id))
+    .leftJoin(
+      zoneNeighborhoodsTable,
+      and(eq(zoneNeighborhoodsTable.zoneId, zonesTable.id), isNull(zoneNeighborhoodsTable.revokedAt)),
+    )
     .leftJoin(neighborhoodsTable, eq(zoneNeighborhoodsTable.neighborhoodId, neighborhoodsTable.id))
     .where(and(...filters))
     .orderBy(zonesTable.sortOrder, desc(neighborhoodsTable.knockScore), neighborhoodsTable.name);
@@ -147,6 +152,7 @@ export async function buildManagerZoneRows(options?: {
       name: row.zoneName,
       color: row.zoneColor,
       planningScopeKey: row.planningScopeKey,
+      blitzCampaignId: row.blitzCampaignId,
       status: row.zoneStatus,
       sortOrder: row.sortOrder,
       ownerRep: row.ownerUserId && row.ownerUsername
@@ -213,7 +219,7 @@ export async function syncZonePrimaryAssignments(
   const memberships = await tx
     .select({ neighborhoodId: zoneNeighborhoodsTable.neighborhoodId })
     .from(zoneNeighborhoodsTable)
-    .where(eq(zoneNeighborhoodsTable.zoneId, zoneId));
+    .where(and(eq(zoneNeighborhoodsTable.zoneId, zoneId), isNull(zoneNeighborhoodsTable.revokedAt)));
 
   const neighborhoodIds = memberships.map((row) => row.neighborhoodId);
   if (neighborhoodIds.length === 0) {

@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, type VisitMedia } from "@/lib/api";
+import { api, type VisitMedia, type VisitProductInterestInput } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -131,23 +131,33 @@ export function VoiceRecorder({ visitId }: { visitId: number }) {
 
   const startRecording = async () => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
+      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+        throw new Error("This browser does not support microphone recording");
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      const mimeType = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"].find((type) =>
+        MediaRecorder.isTypeSupported(type),
+      ) ?? "";
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
       chunksRef.current = [];
       recorder.ondataavailable = (e) => {
         if (e.data.size > 0) chunksRef.current.push(e.data);
       };
       recorder.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(chunksRef.current, { type: "audio/webm" });
+        const type = recorder.mimeType || mimeType || "audio/webm";
+        const extension = type.includes("mp4") ? "m4a" : "webm";
+        const blob = new Blob(chunksRef.current, { type });
         if (blob.size < 1000) return;
         const reader = new FileReader();
         reader.onload = () => {
           uploadMutation.mutate({
             type: "audio",
             base64: reader.result as string,
-            filename: `voice-${Date.now()}.webm`,
-            mimeType: "audio/webm",
+            filename: `voice-${Date.now()}.${extension}`,
+            mimeType: type,
           });
         };
         reader.readAsDataURL(blob);
@@ -157,8 +167,12 @@ export function VoiceRecorder({ visitId }: { visitId: number }) {
       setRecording(true);
       setElapsed(0);
       timerRef.current = setInterval(() => setElapsed((e) => e + 1), 1000);
-    } catch {
-      toast({ title: "Microphone access denied", variant: "destructive" });
+    } catch (error) {
+      toast({
+        title: error instanceof Error && error.message.includes("does not support") ? "Microphone unavailable" : "Microphone access denied",
+        description: error instanceof Error && error.message.includes("does not support") ? error.message : "Allow microphone access in the browser and try again.",
+        variant: "destructive",
+      });
     }
   };
 
@@ -190,8 +204,117 @@ export function VoiceRecorder({ visitId }: { visitId: number }) {
         ? `Stop (${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")})`
         : uploadMutation.isPending
           ? "Saving..."
-          : "Record Voice"}
+          : "Record Conversation"}
     </Button>
+  );
+}
+
+export type PendingConversation = {
+  blob: Blob;
+  filename: string;
+  mimeType: string;
+};
+
+// Records before the visit exists. The parent uploads the buffered audio after
+// the visit is created so the rep can capture the conversation during the
+// interaction instead of having to remember to record it afterward.
+export function ConversationRecorder({
+  onReady,
+}: {
+  onReady: (recording: PendingConversation) => void;
+}) {
+  const [recording, setRecording] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [ready, setReady] = useState(false);
+  const mediaRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const { toast } = useToast();
+
+  const stopTracks = () => {
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+  };
+
+  const startRecording = async () => {
+    try {
+      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+        throw new Error("This browser does not support microphone recording");
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      const mimeType = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"].find((type) =>
+        MediaRecorder.isTypeSupported(type),
+      ) ?? "";
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      streamRef.current = stream;
+      chunksRef.current = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunksRef.current.push(event.data);
+      };
+      recorder.onstop = () => {
+        stopTracks();
+        const type = recorder.mimeType || mimeType || "audio/webm";
+        const extension = type.includes("mp4") ? "m4a" : "webm";
+        const blob = new Blob(chunksRef.current, { type });
+        if (blob.size < 1000) {
+          toast({ title: "Conversation recording was too short", variant: "destructive" });
+          return;
+        }
+        onReady({ blob, filename: `conversation-${Date.now()}.${extension}`, mimeType: type });
+        setReady(true);
+      };
+      recorder.start();
+      mediaRef.current = recorder;
+      setRecording(true);
+      setReady(false);
+      setElapsed(0);
+      timerRef.current = setInterval(() => setElapsed((value) => value + 1), 1000);
+    } catch (error) {
+      stopTracks();
+      toast({
+        title: error instanceof Error && error.message.includes("does not support") ? "Microphone unavailable" : "Microphone access denied",
+        description: error instanceof Error && error.message.includes("does not support") ? error.message : "Allow microphone access in the browser and try again.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const stopRecording = () => {
+    mediaRef.current?.stop();
+    mediaRef.current = null;
+    setRecording(false);
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = null;
+  };
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      mediaRef.current?.stop();
+      stopTracks();
+    };
+  }, []);
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        type="button"
+        variant={recording ? "destructive" : "outline"}
+        size="sm"
+        onClick={recording ? stopRecording : startRecording}
+      >
+        {recording ? <MicOff className="mr-1.5 h-4 w-4" /> : <Mic className="mr-1.5 h-4 w-4" />}
+        {recording
+          ? `Stop (${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")})`
+          : ready
+            ? "Record Again"
+            : "Record Conversation"}
+      </Button>
+      {ready && <span className="text-xs font-medium text-emerald-700">Ready — will save with this visit</span>}
+    </div>
   );
 }
 
@@ -200,6 +323,8 @@ export function MediaGallery({ visitId }: { visitId: number }) {
   const { data: media } = useQuery({
     queryKey: ["media", visitId],
     queryFn: () => api.getMedia(visitId),
+    refetchInterval: (query) =>
+      query.state.data?.some((item) => item.transcriptionStatus === "processing") ? 3000 : false,
   });
 
   if (!media || media.length === 0) return null;
@@ -224,8 +349,30 @@ export function MediaGallery({ visitId }: { visitId: number }) {
       {audios.length > 0 && (
         <div className="space-y-1">
           {audios.map((m: VisitMedia) => (
-            <div key={m.id} className="flex items-center gap-2">
-              <audio controls src={m.url} className="h-8 w-full" />
+            <div key={m.id} className="space-y-2 rounded-lg border border-slate-200 p-2">
+              <div className="flex items-center gap-2">
+                <audio controls src={m.url} className="h-8 min-w-0 flex-1" />
+                {m.transcriptionStatus === "processing" && <span className="shrink-0 text-xs text-amber-600">Analyzing…</span>}
+                {m.transcriptionStatus === "done" && <span className="shrink-0 text-xs text-emerald-600">Analyzed</span>}
+                {m.transcriptionStatus === "error" && <span className="shrink-0 text-xs text-red-600">Analysis failed</span>}
+              </div>
+              {m.transcriptionStatus === "error" && m.transcriptionError && (
+                <p className="text-xs text-red-600">{m.transcriptionError}</p>
+              )}
+              {m.transcriptionStatus === "done" && m.aiStructured && (
+                <div className="space-y-2 rounded-md bg-emerald-50 p-3 text-xs text-slate-700">
+                  <div className="flex items-center justify-between gap-2">
+                    <strong className="text-emerald-900">Speko coaching report</strong>
+                    {typeof m.aiStructured.score === "number" && <span className="font-semibold text-emerald-700">{m.aiStructured.score}/100</span>}
+                  </div>
+                  {m.aiStructured.summary && <p>{m.aiStructured.summary}</p>}
+                  {m.aiStructured.strengths?.length ? <p><strong>Strength:</strong> {m.aiStructured.strengths[0]}</p> : null}
+                  {m.aiStructured.improvements?.length ? <p><strong>Coach next:</strong> {m.aiStructured.improvements[0]}</p> : null}
+                  {m.aiStructured.nextStep && <p><strong>Next step:</strong> {m.aiStructured.nextStep}</p>}
+                  {m.aiStructured.escalation && <p className="text-amber-700"><strong>Leader judgment:</strong> {m.aiStructured.escalation}</p>}
+                  {m.transcript && <details><summary className="cursor-pointer font-medium text-emerald-800">View transcript evidence</summary><p className="mt-1 whitespace-pre-wrap">{m.transcript}</p></details>}
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -262,10 +409,24 @@ export function VisitLogForm({
   const [nextActionDate, setNextActionDate] = useState("");
   const [closerChoice, setCloserChoice] = useState<string>("manager"); // self | manager | user:<id>
   const [notes, setNotes] = useState("");
+  const [productInterests, setProductInterests] = useState<Record<number, VisitProductInterestInput>>({});
+  const [pendingConversation, setPendingConversation] = useState<PendingConversation | null>(null);
   const [createdVisitId, setCreatedVisitId] = useState<number | null>(null);
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { session } = useSession();
+
+  const productsQuery = useQuery({ queryKey: ["visit-products"], queryFn: api.getProducts, enabled: session !== null });
+  const activeCampaignQuery = useQuery({ queryKey: ["active-campaign"], queryFn: api.getActiveCampaign, enabled: session !== null });
+  const activeCampaignId = activeCampaignQuery.data?.campaign?.id;
+  const activeCampaignDetailQuery = useQuery({
+    queryKey: ["active-campaign-detail", activeCampaignId],
+    queryFn: () => api.getCampaign(activeCampaignId!),
+    enabled: activeCampaignId !== undefined,
+  });
+  const campaignProducts = new Map(
+    (activeCampaignDetailQuery.data?.campaign.products ?? []).map((product) => [product.code, product.role]),
+  );
 
   // Fetch available closers (loaded lazily when outcome=book)
   const { data: closersData } = useQuery({
@@ -282,6 +443,30 @@ export function VisitLogForm({
       queryClient.invalidateQueries({ queryKey: ["homes"] });
       queryClient.invalidateQueries({ queryKey: ["neighborhood", neighborhoodId] });
       queryClient.invalidateQueries({ queryKey: ["neighborhood-homes", neighborhoodId] });
+
+      let conversationSaved = false;
+      let conversationError: string | null = null;
+      if (pendingConversation) {
+        try {
+          const base64 = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result));
+            reader.onerror = () => reject(new Error("Could not read the conversation recording"));
+            reader.readAsDataURL(pendingConversation.blob);
+          });
+          await api.uploadMedia(visit.id, {
+            type: "audio",
+            base64,
+            filename: pendingConversation.filename,
+            mimeType: pendingConversation.mimeType,
+          });
+          conversationSaved = true;
+          queryClient.invalidateQueries({ queryKey: ["media", visit.id] });
+        } catch (error) {
+          conversationError = error instanceof Error ? error.message : "Conversation recording could not be saved";
+        }
+        setPendingConversation(null);
+      }
 
       // If booking, always create the appointment. closerChoice determines who gets assigned:
       // - "self" => assign to current user
@@ -305,7 +490,11 @@ export function VisitLogForm({
             closerChoice === "manager"
               ? "Booked - manager will assign closer"
               : "Booked - appointment created";
-          toast({ title: msg });
+          toast({
+            title: msg,
+            description: conversationSaved ? "Conversation recording saved." : conversationError ?? undefined,
+            variant: conversationError ? "destructive" : undefined,
+          });
         } catch (err) {
           toast({
             title: "Visit logged, appointment failed",
@@ -314,7 +503,11 @@ export function VisitLogForm({
           });
         }
       } else {
-        toast({ title: "Visit logged - add photos/voice below" });
+        toast({
+          title: conversationSaved ? "Visit and conversation saved" : "Visit logged - add photos/voice below",
+          description: conversationError ?? undefined,
+          variant: conversationError ? "destructive" : undefined,
+        });
       }
       setCreatedVisitId(visit.id);
     },
@@ -350,7 +543,26 @@ export function VisitLogForm({
       longitude: initialLng,
       nextActionDate: nextActionDate ? new Date(nextActionDate).toISOString() : undefined,
       notes: notes || undefined,
+      productInterests: Object.values(productInterests),
     });
+  };
+
+  const toggleProductInterest = (productId: number) => {
+    setProductInterests((current) => {
+      if (current[productId]) {
+        const next = { ...current };
+        delete next[productId];
+        return next;
+      }
+      return { ...current, [productId]: { productId } };
+    });
+  };
+
+  const updateProductInterest = (productId: number, field: "interestLevel" | "result", value: string) => {
+    setProductInterests((current) => ({
+      ...current,
+      [productId]: { ...(current[productId] ?? { productId }), [field]: value || null },
+    }));
   };
 
   // Post-creation view: show media upload
@@ -378,6 +590,7 @@ export function VisitLogForm({
               setAddress("");
               setOutcome(null);
               setNextActionDate("");
+              setProductInterests({});
               onDone();
             }}
           >
@@ -641,6 +854,46 @@ export function VisitLogForm({
           className="mt-1"
           rows={3}
         />
+      </div>
+
+      <div className="rounded-lg border border-emerald-100 bg-emerald-50/60 p-3">
+        <Label className="text-sm font-medium text-slate-800">Record the conversation</Label>
+        <p className="mt-0.5 text-xs text-slate-500">Capture the interaction now. The recording will be attached to this visit and analyzed after saving.</p>
+        <div className="mt-2">
+          <ConversationRecorder onReady={setPendingConversation} />
+        </div>
+      </div>
+
+      <div className="rounded-lg border border-sky-100 bg-sky-50/60 p-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <Label className="text-sm font-medium text-slate-800">Products discussed</Label>
+            <p className="mt-0.5 text-xs text-slate-500">Select only products explicitly discussed. Campaign availability does not pre-fill homeowner interest.</p>
+          </div>
+          {activeCampaignQuery.data?.campaign && <span className="text-xs font-medium text-sky-700">Server campaign: {activeCampaignQuery.data.campaign.name}</span>}
+        </div>
+        {productsQuery.isLoading ? <p className="mt-3 text-xs text-slate-500">Loading product catalog…</p> : productsQuery.error ? <p className="mt-3 text-xs text-amber-700">Product catalog unavailable. Visit can still be saved without product interest.</p> : <div className="mt-3 space-y-2">
+          {(productsQuery.data?.products ?? []).map((product) => {
+            const selected = productInterests[product.id];
+            const campaignRole = campaignProducts.get(product.code);
+            return <div key={product.id} className="rounded-md border border-sky-100 bg-white p-2.5">
+              <label className="flex min-h-11 items-center gap-2 text-sm font-medium text-slate-800">
+                <input type="checkbox" checked={!!selected} onChange={() => toggleProductInterest(product.id)} className="h-4 w-4 accent-emerald-600" />
+                <span>{product.name}</span>
+                {campaignRole && <span className="text-[11px] font-normal uppercase tracking-wide text-slate-400">campaign {campaignRole === "offer_only" ? "offer only" : "available"}</span>}
+              </label>
+              {selected && <div className="grid gap-2 pt-2 sm:grid-cols-2">
+                <select aria-label={`${product.name} interest level`} value={selected.interestLevel ?? ""} onChange={(event) => updateProductInterest(product.id, "interestLevel", event.target.value)} className="min-h-10 rounded-md border border-slate-200 bg-white px-2 text-xs">
+                  <option value="">Interest level (optional)</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option><option value="unknown">Unknown</option>
+                </select>
+                <select aria-label={`${product.name} result`} value={selected.result ?? ""} onChange={(event) => updateProductInterest(product.id, "result", event.target.value)} className="min-h-10 rounded-md border border-slate-200 bg-white px-2 text-xs">
+                  <option value="">Conversation result (optional)</option><option value="interested">Interested</option><option value="not_interested">Not interested</option><option value="callback">Callback</option><option value="booked">Booked</option>
+                </select>
+              </div>}
+            </div>;
+          })}
+          {(productsQuery.data?.products ?? []).length === 0 && <p className="text-xs text-slate-500">No active products are available.</p>}
+        </div>}
       </div>
 
       <div className="flex gap-2">

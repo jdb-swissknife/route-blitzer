@@ -1,6 +1,7 @@
 import { pgTable, text, serial, timestamp, integer } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
+import { teamsTable } from "./teams";
 import { usersTable } from "./users";
 
 export const invitesTable = pgTable("invites", {
@@ -12,6 +13,8 @@ export const invitesTable = pgTable("invites", {
   firstName: text("first_name").notNull(),
   lastName: text("last_name").notNull(),
   role: text("role").notNull(), // 'manager' | 'rep'
+  /** New invites are issued from the authenticated manager's canonical team. */
+  teamId: integer("team_id").references(() => teamsTable.id, { onDelete: "set null" }),
   createdBy: integer("created_by").references(() => usersTable.id, { onDelete: "set null" }),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   redeemedAt: timestamp("redeemed_at", { withTimezone: true }),

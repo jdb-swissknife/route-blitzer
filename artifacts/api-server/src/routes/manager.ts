@@ -16,6 +16,7 @@ import { zonesTable } from "../../../../lib/db/src/schema/zones";
 import { requireManager } from "../middlewares/local-auth";
 import { generateShortCode, generateToken } from "../lib/password";
 import { buildManagerZoneRows, syncZonePrimaryAssignments } from "../lib/zones";
+import { getTeamMembershipForUser, transitionTeamMembershipStatus } from "../lib/team-memberships";
 
 const router: IRouter = Router();
 
@@ -302,6 +303,10 @@ router.post("/manager/invites", requireManager, async (req: Request, res: Respon
     res.status(400).json({ error: "role must be 'manager' or 'rep'" });
     return;
   }
+  if (!req.teamId) {
+    res.status(409).json({ error: "Canonical team context is required to create an invite" });
+    return;
+  }
 
   // Enforce 2-manager cap
   if (role === "manager") {
@@ -328,6 +333,7 @@ router.post("/manager/invites", requireManager, async (req: Request, res: Respon
       firstName,
       lastName,
       role,
+      teamId: req.teamId,
       createdBy: req.userId!,
       expiresAt,
     })
@@ -452,12 +458,25 @@ router.patch("/manager/users/:id", requireManager, async (req: Request, res: Res
   }
 
   const updates: Record<string, unknown> = {};
+  let membershipStatusHandled = false;
 
   // Deactivation / reactivation
-  if (body.deactivated === true && !existing.deactivatedAt) {
-    updates.deactivatedAt = new Date();
-  } else if (body.deactivated === false && existing.deactivatedAt) {
-    updates.deactivatedAt = null;
+  if (body.deactivated !== undefined) {
+    const membership = await getTeamMembershipForUser(userId);
+    if (membership && (!req.teamId || membership.teamId === req.teamId)) {
+      await transitionTeamMembershipStatus({
+        teamId: membership.teamId,
+        teamMembershipId: membership.id,
+        targetStatus: body.deactivated === true ? "deactivated" : "active",
+        actorUserId: req.userId ?? null,
+        reason: "Legacy manager user status update",
+      });
+      membershipStatusHandled = true;
+    } else if (body.deactivated === true && !existing.deactivatedAt) {
+      updates.deactivatedAt = new Date();
+    } else if (body.deactivated === false && existing.deactivatedAt) {
+      updates.deactivatedAt = null;
+    }
   }
 
   // Role change
@@ -515,6 +534,11 @@ router.patch("/manager/users/:id", requireManager, async (req: Request, res: Res
   }
 
   if (Object.keys(updates).length === 0) {
+    if (membershipStatusHandled) {
+      const [current] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
+      res.json({ user: current ?? existing });
+      return;
+    }
     res.json({ user: existing });
     return;
   }
@@ -555,10 +579,21 @@ router.delete("/manager/users/:id", requireManager, async (req: Request, res: Re
     return;
   }
 
-  await db
-    .update(usersTable)
-    .set({ deactivatedAt: new Date() })
-    .where(eq(usersTable.id, userId));
+  const membership = await getTeamMembershipForUser(userId);
+  if (membership && (!req.teamId || membership.teamId === req.teamId)) {
+    await transitionTeamMembershipStatus({
+      teamId: membership.teamId,
+      teamMembershipId: membership.id,
+      targetStatus: "deactivated",
+      actorUserId: req.userId ?? null,
+      reason: "Legacy manager user deletion request",
+    });
+  } else {
+    await db
+      .update(usersTable)
+      .set({ deactivatedAt: new Date() })
+      .where(eq(usersTable.id, userId));
+  }
 
   res.json({ ok: true });
 });
@@ -601,13 +636,21 @@ router.patch("/manager/zones/:id/owner", requireManager, async (req: Request, re
   }
 
   const [zone] = await db
-    .select({ id: zonesTable.id })
+    .select({ id: zonesTable.id, blitzCampaignId: zonesTable.blitzCampaignId })
     .from(zonesTable)
     .where(eq(zonesTable.id, zoneId))
     .limit(1);
 
   if (!zone) {
     res.status(404).json({ error: "Zone not found" });
+    return;
+  }
+
+  if (zone.blitzCampaignId !== null) {
+    res.status(409).json({
+      error: "Campaign-scoped zones must be changed through the campaign zone endpoint",
+      code: "CAMPAIGN_ZONE_SCOPE_REQUIRED",
+    });
     return;
   }
 
