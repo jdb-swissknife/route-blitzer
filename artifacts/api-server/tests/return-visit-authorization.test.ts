@@ -1,0 +1,199 @@
+import assert from "node:assert/strict";
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import { after, before, describe, it } from "node:test";
+
+const d = process.env.DATABASE_URL ? describe : describe.skip;
+
+d("return visit authorization and setter/closer attribution", () => {
+  let server: Server;
+  let baseUrl = "";
+  let pool: { query: (sql: string, params?: unknown[]) => Promise<{ rows: Array<Record<string, any>> }> };
+  let hashPassword: (password: string) => string;
+  let managerUserId = 0;
+  let setterUserId = 0;
+  let closerUserId = 0;
+  let neighborhoodId = 0;
+  let firstVisitId = 0;
+  let appointmentId = 0;
+  let returnVisitId = 0;
+  const tag = `RETURN-AUTH-${Date.now()}`;
+  const password = "TestPassword123!";
+  const managerUsername = `Return Manager ${tag}`;
+  const setterUsername = `Return Setter ${tag}`;
+  const closerUsername = `Return Closer ${tag}`;
+
+  async function login(username: string) {
+    const response = await fetch(`${baseUrl}/api/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username, password }),
+    });
+    return { status: response.status, cookie: response.headers.get("set-cookie") };
+  }
+
+  async function requestJson(path: string, method: string, cookie: string, body?: unknown) {
+    const response = await fetch(`${baseUrl}${path}`, {
+      method,
+      headers: {
+        cookie,
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const json = response.headers.get("content-type")?.includes("json")
+      ? await response.json().catch(() => null)
+      : null;
+    return { status: response.status, body: json as Record<string, any> | null };
+  }
+
+  before(async () => {
+    process.env.SESSION_SECRET = process.env.SESSION_SECRET || "test-session-secret";
+    process.env.NODE_ENV = "test";
+    const [dbm, appMod, passwordMod] = await Promise.all([
+      import("@workspace/db"),
+      import("../src/app"),
+      import("../src/lib/password"),
+    ]);
+    pool = dbm.pool;
+    hashPassword = passwordMod.hashPassword;
+
+    const users = await pool.query(
+      `
+        INSERT INTO users (username, first_name, last_name, role, password_hash, must_reset)
+        VALUES
+          ($1, 'Return', 'Manager', 'manager', $4, false),
+          ($2, 'Return', 'Setter', 'rep', $4, false),
+          ($3, 'Return', 'Closer', 'rep', $4, false)
+        RETURNING id, username
+      `,
+      [managerUsername, setterUsername, closerUsername, hashPassword(password)],
+    );
+    managerUserId = Number(users.rows.find((row) => row.username === managerUsername)!.id);
+    setterUserId = Number(users.rows.find((row) => row.username === setterUsername)!.id);
+    closerUserId = Number(users.rows.find((row) => row.username === closerUsername)!.id);
+
+    const neighborhood = await pool.query(
+      `
+        INSERT INTO neighborhoods (name, city, zip, county, latitude, longitude, knock_score, score_tier)
+        VALUES ($1, 'Atlanta', '30084', 'DeKalb', 33.85, -84.2, 80, 'strong')
+        RETURNING id
+      `,
+      [`Return Auth Neighborhood ${tag}`],
+    );
+    neighborhoodId = Number(neighborhood.rows[0].id);
+
+    await pool.query(
+      `
+        INSERT INTO neighborhood_assignments
+          (neighborhood_id, rep_user_id, assignment_type, assigned_by_user_id)
+        VALUES ($1, $2, 'primary', $3)
+      `,
+      [neighborhoodId, setterUserId, managerUserId],
+    );
+
+    server = appMod.default.listen(0);
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  after(async () => {
+    if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
+    if (!pool) return;
+
+    await pool.query(`DELETE FROM agent_suggestions WHERE data->>'visitId' IN ($1, $2)`, [String(firstVisitId), String(returnVisitId)]).catch(() => {});
+    await pool.query(`DELETE FROM agent_runs WHERE event_id LIKE $1 OR event_id LIKE $2`, [`%${firstVisitId}%`, `%${returnVisitId}%`]).catch(() => {});
+    await pool.query(`DELETE FROM home_tasks WHERE home_id IN (SELECT home_id FROM home_visits WHERE id IN ($1, $2))`, [firstVisitId, returnVisitId]).catch(() => {});
+    await pool.query(`DELETE FROM appointments WHERE id = $1`, [appointmentId]).catch(() => {});
+    await pool.query(`DELETE FROM home_visits WHERE id IN ($1, $2)`, [firstVisitId, returnVisitId]).catch(() => {});
+    await pool.query(`DELETE FROM homes WHERE neighborhood_id = $1`, [neighborhoodId]).catch(() => {});
+    await pool.query(`DELETE FROM neighborhood_assignments WHERE neighborhood_id = $1`, [neighborhoodId]).catch(() => {});
+    await pool.query(`DELETE FROM neighborhoods WHERE id = $1`, [neighborhoodId]).catch(() => {});
+    await pool.query(`DELETE FROM users WHERE id = ANY($1::int[])`, [[managerUserId, setterUserId, closerUserId]]).catch(() => {});
+  });
+
+  it("allows the assigned closer to create a return visit without neighborhood assignment", async () => {
+    const manager = await login(managerUsername);
+    const setter = await login(setterUsername);
+    const closer = await login(closerUsername);
+    assert.equal(manager.status, 200);
+    assert.equal(setter.status, 200);
+    assert.equal(closer.status, 200);
+    assert.ok(manager.cookie && setter.cookie && closer.cookie);
+
+    const first = await requestJson("/api/visits", "POST", setter.cookie, {
+      neighborhoodId,
+      outcome: "book",
+      streetAddress: `900 Return Auth Lane ${tag}`,
+      contactName: "Synthetic Homeowner",
+      nextActionDate: "2030-08-20T15:00:00.000Z",
+      latitude: 33.85,
+      longitude: -84.2,
+      notes: "Setter booked a synthetic appointment for closer handoff.",
+    });
+    assert.equal(first.status, 201, JSON.stringify(first.body));
+    firstVisitId = Number(first.body?.id);
+    assert.ok(firstVisitId > 0);
+    assert.equal(Number(first.body?.repUserId), setterUserId);
+
+    const appointment = await requestJson("/api/appointments", "POST", manager.cookie, {
+      homeVisitId: firstVisitId,
+      closerUserId,
+      scheduledAt: "2030-08-20T15:00:00.000Z",
+      notes: "Synthetic setter plus closer appointment.",
+    });
+    assert.equal(appointment.status, 201, JSON.stringify(appointment.body));
+    appointmentId = Number(appointment.body?.appointment?.id);
+    assert.ok(appointmentId > 0);
+    assert.equal(Number(appointment.body?.appointment?.closerUserId), closerUserId);
+
+    const brief = await requestJson(`/api/appointments/${appointmentId}/brief`, "GET", closer.cookie);
+    assert.equal(brief.status, 200, JSON.stringify(brief.body));
+    assert.equal(brief.body?.visits?.length, 1);
+
+    const unauthorizedOutcome = await requestJson(`/api/appointments/${appointmentId}`, "PATCH", setter.cookie, {
+      outcomeNotes: "Setter must not overwrite closer outcome.",
+      dealValueCents: 123400,
+    });
+    assert.equal(unauthorizedOutcome.status, 403);
+
+    const returned = await requestJson("/api/visits", "POST", closer.cookie, {
+      appointmentId,
+      outcome: "follow_up_required",
+      notes: "Closer captured a synthetic financing follow-up.",
+      outcomeNotes: "Closer owns the follow-up outcome.",
+      nextActionDate: "2030-08-21T15:00:00.000Z",
+      visitedAt: "2030-08-20T16:30:00.000Z",
+    });
+    assert.equal(returned.status, 201, JSON.stringify(returned.body));
+    returnVisitId = Number(returned.body?.id);
+    assert.ok(returnVisitId > 0);
+    assert.equal(Number(returned.body?.appointmentId), appointmentId);
+    assert.equal(Number(returned.body?.repUserId), closerUserId);
+
+    const attribution = await pool.query(
+      `
+        SELECT
+          source.rep_user_id AS setter_user_id,
+          appt.closer_user_id,
+          return_visit.rep_user_id AS return_closer_user_id,
+          appt.status
+        FROM home_visits source
+        JOIN appointments appt ON appt.id = $1
+        JOIN home_visits return_visit ON return_visit.id = $2
+        WHERE source.id = $3
+      `,
+      [appointmentId, returnVisitId, firstVisitId],
+    );
+    assert.equal(Number(attribution.rows[0].setter_user_id), setterUserId);
+    assert.equal(Number(attribution.rows[0].closer_user_id), closerUserId);
+    assert.equal(Number(attribution.rows[0].return_closer_user_id), closerUserId);
+    assert.equal(attribution.rows[0].status, "completed");
+
+    const tasks = await pool.query(
+      `SELECT task_type, source_visit_id, status FROM home_tasks WHERE source_visit_id = $1`,
+      [returnVisitId],
+    );
+    assert.ok(tasks.rows.some((row) => row.task_type === "callback" && Number(row.source_visit_id) === returnVisitId && row.status === "open"));
+  });
+});

@@ -271,10 +271,16 @@ router.post("/visits", async (req, res): Promise<void> => {
     return;
   }
 
-  const access = await ensureNeighborhoodAccess(neighborhoodId, req.userId, req.userRole);
-  if (!access.allowed) {
-    res.status(403).json({ error: access.message });
-    return;
+  // A return visit already passed the appointment-level authorization above:
+  // the assigned closer is allowed to complete that handoff even when the
+  // closer is not independently assigned to the neighborhood. Door-knock
+  // visits still require the normal neighborhood assignment check.
+  if (!isReturnVisit) {
+    const access = await ensureNeighborhoodAccess(neighborhoodId, req.userId, req.userRole);
+    if (!access.allowed) {
+      res.status(403).json({ error: access.message });
+      return;
+    }
   }
 
   let productInterests: ProductInterestWrite[] | undefined;
