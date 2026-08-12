@@ -33,22 +33,38 @@ function isTeamMembershipRole(value: string): value is TeamMembershipRole {
 }
 
 export async function getCurrentTeamMembership(userId: number): Promise<CurrentTeamMembership | null> {
-  const [membership] = await db
-    .select({
-      id: teamMembershipsTable.id,
-      teamId: teamMembershipsTable.teamId,
-      workspaceId: teamsTable.workspaceId,
-      role: teamMembershipsTable.role,
-      status: teamMembershipsTable.status,
-      teamName: teamsTable.name,
-      workspaceName: workspacesTable.name,
-    })
-    .from(teamMembershipsTable)
-    .innerJoin(teamsTable, eq(teamMembershipsTable.teamId, teamsTable.id))
-    .innerJoin(workspacesTable, eq(teamsTable.workspaceId, workspacesTable.id))
-    .where(eq(teamMembershipsTable.userId, userId))
-    .orderBy(asc(teamMembershipsTable.id))
-    .limit(1);
+  let membership;
+  try {
+    [membership] = await db
+      .select({
+        id: teamMembershipsTable.id,
+        teamId: teamMembershipsTable.teamId,
+        workspaceId: teamsTable.workspaceId,
+        role: teamMembershipsTable.role,
+        status: teamMembershipsTable.status,
+        teamName: teamsTable.name,
+        workspaceName: workspacesTable.name,
+      })
+      .from(teamMembershipsTable)
+      .innerJoin(teamsTable, eq(teamMembershipsTable.teamId, teamsTable.id))
+      .innerJoin(workspacesTable, eq(teamsTable.workspaceId, workspacesTable.id))
+      .where(eq(teamMembershipsTable.userId, userId))
+      .orderBy(asc(teamMembershipsTable.id))
+      .limit(1);
+  } catch (error) {
+    // Older supervised/legacy databases do not have the canonical team
+    // tables yet. Preserve legacy user-role auth instead of turning every
+    // authenticated request into a noisy compatibility error.
+    const cause = error instanceof Error && "cause" in error
+      ? (error as Error & { cause?: unknown }).cause
+      : null;
+    const code = (value: unknown): unknown =>
+      value && typeof value === "object" && "code" in value
+        ? (value as { code?: unknown }).code
+        : undefined;
+    if (code(error) === "42P01" || code(cause) === "42P01") return null;
+    throw error;
+  }
 
   if (!membership || !isTeamMembershipRole(membership.role) || !isTeamMembershipStatus(membership.status)) {
     return null;
@@ -62,13 +78,25 @@ export async function getCurrentTeamMembership(userId: number): Promise<CurrentT
 }
 
 export async function getTeamMembershipForUser(userId: number) {
-  const [membership] = await db
-    .select()
-    .from(teamMembershipsTable)
-    .where(eq(teamMembershipsTable.userId, userId))
-    .orderBy(asc(teamMembershipsTable.id))
-    .limit(1);
-  return membership ?? null;
+  try {
+    const [membership] = await db
+      .select()
+      .from(teamMembershipsTable)
+      .where(eq(teamMembershipsTable.userId, userId))
+      .orderBy(asc(teamMembershipsTable.id))
+      .limit(1);
+    return membership ?? null;
+  } catch (error) {
+    const cause = error instanceof Error && "cause" in error
+      ? (error as Error & { cause?: unknown }).cause
+      : null;
+    const code = (value: unknown): unknown =>
+      value && typeof value === "object" && "code" in value
+        ? (value as { code?: unknown }).code
+        : undefined;
+    if (code(error) === "42P01" || code(cause) === "42P01") return null;
+    throw error;
+  }
 }
 
 export async function transitionTeamMembershipStatus(input: {

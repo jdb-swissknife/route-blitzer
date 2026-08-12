@@ -15,7 +15,7 @@ import {
 import { zonesTable } from "../../../../lib/db/src/schema/zones";
 import { requireManager } from "../middlewares/local-auth";
 import { generateShortCode, generateToken } from "../lib/password";
-import { buildManagerZoneRows, syncZonePrimaryAssignments } from "../lib/zones";
+import { buildCompatibleManagerZoneRows, syncZonePrimaryAssignments } from "../lib/zones";
 import { getTeamMembershipForUser, transitionTeamMembershipStatus } from "../lib/team-memberships";
 
 const router: IRouter = Router();
@@ -613,7 +613,7 @@ router.get("/manager/territory", requireManager, async (_req: Request, res: Resp
 
 router.get("/manager/zones", requireManager, async (req: Request, res: Response): Promise<void> => {
   const planningScopeKey = typeof req.query.planningScopeKey === "string" ? req.query.planningScopeKey : undefined;
-  const zones = await buildManagerZoneRows({ planningScopeKey });
+  const zones = await buildCompatibleManagerZoneRows({ planningScopeKey });
   res.json({ zones });
 });
 
@@ -676,7 +676,7 @@ router.patch("/manager/zones/:id/owner", requireManager, async (req: Request, re
     await syncZonePrimaryAssignments(tx as unknown as typeof db, zoneId, ownerRepUserId, req.userId ?? null);
   });
 
-  const [updatedZone] = await buildManagerZoneRows({ zoneIds: [zoneId] });
+  const [updatedZone] = await buildCompatibleManagerZoneRows({ zoneIds: [zoneId] });
   res.json({ zone: updatedZone });
 });
 

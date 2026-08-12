@@ -53,6 +53,18 @@ export async function createJobStageForAppointment(params: {
   dealValueCents?: number;
 }): Promise<{ id: number } | null> {
   try {
+    const [existing] = await db
+      .select({ id: jobStagesTable.id })
+      .from(jobStagesTable)
+      .where(
+        and(
+          eq(jobStagesTable.appointmentId, params.appointmentId),
+          eq(jobStagesTable.stageType, params.stageType),
+        ),
+      )
+      .limit(1);
+    if (existing) return existing;
+
     const [row] = await db
       .insert(jobStagesTable)
       .values({

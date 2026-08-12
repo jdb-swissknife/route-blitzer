@@ -156,7 +156,15 @@ d("canonical team foundation", () => {
     const current = await requestJson("/api/teams/current", "GET", managerLogin.cookie!);
     assert.equal(current.status, 200);
     assert.equal(current.body?.team?.id, teamId);
-    assert.equal(current.body?.membership?.role, "leader");
+    // The backfill preserves the existing canonical team owner. A newly
+    // seeded legacy manager is operationally a manager unless that user is
+    // the team's leaderUserId; both roles must retain manager permissions.
+    const canonicalLeaderUserId = Number(current.body?.team?.leaderUserId);
+    assert.equal(
+      current.body?.membership?.role,
+      canonicalLeaderUserId === managerUserId ? "leader" : "manager",
+    );
+    assert.ok(["leader", "manager"].includes(String(current.body?.membership?.role)));
 
     const roster = await requestJson(`/api/teams/${teamId}/members`, "GET", managerLogin.cookie!);
     assert.equal(roster.status, 200);

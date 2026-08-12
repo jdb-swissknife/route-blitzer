@@ -39,6 +39,34 @@ function formatDate(value: string | null): string {
   return new Date(value).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
 }
 
+function legacyMemberToRosterMember(user: {
+  id: number;
+  username: string;
+  firstName: string | null;
+  lastName: string | null;
+  role: "manager" | "rep";
+  lastLoginAt: string | null;
+  deactivatedAt: string | null;
+  createdAt: string;
+}): CanonicalTeamMember {
+  return {
+    id: user.id,
+    teamId: 0,
+    userId: user.id,
+    role: user.role,
+    status: user.deactivatedAt ? "deactivated" : "active",
+    hiredAt: user.createdAt,
+    statusChangedAt: user.deactivatedAt ?? user.createdAt,
+    pausedAt: null,
+    deactivatedAt: user.deactivatedAt,
+    statusReason: user.deactivatedAt ? "Legacy account is deactivated" : "Legacy account status",
+    username: user.username,
+    firstName: user.firstName,
+    lastName: user.lastName,
+    lastLoginAt: user.lastLoginAt,
+  };
+}
+
 function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <Alert variant="destructive">
@@ -71,8 +99,16 @@ export default function TeamRosterPage() {
     queryFn: () => api.getCanonicalTeamMembers(teamId!),
     enabled: session?.role === "manager" && teamId !== undefined,
   });
+  const legacyQuery = useQuery({
+    queryKey: ["legacy-team-roster"],
+    queryFn: api.getTeamData,
+    enabled: session?.role === "manager" && (teamQuery.isError || membersQuery.isError),
+  });
 
-  const members = membersQuery.data?.members ?? [];
+  const canonicalAvailable = teamId !== undefined && membersQuery.data !== undefined;
+  const members = canonicalAvailable
+    ? membersQuery.data.members
+    : (legacyQuery.data?.users ?? []).map(legacyMemberToRosterMember);
   const counts = useMemo(() => ({
     active: members.filter((member) => member.status === "active").length,
     paused: members.filter((member) => member.status === "paused").length,
@@ -110,12 +146,12 @@ export default function TeamRosterPage() {
     );
   }
 
-  if (teamQuery.isLoading || membersQuery.isLoading) {
+  if (teamQuery.isLoading || membersQuery.isLoading || legacyQuery.isLoading) {
     return <div className="space-y-4"><Skeleton className="h-28 w-full" /><Skeleton className="h-72 w-full" /></div>;
   }
 
-  if (teamQuery.error || membersQuery.error) {
-    return <ErrorState message={String(teamQuery.error ?? membersQuery.error)} onRetry={() => { void teamQuery.refetch(); void membersQuery.refetch(); }} />;
+  if ((teamQuery.error && legacyQuery.error) || (membersQuery.error && legacyQuery.error)) {
+    return <ErrorState message={String(teamQuery.error ?? membersQuery.error ?? legacyQuery.error)} onRetry={() => { void teamQuery.refetch(); void membersQuery.refetch(); void legacyQuery.refetch(); }} />;
   }
 
   const openStatusConfirmation = (member: CanonicalTeamMember, status: TeamMembershipStatus) => {
@@ -128,14 +164,22 @@ export default function TeamRosterPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="flex items-center gap-2 text-sm text-slate-500"><Users className="h-4 w-4" /> {teamQuery.data?.team.name}</div>
-          <h1 className="mt-1 text-2xl font-bold text-slate-900">Canonical Team Roster</h1>
-          <p className="mt-1 max-w-2xl text-sm text-slate-500">Workspace #{teamQuery.data?.team.workspaceId} · employment status is separate from campaign participation.</p>
+          <div className="flex items-center gap-2 text-sm text-slate-500"><Users className="h-4 w-4" /> {teamQuery.data?.team.name ?? "Legacy account roster"}</div>
+          <h1 className="mt-1 text-2xl font-bold text-slate-900">{canonicalAvailable ? "Canonical Team Roster" : "Team Roster"}</h1>
+          <p className="mt-1 max-w-2xl text-sm text-slate-500">{canonicalAvailable ? `Workspace #${teamQuery.data?.team.workspaceId} · employment status is separate from campaign participation.` : "Legacy-compatible view · account roles and deactivated state are shown without inventing canonical team membership."}</p>
         </div>
         <div className="flex flex-wrap gap-2" aria-label="Roster counts">
           {(Object.keys(statusCopy) as TeamMembershipStatus[]).map((status) => <Badge key={status} variant="outline" className={statusCopy[status].className}>{statusCopy[status].label}: {counts[status]}</Badge>)}
         </div>
       </div>
+
+      {!canonicalAvailable && legacyQuery.data && (
+        <Alert>
+          <AlertTriangle className="h-4 w-4" />
+          <AlertTitle>Canonical team management is not migrated</AlertTitle>
+          <AlertDescription>Showing the legacy user roster. Invite, role, pause, and reactivation controls remain unavailable until the canonical team tables are applied; existing operational and historical records are preserved.</AlertDescription>
+        </Alert>
+      )}
 
       {members.length === 0 ? (
         <Card className="border-dashed p-10 text-center">
@@ -146,7 +190,7 @@ export default function TeamRosterPage() {
       ) : (
         <Card className="overflow-hidden">
           <div className="border-b border-slate-100 bg-slate-50 px-4 py-3">
-            <h2 className="text-sm font-semibold text-slate-900">Everyone on {teamQuery.data?.team.name}</h2>
+            <h2 className="text-sm font-semibold text-slate-900">Everyone on {teamQuery.data?.team.name ?? "the legacy roster"}</h2>
             <p className="mt-0.5 text-xs text-slate-500">Paused and deactivated members remain visible for history but are not eligible for new campaign selection.</p>
           </div>
           <div className="overflow-x-auto">
@@ -161,7 +205,7 @@ export default function TeamRosterPage() {
                     <td className="px-4 py-4"><Badge variant="outline" className={member.role === "leader" ? "border-violet-200 bg-violet-50 text-violet-700" : "border-slate-200 text-slate-600"}>{member.role}</Badge></td>
                     <td className="px-4 py-4"><Badge variant="outline" className={status.className}>{status.label}</Badge><div className="mt-1 text-xs text-slate-400">{status.description}</div></td>
                     <td className="px-4 py-4 text-xs text-slate-500"><div>{member.statusReason || "No reason recorded"}</div><div className="mt-1">Changed {formatDate(member.statusChangedAt)}</div>{member.lastLoginAt && <div>Last login {formatDate(member.lastLoginAt)}</div>}</td>
-                    <td className="px-4 py-4">{isSelf && member.status !== "deactivated" ? <span className="text-xs text-slate-400">Your account</span> : <select aria-label={`Change status for ${memberName(member)}`} value={member.status} onChange={(event) => openStatusConfirmation(member, event.target.value as TeamMembershipStatus)} className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-700" disabled={statusMutation.isPending}><option value="active">Active</option><option value="paused">Paused</option><option value="deactivated">Deactivated</option></select>}</td>
+                    <td className="px-4 py-4">{!canonicalAvailable ? <span className="text-xs text-slate-400">Migration required</span> : isSelf && member.status !== "deactivated" ? <span className="text-xs text-slate-400">Your account</span> : <select aria-label={`Change status for ${memberName(member)}`} value={member.status} onChange={(event) => openStatusConfirmation(member, event.target.value as TeamMembershipStatus)} className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-700" disabled={statusMutation.isPending}><option value="active">Active</option><option value="paused">Paused</option><option value="deactivated">Deactivated</option></select>}</td>
                   </tr>;
                 })}
               </tbody>

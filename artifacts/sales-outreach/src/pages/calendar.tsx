@@ -31,7 +31,6 @@ import {
   CalendarDays,
   Plus,
   FileText,
-  ChevronDown,
   Target,
   ShieldAlert,
   Lightbulb,
@@ -1168,8 +1167,6 @@ function HandoffBriefSection({
   brief: HandoffBrief | null;
   loading: boolean;
 }) {
-  const [expanded, setExpanded] = useState(false);
-
   if (loading) {
     return (
       <div className="flex items-center gap-2 rounded-md border border-cyan-200 bg-cyan-50 p-2 text-xs text-cyan-700 dark:border-cyan-800 dark:bg-cyan-950/30 dark:text-cyan-400">
@@ -1181,18 +1178,16 @@ function HandoffBriefSection({
 
   if (!brief) return null;
 
-  const hasDetails =
+  const hasStructuredDetails =
     brief.systemSummary ||
     brief.homeownerPriorities.length > 0 ||
     brief.objections.length > 0 ||
     brief.recommendedApproach;
+  const hasDetails = Boolean(hasStructuredDetails || brief.body);
 
   return (
     <div className="rounded-md border border-cyan-200 bg-cyan-50 dark:border-cyan-800 dark:bg-cyan-950/30">
-      <button
-        onClick={() => hasDetails && setExpanded(!expanded)}
-        className={`flex w-full items-center gap-2 p-2 text-left ${hasDetails ? "cursor-pointer" : "cursor-default"}`}
-      >
+      <div className="flex w-full items-center gap-2 p-2 text-left">
         <FileText className="h-4 w-4 shrink-0 text-cyan-600 dark:text-cyan-400" />
         <div className="min-w-0 flex-1">
           <div className="text-xs font-semibold text-cyan-700 dark:text-cyan-400">
@@ -1204,17 +1199,16 @@ function HandoffBriefSection({
             </div>
           )}
         </div>
-        {hasDetails && (
-          <ChevronDown
-            className={`h-4 w-4 shrink-0 text-cyan-600 transition-transform dark:text-cyan-400 ${
-              expanded ? "rotate-180" : ""
-            }`}
-          />
-        )}
-      </button>
+      </div>
 
-      {expanded && hasDetails && (
+      {hasDetails && (
         <div className="space-y-2.5 border-t border-cyan-200 p-2.5 dark:border-cyan-800">
+          {brief.body && (
+            <div className="whitespace-pre-wrap text-xs text-slate-700 dark:text-slate-200">
+              {brief.body}
+            </div>
+          )}
+
           {brief.systemSummary && (
             <div className="text-xs">
               <div className="mb-0.5 font-semibold text-slate-600 dark:text-slate-300">

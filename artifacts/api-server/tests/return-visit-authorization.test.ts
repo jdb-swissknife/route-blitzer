@@ -14,6 +14,9 @@ d("return visit authorization and setter/closer attribution", () => {
   let setterUserId = 0;
   let closerUserId = 0;
   let alternateCloserUserId = 0;
+  let unrelatedRepUserId = 0;
+  let unrelatedWorkspaceId = 0;
+  let unrelatedTeamId = 0;
   let neighborhoodId = 0;
   let firstVisitId = 0;
   let appointmentId = 0;
@@ -77,6 +80,39 @@ d("return visit authorization and setter/closer attribution", () => {
     closerUserId = Number(users.rows.find((row) => row.username === closerUsername)!.id);
     alternateCloserUserId = Number(users.rows.find((row) => row.username === alternateCloserUsername)!.id);
 
+    const unrelatedUser = await pool.query(
+      `
+        INSERT INTO users (username, first_name, last_name, role, password_hash, must_reset)
+        VALUES ($1, 'Unrelated', 'Rep', 'rep', $2, false)
+        RETURNING id
+      `,
+      [`Unrelated Rep ${tag}`, hashPassword(password)],
+    );
+    unrelatedRepUserId = Number(unrelatedUser.rows[0].id);
+
+    const unrelatedWorkspace = await pool.query(
+      `
+        INSERT INTO workspaces (name, slug, vertical_label, country_code, state_code, timezone)
+        VALUES ($1, $2, 'Field Sales', 'US', 'GA', 'America/New_York')
+        RETURNING id
+      `,
+      [`Unrelated Workspace ${tag}`, `unrelated-${tag.toLowerCase()}`],
+    );
+    unrelatedWorkspaceId = Number(unrelatedWorkspace.rows[0].id);
+    const unrelatedTeam = await pool.query(
+      `
+        INSERT INTO teams (workspace_id, name, slug, status)
+        VALUES ($1, $2, $3, 'active')
+        RETURNING id
+      `,
+      [unrelatedWorkspaceId, `Unrelated Team ${tag}`, `unrelated-team-${tag.toLowerCase()}`],
+    );
+    unrelatedTeamId = Number(unrelatedTeam.rows[0].id);
+    await pool.query(
+      `INSERT INTO team_memberships (team_id, user_id, role, status) VALUES ($1, $2, 'rep', 'active')`,
+      [unrelatedTeamId, unrelatedRepUserId],
+    );
+
     const neighborhood = await pool.query(
       `
         INSERT INTO neighborhoods (name, city, zip, county, latitude, longitude, knock_score, score_tier)
@@ -113,7 +149,10 @@ d("return visit authorization and setter/closer attribution", () => {
     await pool.query(`DELETE FROM homes WHERE neighborhood_id = $1`, [neighborhoodId]).catch(() => {});
     await pool.query(`DELETE FROM neighborhood_assignments WHERE neighborhood_id = $1`, [neighborhoodId]).catch(() => {});
     await pool.query(`DELETE FROM neighborhoods WHERE id = $1`, [neighborhoodId]).catch(() => {});
-    await pool.query(`DELETE FROM users WHERE id = ANY($1::int[])`, [[managerUserId, setterUserId, closerUserId, alternateCloserUserId]]).catch(() => {});
+    await pool.query(`DELETE FROM team_memberships WHERE team_id = $1`, [unrelatedTeamId]).catch(() => {});
+    await pool.query(`DELETE FROM teams WHERE id = $1`, [unrelatedTeamId]).catch(() => {});
+    await pool.query(`DELETE FROM workspaces WHERE id = $1`, [unrelatedWorkspaceId]).catch(() => {});
+    await pool.query(`DELETE FROM users WHERE id = ANY($1::int[])`, [[managerUserId, setterUserId, closerUserId, alternateCloserUserId, unrelatedRepUserId]]).catch(() => {});
   });
 
   it("allows the assigned closer to create a return visit without neighborhood assignment", async () => {
@@ -211,12 +250,47 @@ d("return visit authorization and setter/closer attribution", () => {
     );
     assert.ok(tasks.rows.some((row) => row.task_type === "callback" && Number(row.source_visit_id) === returnVisitId && row.status === "open"));
 
-    const closed = await requestJson(`/api/appointments/${appointmentId}`, "PATCH", closer.cookie, {
+    // The manager takes over the close while the appointment still preserves
+    // the assigned closer. Deal attribution must record the authenticated
+    // closing actor, not simply copy appointments.closer_user_id.
+    const closed = await requestJson(`/api/appointments/${appointmentId}`, "PATCH", manager.cookie, {
       status: "closed_won",
       outcomeNotes: "Synthetic close after the return-visit tracking check.",
       dealValueCents: 425000,
     });
     assert.equal(closed.status, 200, JSON.stringify(closed.body));
+
+    const firstDealCounts = await pool.query(
+      `
+        SELECT
+          (SELECT count(*) FROM deals WHERE originating_appointment_id = $1) AS deals,
+          (SELECT count(*) FROM deal_participants dp JOIN deals d ON d.id = dp.deal_id WHERE d.originating_appointment_id = $1) AS participants,
+          (SELECT count(*) FROM job_stages WHERE appointment_id = $1 AND stage_type = 'site_survey') AS surveys
+      `,
+      [appointmentId],
+    );
+    assert.equal(Number(firstDealCounts.rows[0].deals), 1);
+    assert.equal(Number(firstDealCounts.rows[0].participants), 2);
+    assert.equal(Number(firstDealCounts.rows[0].surveys), 1);
+
+    const repeatedClose = await requestJson(`/api/appointments/${appointmentId}`, "PATCH", manager.cookie, {
+      status: "closed_won",
+      outcomeNotes: "Repeated synthetic closed-won processing.",
+      dealValueCents: 425000,
+    });
+    assert.equal(repeatedClose.status, 200, JSON.stringify(repeatedClose.body));
+    const repeatedDealCounts = await pool.query(
+      `
+        SELECT
+          (SELECT count(*) FROM deals WHERE originating_appointment_id = $1) AS deals,
+          (SELECT count(*) FROM deal_participants dp JOIN deals d ON d.id = dp.deal_id WHERE d.originating_appointment_id = $1) AS participants,
+          (SELECT count(*) FROM job_stages WHERE appointment_id = $1 AND stage_type = 'site_survey') AS surveys
+      `,
+      [appointmentId],
+    );
+    assert.equal(Number(repeatedDealCounts.rows[0].deals), 1);
+    assert.equal(Number(repeatedDealCounts.rows[0].participants), 2);
+    assert.equal(Number(repeatedDealCounts.rows[0].surveys), 1);
 
     const attributionResponse = await requestJson(`/api/appointments/${appointmentId}/attribution`, "GET", setter.cookie);
     assert.equal(attributionResponse.status, 200, JSON.stringify(attributionResponse.body));
@@ -227,6 +301,12 @@ d("return visit authorization and setter/closer attribution", () => {
     assert.equal(attributionResponse.body?.assignmentEvents?.[1]?.toCloserUserId, alternateCloserUserId);
     assert.equal(attributionResponse.body?.assignmentEvents?.[2]?.toCloserUserId, closerUserId);
     assert.ok(attributionResponse.body?.participants?.some((participant: { userId: number; role: string }) => participant.userId === setterUserId && participant.role === "setter"));
-    assert.ok(attributionResponse.body?.participants?.some((participant: { userId: number; role: string }) => participant.userId === closerUserId && participant.role === "closer"));
+    assert.ok(attributionResponse.body?.participants?.some((participant: { userId: number; role: string }) => participant.userId === managerUserId && participant.role === "closer"));
+
+    const unrelated = await login(`Unrelated Rep ${tag}`);
+    assert.equal(unrelated.status, 200);
+    assert.ok(unrelated.cookie);
+    const unrelatedAttribution = await requestJson(`/api/appointments/${appointmentId}/attribution`, "GET", unrelated.cookie!);
+    assert.equal(unrelatedAttribution.status, 404);
   });
 });

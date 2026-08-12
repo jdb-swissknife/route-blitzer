@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import {
   db,
   neighborhoodAssignmentsTable,
@@ -39,6 +39,18 @@ export interface ManagerZoneSummary {
   estimatedKnocks: number;
   neighborhoods: ZoneNeighborhoodSummary[];
   hullPolygon: number[][] | null;
+}
+
+function postgresErrorCode(error: unknown): unknown {
+  if (!error || typeof error !== "object") return undefined;
+  if ("code" in error) return (error as { code?: unknown }).code;
+  if ("cause" in error) return postgresErrorCode((error as { cause?: unknown }).cause);
+  return undefined;
+}
+
+function isMissingZoneSchemaCapability(error: unknown): boolean {
+  const code = postgresErrorCode(error);
+  return code === "42703" || code === "42P01";
 }
 
 type DbLike = Pick<typeof db, "select" | "update" | "insert" | "delete">;
@@ -208,6 +220,112 @@ export async function buildManagerZoneRows(options?: {
   }
 
   return [...zones.values()];
+}
+
+/**
+ * Compatibility reader for the pre-campaign zone schema.
+ *
+ * The supervised legacy database has zones and zone_neighborhoods, but does
+ * not yet have the newer campaign columns or zone membership history column.
+ * Keep this query limited to columns shared by both schemas so reps can still
+ * see their assigned neighborhoods while the database migration is staged.
+ */
+export async function buildLegacyCompatibleZoneRows(options?: {
+  zoneIds?: number[];
+  ownerRepUserId?: number;
+}): Promise<ManagerZoneSummary[]> {
+  const filters = [eq(zonesTable.status, "active")];
+  if (options?.zoneIds?.length) filters.push(inArray(zonesTable.id, options.zoneIds));
+  if (options?.ownerRepUserId != null) filters.push(eq(zonesTable.ownerRepUserId, options.ownerRepUserId));
+
+  const rows = await db
+    .select({
+      zoneId: zonesTable.id,
+      zoneName: zonesTable.name,
+      zoneColor: zonesTable.color,
+      planningScopeKey: zonesTable.planningScopeKey,
+      zoneStatus: zonesTable.status,
+      sortOrder: zonesTable.sortOrder,
+      ownerUserId: usersTable.id,
+      ownerUsername: usersTable.username,
+      neighborhoodId: neighborhoodsTable.id,
+      neighborhoodName: neighborhoodsTable.name,
+      zip: neighborhoodsTable.zip,
+      latitude: neighborhoodsTable.latitude,
+      longitude: neighborhoodsTable.longitude,
+      scoreTier: neighborhoodsTable.scoreTier,
+      knockScore: neighborhoodsTable.knockScore,
+      scoreBreakdown: neighborhoodsTable.scoreBreakdown,
+    })
+    .from(zonesTable)
+    .leftJoin(usersTable, eq(zonesTable.ownerRepUserId, usersTable.id))
+    .leftJoin(zoneNeighborhoodsTable, eq(zoneNeighborhoodsTable.zoneId, zonesTable.id))
+    .leftJoin(neighborhoodsTable, eq(zoneNeighborhoodsTable.neighborhoodId, neighborhoodsTable.id))
+    .where(and(...filters))
+    .orderBy(asc(zonesTable.sortOrder), desc(neighborhoodsTable.knockScore), neighborhoodsTable.name);
+
+  const zones = new Map<number, ManagerZoneSummary>();
+  for (const row of rows) {
+    const zone = zones.get(row.zoneId) ?? {
+      id: row.zoneId,
+      blitzCampaignId: null,
+      name: row.zoneName,
+      color: row.zoneColor,
+      planningScopeKey: row.planningScopeKey,
+      status: row.zoneStatus,
+      sortOrder: row.sortOrder,
+      ownerRep: row.ownerUserId && row.ownerUsername
+        ? { userId: row.ownerUserId, name: row.ownerUsername, initials: getRepInitials(row.ownerUsername) }
+        : null,
+      neighborhoodCount: 0,
+      estimatedKnocks: 0,
+      neighborhoods: [],
+      hullPolygon: null,
+    };
+
+    if (row.neighborhoodId && row.neighborhoodName) {
+      zone.neighborhoods.push({
+        id: row.neighborhoodId,
+        name: row.neighborhoodName,
+        zip: row.zip ?? "",
+        latitude: row.latitude,
+        longitude: row.longitude,
+        scoreTier: row.scoreTier ?? "skip",
+        knockScore: row.knockScore,
+        estimatedKnocks: parseEstimatedKnocksFromScoreBreakdown(row.scoreBreakdown),
+        hull: null,
+      });
+      zone.neighborhoodCount += 1;
+      zone.estimatedKnocks += zone.neighborhoods.at(-1)?.estimatedKnocks ?? 0;
+    }
+    zones.set(row.zoneId, zone);
+  }
+
+  const allNeighborhoods = [...zones.values()].flatMap((zone) => zone.neighborhoods.map((nb) => ({ id: nb.id, name: nb.name })));
+  const hullMap = getNeighborhoodHulls(allNeighborhoods);
+  for (const zone of zones.values()) {
+    for (const neighborhood of zone.neighborhoods) neighborhood.hull = hullMap.get(neighborhood.id) ?? null;
+    zone.hullPolygon = computeZoneHull(zone.neighborhoods);
+  }
+  return [...zones.values()];
+}
+
+/**
+ * Read zones using the newest shape when available, while keeping the legacy
+ * reader as an explicit compatibility path for supervised databases that have
+ * not received campaign or membership-history columns yet.
+ */
+export async function buildCompatibleManagerZoneRows(options?: {
+  zoneIds?: number[];
+  planningScopeKey?: string;
+  ownerRepUserId?: number;
+}): Promise<ManagerZoneSummary[]> {
+  try {
+    return await buildManagerZoneRows(options);
+  } catch (error) {
+    if (!isMissingZoneSchemaCapability(error)) throw error;
+    return buildLegacyCompatibleZoneRows(options);
+  }
 }
 
 export async function syncZonePrimaryAssignments(

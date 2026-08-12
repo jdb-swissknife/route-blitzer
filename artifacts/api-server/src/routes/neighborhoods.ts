@@ -8,7 +8,7 @@ import {
   type Neighborhood,
 } from "@workspace/db";
 import { zonesTable, zoneNeighborhoodsTable } from "../../../../lib/db/src/schema/zones";
-import { buildManagerZoneRows, type ManagerZoneSummary } from "../lib/zones";
+import { buildCompatibleManagerZoneRows, type ManagerZoneSummary } from "../lib/zones";
 import { getNeighborhoodHull } from "../lib/parcel-hulls";
 
 const router: IRouter = Router();
@@ -187,7 +187,10 @@ router.get("/my-zones", async (req, res): Promise<void> => {
   }
 
   const zoneIds = ownedZones.map((z) => z.id);
-  const zones = await buildManagerZoneRows({ zoneIds });
+  const zones: ManagerZoneSummary[] = await buildCompatibleManagerZoneRows({
+    zoneIds,
+    ownerRepUserId: req.userId,
+  });
   res.json({ zones });
 });
 

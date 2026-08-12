@@ -817,7 +817,10 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
     }
     await ensureDealForClosedWon({
       appointmentId: id,
-      actualCloserUserId: existing.closerUserId,
+      // The authenticated actor who submits the close is the actual closer.
+      // Keep the appointment assignment as the assigned-closer snapshot, but
+      // do not infer the closing actor from that current-state field.
+      actualCloserUserId: req.userId,
     });
   }
 
