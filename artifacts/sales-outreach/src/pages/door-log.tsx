@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { api } from "@/lib/api";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -7,9 +7,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { MapPin, ClipboardList } from "lucide-react";
 
 export default function DoorLog() {
+  const [location] = useLocation();
+  const queryCampaignId = new URLSearchParams(location.split("?")[1] ?? "").get("campaignId");
+  const campaignId = queryCampaignId && /^\d+$/.test(queryCampaignId) ? Number(queryCampaignId) : undefined;
   const { data: visits, isLoading } = useQuery({
-    queryKey: ["visits", "recent"],
-    queryFn: () => api.getVisits(),
+    queryKey: ["visits", "recent", campaignId],
+    queryFn: () => api.getVisits(undefined, campaignId),
   });
 
   return (

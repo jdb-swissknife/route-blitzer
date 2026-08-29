@@ -14,6 +14,7 @@ import {
   homeTasksTable,
   mediaTable,
   neighborhoodsTable,
+  blitzCampaignsTable,
 } from "@workspace/db";
 import { canSeeAllReps, requireAuth } from "../middlewares/local-auth";
 import { suggestionBus } from "../lib/suggestion-bus";
@@ -142,6 +143,7 @@ const ListQuery = z.object({
   from: z.iso.datetime().optional(),
   to: z.iso.datetime().optional(),
   scope: z.enum(["mine", "team"]).optional(),
+  campaignId: z.coerce.number().int().positive().optional(),
 });
 
 router.get("/appointments", async (req, res): Promise<void> => {
@@ -182,6 +184,10 @@ router.get("/appointments", async (req, res): Promise<void> => {
   if (parsed.data.to) {
     conditions.push(lte(appointmentsTable.scheduledAt, new Date(parsed.data.to)));
   }
+  if (parsed.data.campaignId) {
+    conditions.push(eq(homeVisitsTable.blitzCampaignId, parsed.data.campaignId));
+    conditions.push(eq(blitzCampaignsTable.teamId, req.teamId ?? -1));
+  }
 
   const rows = await db
     .select({
@@ -204,10 +210,12 @@ router.get("/appointments", async (req, res): Promise<void> => {
       createdByUserId: appointmentsTable.createdByUserId,
       createdAt: appointmentsTable.createdAt,
       updatedAt: appointmentsTable.updatedAt,
+      campaignId: homeVisitsTable.blitzCampaignId,
     })
     .from(appointmentsTable)
     .leftJoin(usersTable, eq(appointmentsTable.closerUserId, usersTable.id))
     .leftJoin(homeVisitsTable, eq(appointmentsTable.homeVisitId, homeVisitsTable.id))
+    .leftJoin(blitzCampaignsTable, eq(homeVisitsTable.blitzCampaignId, blitzCampaignsTable.id))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(appointmentsTable.scheduledAt));
 
@@ -256,8 +264,31 @@ router.post("/appointments", async (req, res): Promise<void> => {
     return;
   }
 
-  const closerUserId = parsed.data.closerUserId ?? null;
+  // Callback ownership defaults to the authenticated setter who logged the visit.
+  // Bookings may remain unassigned when a manager must choose the closer.
+  const closerUserId = parsed.data.closerUserId ?? (visit.outcome === "callback" ? req.userId : null);
   const scheduledAt = new Date(parsed.data.scheduledAt);
+
+  // A visit can be retried after a network interruption. Reuse its active
+  // appointment instead of creating a second calendar entry.
+  const [existingScheduledAppointment] = await db
+    .select()
+    .from(appointmentsTable)
+    .where(
+      and(
+        eq(appointmentsTable.homeVisitId, parsed.data.homeVisitId),
+        eq(appointmentsTable.status, "scheduled"),
+      ),
+    )
+    .limit(1);
+  if (existingScheduledAppointment) {
+    await db
+      .update(homeVisitsTable)
+      .set({ appointmentId: existingScheduledAppointment.id })
+      .where(eq(homeVisitsTable.id, parsed.data.homeVisitId));
+    res.status(200).json({ appointment: existingScheduledAppointment, conflict: null, idempotent: true });
+    return;
+  }
 
   // Denormalize address from visit (fallback to home) for calendar display.
   let locationAddress = visit.streetAddress;
@@ -284,6 +315,11 @@ router.post("/appointments", async (req, res): Promise<void> => {
       createdByUserId: req.userId,
     })
     .returning();
+
+  await db
+    .update(homeVisitsTable)
+    .set({ appointmentId: appt.id })
+    .where(eq(homeVisitsTable.id, parsed.data.homeVisitId));
 
   await recordAppointmentAssignment({
     appointmentId: appt.id,
@@ -708,6 +744,8 @@ const PatchBody = z.object({
    */
   dealValueCents: z.number().int().min(0).optional(),
   assignmentReason: z.string().trim().max(500).nullable().optional(),
+  handoffAcceptanceState: z.enum(["unassigned", "assigned_unconfirmed", "pending", "accepted", "declined"]).nullable().optional(),
+  handoffPreparationState: z.enum(["unavailable", "pending", "incomplete", "complete"]).nullable().optional(),
 });
 
 router.patch("/appointments/:id", async (req, res): Promise<void> => {
@@ -771,6 +809,8 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
     if (data.status !== undefined) updates.status = data.status;
     if (data.scheduledAt !== undefined) updates.scheduledAt = new Date(data.scheduledAt);
     if (data.durationMinutes !== undefined) updates.durationMinutes = data.durationMinutes;
+    if (data.handoffAcceptanceState !== undefined) updates.handoffAcceptanceState = data.handoffAcceptanceState;
+    if (data.handoffPreparationState !== undefined) updates.handoffPreparationState = data.handoffPreparationState;
   }
   // Only managers can reassign the closer.
   if (isManager && data.closerUserId !== undefined) {

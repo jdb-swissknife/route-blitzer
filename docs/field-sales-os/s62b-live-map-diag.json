@@ -1,0 +1,139 @@
+{
+  "target": "http://127.0.0.1:8099",
+  "started_at": "2026-08-29T16:39:56.300Z",
+  "street_diag": {
+    "mapExists": true,
+    "containerSize": {
+      "w": 356,
+      "h": 418
+    },
+    "canvasSize": {
+      "w": 712,
+      "h": 836,
+      "cssW": "356px",
+      "cssH": "418px"
+    },
+    "styleLoaded": true,
+    "sources": [
+      "ne2_shaded",
+      "openmaptiles",
+      "parcel-boundaries",
+      "building-footprints"
+    ],
+    "layers": [
+      "background",
+      "building",
+      "airport"
+    ],
+    "zoom": 14,
+    "center": [
+      -93.62218000000001,
+      44.912822029869716
+    ],
+    "canvasVisiblePx": "356x418",
+    "ancestors": [
+      {
+        "tag": "DIV",
+        "cls": "",
+        "w": 356,
+        "h": 418,
+        "display": "block"
+      },
+      {
+        "tag": "DIV",
+        "cls": "w-full rounded-xl overflow-hidden border border-slate-200 relative",
+        "w": 358,
+        "h": 420,
+        "display": "block"
+      },
+      {
+        "tag": "DIV",
+        "cls": "space-y-3",
+        "w": 358,
+        "h": 928,
+        "display": "block"
+      },
+      {
+        "tag": "DIV",
+        "cls": "space-y-6",
+        "w": 358,
+        "h": 891832,
+        "display": "block"
+      },
+      {
+        "tag": "MAIN",
+        "cls": "mx-auto min-w-0 max-w-7xl px-4 py-6",
+        "w": 390,
+        "h": 891880,
+        "display": "block"
+      },
+      {
+        "tag": "DIV",
+        "cls": "min-h-screen bg-slate-50 dark:bg-slate-950",
+        "w": 390,
+        "h": 891933,
+        "display": "block"
+      }
+    ],
+    "swController": true,
+    "swScript": "http://127.0.0.1:8099/sw.js",
+    "mapInstances": [
+      {
+        "cls": "maplibregl-map",
+        "w": 356,
+        "h": 418,
+        "pos": "relative",
+        "inset": "0px",
+        "childCanvasCount": 1
+      }
+    ],
+    "canvasCount": 1
+  },
+  "street_tiles": {
+    "total": 17,
+    "errors": [
+      {
+        "url": "https://tiles.openfreemap.org/styles/positron",
+        "status": "error",
+        "rid": "22469.152"
+      }
+    ]
+  },
+  "console_errors": [],
+  "satellite_pixels": {
+    "label": "satellite",
+    "w": 712,
+    "h": 836,
+    "samples": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "satellite_diag": {
+    "mapExists": true,
+    "sources": [
+      "esri-satellite",
+      "parcel-boundaries",
+      "building-footprints"
+    ],
+    "parcelLayer": true,
+    "buildingLayer": true,
+    "zoom": 14
+  },
+  "satellite_tiles": {
+    "total": 6,
+    "errors": [],
+    "sample": [
+      "200 https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/15/11798/7862",
+      "200 https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/15/11798/7861",
+      "200 https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/15/11799/7862",
+      "200 https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/15/11799/7861"
+    ]
+  },
+  "console_errors_after_satellite": [],
+  "status": "DIAGNOSTIC-COMPLETE",
+  "finished_at": "2026-08-29T16:40:12.567Z"
+}

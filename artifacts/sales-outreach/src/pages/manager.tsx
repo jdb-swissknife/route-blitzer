@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { api, type ManagerSummary, type TeamData, type TeamUser, type PendingInvite } from "@/lib/api";
 import { useSession } from "@/lib/use-session";
 import { Card } from "@/components/ui/card";
@@ -125,6 +125,7 @@ interface InviteModalProps {
 interface InviteResult {
   inviteId: number;
   username: string;
+  email: string;
   shortCode: string;
   token: string;
   expiresAt: string;
@@ -133,6 +134,7 @@ interface InviteResult {
 function InviteModal({ open, onClose, onInviteCreated, activeManagerCount }: InviteModalProps) {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [email, setEmail] = useState("");
   const [role, setRole] = useState<"rep" | "manager">("rep");
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<InviteResult | null>(null);
@@ -145,6 +147,7 @@ function InviteModal({ open, onClose, onInviteCreated, activeManagerCount }: Inv
     if (!open) {
       setFirstName("");
       setLastName("");
+      setEmail("");
       setRole("rep");
       setError(null);
       setResult(null);
@@ -166,6 +169,7 @@ function InviteModal({ open, onClose, onInviteCreated, activeManagerCount }: Inv
       const res = await api.createInvite({
         firstName: firstName.trim(),
         lastName: lastName.trim(),
+        email: email.trim().toLowerCase(),
         role,
       });
       setResult(res);
@@ -216,6 +220,7 @@ function InviteModal({ open, onClose, onInviteCreated, activeManagerCount }: Inv
                 </span>
               </p>
             </div>
+            <p className="text-xs text-emerald-700">Invite contact: {result.email}</p>
 
             <div className="space-y-3">
               <div>
@@ -305,6 +310,21 @@ function InviteModal({ open, onClose, onInviteCreated, activeManagerCount }: Inv
             </div>
 
             <div className="space-y-1.5">
+              <Label htmlFor="invite-email">Email</Label>
+              <Input
+                id="invite-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="rep@example.com"
+                maxLength={254}
+                required
+                autoComplete="email"
+              />
+              <p className="text-xs text-slate-500">Saved with the invite so the manager knows who it is for. The secure URL is still copied or sent manually.</p>
+            </div>
+
+            <div className="space-y-1.5">
               <Label htmlFor="invite-role">Role</Label>
               <Select
                 value={role}
@@ -334,7 +354,7 @@ function InviteModal({ open, onClose, onInviteCreated, activeManagerCount }: Inv
             <DialogFooter>
               <Button
                 type="submit"
-                disabled={isSubmitting || !firstName.trim() || !lastName.trim()}
+                disabled={isSubmitting || !firstName.trim() || !lastName.trim() || !email.trim()}
                 className="w-full"
               >
                 {isSubmitting ? "Creating..." : "Create invite"}
@@ -466,7 +486,7 @@ function TeamSection({ currentUserId }: { currentUserId: number }) {
         </div>
         <Button onClick={() => setInviteModalOpen(true)}>
           <UserPlus className="h-4 w-4 mr-1.5" />
-          Invite rep
+          Invite member
         </Button>
       </div>
 
@@ -1201,6 +1221,13 @@ export default function ManagerDashboard() {
   const [sinceDays, setSinceDays] = useState(0);
   const [repFilter, setRepFilter] = useState("");
   const { session } = useSession();
+  const [location] = useLocation();
+  const activeCampaignQuery = useQuery({ queryKey: ["active-campaign"], queryFn: api.getActiveCampaign, enabled: session !== null });
+  const queryCampaignId = new URLSearchParams(location.split("?")[1] ?? "").get("campaignId");
+  const campaignId = queryCampaignId && /^\d+$/.test(queryCampaignId)
+    ? Number(queryCampaignId)
+    : activeCampaignQuery.data?.campaign?.id ?? undefined;
+  const campaignContextReady = Boolean((queryCampaignId && /^\d+$/.test(queryCampaignId)) || activeCampaignQuery.isSuccess);
 
   const since = useMemo(() => {
     if (sinceDays === 0) return undefined;
@@ -1210,11 +1237,13 @@ export default function ManagerDashboard() {
   }, [sinceDays]);
 
   const { data: summary, isLoading } = useQuery({
-    queryKey: ["manager-summary", since, repFilter],
+    queryKey: ["manager-summary", since, repFilter, campaignId],
     queryFn: () => api.getManagerSummary({
       since: since || undefined,
       repName: repFilter || undefined,
+      campaignId,
     }),
+    enabled: session !== null && campaignContextReady,
   });
 
   // Always load team data so rep filter excludes deactivated users on the overview tab
@@ -1233,7 +1262,7 @@ export default function ManagerDashboard() {
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Manager Dashboard</h1>
-          <p className="text-sm text-slate-500 mt-1">Big-picture view across all areas and reps.</p>
+          <p className="text-sm text-slate-500 mt-1">{activeCampaignQuery.data?.campaign?.name ?? "Campaign"} performance across areas and reps.</p>
         </div>
         <Skeleton className="h-24 w-full" />
         <Skeleton className="h-48 w-full" />
@@ -1263,7 +1292,7 @@ export default function ManagerDashboard() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Manager Dashboard</h1>
           <p className="text-sm text-slate-500 mt-1">
-            Field performance across all areas and reps.
+            Field performance for {activeCampaignQuery.data?.campaign?.name ?? "this campaign"}.
           </p>
         </div>
 

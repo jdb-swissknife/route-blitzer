@@ -37,6 +37,7 @@ export type MarketConfig = {
     publicBaseUrl: string;
     publicApiBaseUrl: string;
     coachUrl: string;
+    defaultCampaignId: number | null;
   };
   team: {
     customerName: string;
@@ -105,9 +106,10 @@ export const routeEricaMarketConfig: MarketConfig = {
     templateName: "Market Route OS",
     tagline: "D2D HVAC route planning",
     sourceParam: "route-blitzer",
-    publicBaseUrl: "https://route-erica.trustmvs.com",
-    publicApiBaseUrl: "https://route-erica.trustmvs.com/api",
+    publicBaseUrl: "https://route-blitzer.trustmvs.com",
+    publicApiBaseUrl: "https://route-blitzer.trustmvs.com/api",
     coachUrl: "https://jdb-swissknife.github.io/sales-team-training/",
+    defaultCampaignId: null,
   },
   team: {
     customerName: "Route Erica",
@@ -232,6 +234,86 @@ export const routeEricaMarketConfig: MarketConfig = {
     logPath: "/var/log/route-blitzer.log",
   },
 };
+
+/**
+ * The Toledo pilot is a separate campaign-first surface on the same
+ * application. Keep the legacy Atlanta configuration available for
+ * route-erica.trustmvs.com, but do not make the external Toledo test inherit
+ * its HVAC/Atlanta defaults.
+ */
+export const toledoSolarMarketConfig: MarketConfig = {
+  app: {
+    productName: "Route Blitzer",
+    templateName: "Toledo Solar Blitz",
+    tagline: "Toledo Solar field territory and follow-up",
+    sourceParam: "toledo-solar-blitz",
+    publicBaseUrl: "https://route-blitzer.trustmvs.com",
+    publicApiBaseUrl: "https://route-blitzer.trustmvs.com/api",
+    coachUrl: "https://jdb-swissknife.github.io/sales-team-training/",
+    defaultCampaignId: 191,
+  },
+  team: {
+    customerName: "Toledo Solar",
+    salesTeamName: "Toledo Solar Blitz",
+    defaultManagerName: "John Bird and Erica Torres",
+  },
+  geography: {
+    marketSlug: "toledo-solar-blitz",
+    city: "Toledo",
+    state: "OH",
+    counties: ["Synthetic"],
+    targetZipCodes: ["43551"],
+    defaultMapCenter: { latitude: 41.6528, longitude: -83.5379, zoom: 13 },
+  },
+  vertical: {
+    key: "solar",
+    label: "Solar",
+    doorMotion: "solar-first qualification at the door",
+    inspectionCta: "solar consultation",
+    conditionSubjectLabel: "solar fit",
+  },
+  data: {
+    rootDir: "data/toledo-solar-blitz",
+    parcelDir: "data/parcel-subdivision-pilot",
+    acsDir: "data/acs-tract-data",
+    permitDir: "data/toledo-solar-blitz",
+    auditDir: "docs/markets/toledo-solar-blitz",
+    sourcePolicy:
+      "Synthetic Toledo campaign data only. Solar is primary; HVAC is offer-only. Scores remain hidden until verified solar targeting inputs exist.",
+  },
+  scoring: {
+    modelName: "synthetic-hidden",
+    displayName: "Scores hidden for synthetic pilot",
+    scoreBands: {
+      priority: { min: 0, label: "Hidden" },
+      strong: { min: 0, label: "Hidden" },
+      backup: { min: 0, label: "Hidden" },
+      skip: { min: 0, label: "Hidden" },
+    },
+    factors: [],
+  },
+  features: {
+    zonePlanning: true,
+    visitLogging: true,
+    appointments: true,
+    jobPipeline: true,
+    coaching: true,
+    trainingLink: true,
+  },
+  deploymentDefaults: {
+    hostname: "route-blitzer.trustmvs.com",
+    databaseName: "route_blitzer_blitz_test",
+    suggestedPort: 8099,
+    supervisorName: "route-blitzer-supervise",
+    logPath: "/var/log/route-blitzer.log",
+  },
+};
+
+function runtimeHostname(): string {
+  if (typeof globalThis !== "object" || !("location" in globalThis)) return "";
+  const runtime = globalThis as { location?: { hostname?: string } };
+  return runtime.location?.hostname ?? "";
+}
 
 export const marketConfig = routeEricaMarketConfig;
 

@@ -11,6 +11,7 @@ import {
   getCampaignDetail,
   listCampaigns,
   previewCampaign,
+  releasePilotCampaign,
   transitionCampaignStatus,
   updateCampaign,
   type CampaignContext,
@@ -53,11 +54,23 @@ const CreateBody = z.object({
   products: z.array(ProductSchema),
   teamMembershipIds: z.array(z.number().int()),
   targetDoorsPerRepDay: z.number().int().nullable().optional(),
+  qualificationProfile: z.enum(["all_residential", "detached_residential"]).optional(),
+  marketCity: z.string().nullable().optional(),
+  marketStateCode: z.string().nullable().optional(),
+  pilotMode: z.boolean().optional(),
+  targetingMode: z.enum(["scored", "unscored_neutral"]).optional(),
   teamId: z.number().int().optional(),
 });
 const PatchBody = CreateBody.partial().omit({ teamId: true });
 const IdParams = z.object({ id: z.coerce.number().int().positive() });
 const ActivationBody = z.object({ acknowledgedWarningKeys: z.array(z.string()).default([]) });
+const PilotReleaseBody = z.object({
+  acknowledgement: z.object({
+    kind: z.literal("pilot_release"),
+    accepted: z.literal(true),
+    reason: z.string().min(10).max(1000),
+  }),
+});
 const ZoneParams = z.object({ id: z.coerce.number().int().positive(), zoneId: z.coerce.number().int().positive() });
 const ZoneCreateBody = z.object({
   name: z.string(),
@@ -290,7 +303,7 @@ router.post("/blitz-campaigns", requireTeamManager, async (req: Request, res: Re
       throw new CampaignError("teamId must match the authenticated session team", 403, "TEAM_SCOPE_VIOLATION");
     }
     const campaign = await createCampaign(context, parsed.data);
-    res.status(201).json({ campaign });
+    res.status(campaign.idempotent ? 200 : 201).json({ campaign, idempotent: campaign.idempotent });
   } catch (error) {
     sendError(res, error);
   }
@@ -383,6 +396,20 @@ router.post("/blitz-campaigns/:id/activate", requireTeamManager, async (req: Req
   }
   try {
     res.json({ campaign: await activateCampaign(contextFromRequest(req), params.data.id, body.data.acknowledgedWarningKeys) });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.post("/blitz-campaigns/:id/release-pilot", requireTeamManager, async (req: Request, res: Response): Promise<void> => {
+  const params = IdParams.safeParse(req.params);
+  const body = PilotReleaseBody.safeParse(req.body ?? {});
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: body.success ? "Valid campaign id is required" : body.error.message, code: "PILOT_RELEASE_VALIDATION_FAILED" });
+    return;
+  }
+  try {
+    res.json({ campaign: await releasePilotCampaign(contextFromRequest(req), params.data.id, body.data.acknowledgement) });
   } catch (error) {
     sendError(res, error);
   }

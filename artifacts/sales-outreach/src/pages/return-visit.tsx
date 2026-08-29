@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRoute } from "wouter";
 import { ArrowLeft, CalendarClock, CheckCircle2, FileText, MapPin, Phone, Play, UserRound } from "lucide-react";
@@ -107,6 +107,8 @@ export default function ReturnVisitPage() {
   const [nextActionDate, setNextActionDate] = useState("");
   const [captureMode, setCaptureMode] = useState<"full" | "key" | "private" | "notes">("full");
   const [pendingConversation, setPendingConversation] = useState<PendingConversation | null>(null);
+  const [recordingConsentConfirmed, setRecordingConsentConfirmed] = useState(false);
+  const clientRequestIdRef = useRef<string>(crypto.randomUUID());
   const [saving, setSaving] = useState(false);
   const [savedVisitId, setSavedVisitId] = useState<number | null>(null);
   const [captureStatus, setCaptureStatus] = useState<string | null>(null);
@@ -129,6 +131,7 @@ export default function ReturnVisitPage() {
     try {
       const dollars = Number.parseFloat(dealValue);
       const visit = await api.createVisit({
+        clientRequestId: clientRequestIdRef.current,
         neighborhoodId: brief.home?.neighborhoodId ?? brief.appointment.sourceNeighborhoodId ?? 0,
         appointmentId,
         streetAddress: brief.home?.displayAddress ?? brief.appointment.locationAddress,
@@ -210,7 +213,7 @@ export default function ReturnVisitPage() {
         <p className="mt-1 text-sm text-slate-500">Keep the conversation focused. Complete the checklist from what was actually observed; unknown information stays unknown.</p>
         {!savedVisitId ? <div className="mt-4 space-y-4">
           <div><Label className="text-sm font-medium">Conversation capture</Label><div className="mt-2 grid gap-2 sm:grid-cols-4">{(["full", "key", "private", "notes"] as const).map((mode) => <button key={mode} type="button" onClick={() => setCaptureMode(mode)} className={`rounded-lg border p-3 text-left text-sm ${captureMode === mode ? "border-emerald-500 bg-emerald-50 text-emerald-800" : "border-slate-200 text-slate-600"}`}><strong className="block capitalize">{mode === "full" ? "Full conversation" : mode === "key" ? "Key moment" : mode === "private" ? "Private recap" : "Notes only"}</strong><span className="mt-1 block text-xs">{mode === "full" ? "Use when permission is confirmed." : mode === "key" ? "Objection, commitment, or close." : mode === "private" ? "Rep-only post-visit recap." : "No audio required."}</span></button>)}</div></div>
-          {captureMode !== "notes" && <div className="rounded-lg border border-emerald-100 bg-emerald-50/60 p-3"><p className="mb-2 text-xs text-slate-600">Recording is explicit. Stop and restart are available; the recording stays local until this visit is saved.</p><ConversationRecorder onReady={setPendingConversation} /></div>}
+          {captureMode !== "notes" && <div className="rounded-lg border border-emerald-100 bg-emerald-50/60 p-3"><label className="mb-3 flex items-start gap-2 text-xs text-slate-700"><input type="checkbox" checked={recordingConsentConfirmed} onChange={(event) => setRecordingConsentConfirmed(event.target.checked)} className="mt-0.5 h-4 w-4 accent-emerald-600" /><span>I confirm recording permission was obtained, or this is a private rep-only recap recorded after the customer interaction.</span></label><p className="mb-2 text-xs text-slate-600">Recording is explicit. Stop and restart are available; the recording stays local until this visit is saved.</p><ConversationRecorder onReady={setPendingConversation} consentConfirmed={recordingConsentConfirmed} /></div>}
           <div><Label className="text-sm font-medium">Checklist and evidence</Label><Textarea className="mt-1" rows={4} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Decision-maker present, prior concern confirmed, new information, customer/rep promises…" /></div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div><Label className="text-sm">Outcome</Label><select className="mt-1 min-h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm" value={outcome ?? ""} onChange={(event) => setOutcome(event.target.value as ReturnVisitOutcome)}><option value="">Select one…</option>{OUTCOMES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select><p className="mt-1 text-xs text-slate-500">{OUTCOMES.find((item) => item.value === outcome)?.description ?? "One explicit outcome is required."}</p></div>

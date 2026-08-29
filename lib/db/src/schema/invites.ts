@@ -12,6 +12,8 @@ export const invitesTable = pgTable("invites", {
   shortCode: text("short_code").notNull().unique(),
   firstName: text("first_name").notNull(),
   lastName: text("last_name").notNull(),
+  /** Destination/contact email captured by the manager; delivery may be manual. */
+  email: text("email"),
   role: text("role").notNull(), // 'manager' | 'rep'
   /** New invites are issued from the authenticated manager's canonical team. */
   teamId: integer("team_id").references(() => teamsTable.id, { onDelete: "set null" }),

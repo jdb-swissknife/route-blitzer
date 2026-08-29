@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, desc, eq, exists, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, exists, isNull, or, sql } from "drizzle-orm";
 import {
   db,
   homeTasksTable,
@@ -7,6 +7,7 @@ import {
   homesTable,
   neighborhoodAssignmentsTable,
   neighborhoodsTable,
+  blitzCampaignsTable,
 } from "@workspace/db";
 import { canSeeAllReps } from "../middlewares/local-auth";
 
@@ -16,8 +17,9 @@ const STATUS_ORDER: Record<string, number> = {
   callback_due: 0,
   booked: 1,
   retry_not_home: 2,
-  to_knock: 3,
-  not_interested: 4,
+  unreviewed: 3,
+  to_knock: 4,
+  not_interested: 5,
 };
 
 router.get("/homes", async (req, res): Promise<void> => {
@@ -26,6 +28,11 @@ router.get("/homes", async (req, res): Promise<void> => {
     : undefined;
   const status = typeof req.query.status === "string" ? req.query.status : undefined;
   const repName = typeof req.query.repName === "string" ? req.query.repName : undefined;
+  const campaignId = req.query.campaignId ? Number(req.query.campaignId) : undefined;
+  if (campaignId !== undefined && (!Number.isInteger(campaignId) || campaignId <= 0)) {
+    res.status(400).json({ error: "campaignId must be a positive integer" });
+    return;
+  }
 
   // Role-based scoping: reps see all homes in neighborhoods they are actively
   // assigned to, including homes nobody has visited yet. The previous
@@ -52,16 +59,39 @@ router.get("/homes", async (req, res): Promise<void> => {
 
   const conditions = [];
   if (neighborhoodId != null) conditions.push(eq(homesTable.neighborhoodId, neighborhoodId));
-  if (status) conditions.push(eq(homesTable.currentStatus, status));
+  if (status) conditions.push(sql`coalesce(${homesTable.statusOverride}, ${homesTable.currentStatus}) = ${status}`);
   if (homeScopeCondition) conditions.push(homeScopeCondition);
+  if (campaignId !== undefined) {
+    conditions.push(or(
+      eq(homesTable.blitzCampaignId, campaignId),
+      exists(
+        db
+          .select({ id: homeVisitsTable.id })
+          .from(homeVisitsTable)
+          .innerJoin(blitzCampaignsTable, eq(homeVisitsTable.blitzCampaignId, blitzCampaignsTable.id))
+          .where(and(
+            eq(homeVisitsTable.homeId, homesTable.id),
+            eq(homeVisitsTable.blitzCampaignId, campaignId),
+            eq(blitzCampaignsTable.teamId, req.teamId ?? -1),
+          )),
+      ),
+    ));
+  }
 
   const homes = await db
     .select({
       id: homesTable.id,
       neighborhoodId: homesTable.neighborhoodId,
+      blitzCampaignId: homesTable.blitzCampaignId,
       displayAddress: homesTable.displayAddress,
+      fullAddress: sql<string>`concat_ws(', ', ${homesTable.displayAddress}, ${neighborhoodsTable.city}, concat_ws(' ', (SELECT state_code FROM blitz_campaign_regions WHERE blitz_campaign_id = ${homesTable.blitzCampaignId} AND region_value = ${neighborhoodsTable.zip} LIMIT 1), ${neighborhoodsTable.zip}))`,
       normalizedAddress: homesTable.normalizedAddress,
-      currentStatus: homesTable.currentStatus,
+      currentStatus: sql<string>`coalesce(${homesTable.statusOverride}, ${homesTable.currentStatus})`,
+      derivedStatus: homesTable.currentStatus,
+      statusOverride: homesTable.statusOverride,
+      statusOverrideAt: homesTable.statusOverrideAt,
+      statusOverrideByUserId: homesTable.statusOverrideByUserId,
+      statusOverrideReason: homesTable.statusOverrideReason,
       currentStatusUpdatedAt: homesTable.currentStatusUpdatedAt,
       lastVisitedAt: homesTable.lastVisitedAt,
       lastOutcome: homesTable.lastOutcome,
@@ -73,9 +103,26 @@ router.get("/homes", async (req, res): Promise<void> => {
       heareEligible: homesTable.heareEligible,
       hasGas: homesTable.hasGas,
       hvacAge: homesTable.hvacAge,
+      productContext: homesTable.productContext,
+      solarDisposition: homesTable.solarDisposition,
+      doorContactObservation: homesTable.doorContactObservation,
+      solarPitchStatus: homesTable.solarPitchStatus,
+      homeownerStatus: homesTable.homeownerStatus,
+      hoaStatus: homesTable.hoaStatus,
+      financingReadiness: homesTable.financingReadiness,
+      shadeConcern: homesTable.shadeConcern,
+      propertyType: homesTable.propertyType,
       latitude: homesTable.latitude,
       longitude: homesTable.longitude,
       parcelId: homesTable.parcelId,
+      parcelBoundary: homesTable.parcelBoundary,
+      buildingBoundary: homesTable.buildingBoundary,
+      buildingSourceLabel: homesTable.buildingSourceLabel,
+      buildingSourceVersion: homesTable.buildingSourceVersion,
+      buildingMatchMethod: homesTable.buildingMatchMethod,
+      buildingMatchDistanceMeters: homesTable.buildingMatchDistanceMeters,
+      buildingMatchConfidence: homesTable.buildingMatchConfidence,
+      buildingMatchStatus: homesTable.buildingMatchStatus,
       ownerName: homesTable.ownerName,
       notesSummary: homesTable.notesSummary,
       neighborhoodName: neighborhoodsTable.name,
@@ -96,7 +143,22 @@ router.get("/homes", async (req, res): Promise<void> => {
       createdAt: homeTasksTable.createdAt,
     })
     .from(homeTasksTable)
-    .where(eq(homeTasksTable.status, "open"))
+    .where(and(
+      eq(homeTasksTable.status, "open"),
+      campaignId === undefined
+        ? sql`true`
+        : exists(
+            db
+              .select({ id: homeVisitsTable.id })
+              .from(homeVisitsTable)
+              .innerJoin(blitzCampaignsTable, eq(homeVisitsTable.blitzCampaignId, blitzCampaignsTable.id))
+              .where(and(
+                eq(homeVisitsTable.id, homeTasksTable.sourceVisitId),
+                eq(homeVisitsTable.blitzCampaignId, campaignId),
+                eq(blitzCampaignsTable.teamId, req.teamId ?? -1),
+              )),
+          ),
+    ))
     .orderBy(homeTasksTable.dueAt, desc(homeTasksTable.createdAt));
 
   const taskMap = new Map<number, (typeof openTasks)[number][]>();
@@ -130,6 +192,11 @@ router.get("/homes", async (req, res): Promise<void> => {
 
 router.get("/homes/:id", async (req, res): Promise<void> => {
   const id = parseInt(req.params.id);
+  const campaignId = req.query.campaignId ? Number(req.query.campaignId) : undefined;
+  if (campaignId !== undefined && (!Number.isInteger(campaignId) || campaignId <= 0)) {
+    res.status(400).json({ error: "campaignId must be a positive integer" });
+    return;
+  }
   if (!Number.isInteger(id) || id <= 0) {
     res.status(400).json({ error: "Invalid id" });
     return;
@@ -139,9 +206,16 @@ router.get("/homes/:id", async (req, res): Promise<void> => {
     .select({
       id: homesTable.id,
       neighborhoodId: homesTable.neighborhoodId,
+      blitzCampaignId: homesTable.blitzCampaignId,
       displayAddress: homesTable.displayAddress,
+      fullAddress: sql<string>`concat_ws(', ', ${homesTable.displayAddress}, ${neighborhoodsTable.city}, concat_ws(' ', (SELECT state_code FROM blitz_campaign_regions WHERE blitz_campaign_id = ${homesTable.blitzCampaignId} AND region_value = ${neighborhoodsTable.zip} LIMIT 1), ${neighborhoodsTable.zip}))`,
       normalizedAddress: homesTable.normalizedAddress,
-      currentStatus: homesTable.currentStatus,
+      currentStatus: sql<string>`coalesce(${homesTable.statusOverride}, ${homesTable.currentStatus})`,
+      derivedStatus: homesTable.currentStatus,
+      statusOverride: homesTable.statusOverride,
+      statusOverrideAt: homesTable.statusOverrideAt,
+      statusOverrideByUserId: homesTable.statusOverrideByUserId,
+      statusOverrideReason: homesTable.statusOverrideReason,
       currentStatusUpdatedAt: homesTable.currentStatusUpdatedAt,
       lastVisitedAt: homesTable.lastVisitedAt,
       lastOutcome: homesTable.lastOutcome,
@@ -153,9 +227,26 @@ router.get("/homes/:id", async (req, res): Promise<void> => {
       heareEligible: homesTable.heareEligible,
       hasGas: homesTable.hasGas,
       hvacAge: homesTable.hvacAge,
+      productContext: homesTable.productContext,
+      solarDisposition: homesTable.solarDisposition,
+      doorContactObservation: homesTable.doorContactObservation,
+      solarPitchStatus: homesTable.solarPitchStatus,
+      homeownerStatus: homesTable.homeownerStatus,
+      hoaStatus: homesTable.hoaStatus,
+      financingReadiness: homesTable.financingReadiness,
+      shadeConcern: homesTable.shadeConcern,
+      propertyType: homesTable.propertyType,
       latitude: homesTable.latitude,
       longitude: homesTable.longitude,
       parcelId: homesTable.parcelId,
+      parcelBoundary: homesTable.parcelBoundary,
+      buildingBoundary: homesTable.buildingBoundary,
+      buildingSourceLabel: homesTable.buildingSourceLabel,
+      buildingSourceVersion: homesTable.buildingSourceVersion,
+      buildingMatchMethod: homesTable.buildingMatchMethod,
+      buildingMatchDistanceMeters: homesTable.buildingMatchDistanceMeters,
+      buildingMatchConfidence: homesTable.buildingMatchConfidence,
+      buildingMatchStatus: homesTable.buildingMatchStatus,
       ownerName: homesTable.ownerName,
       notesSummary: homesTable.notesSummary,
       neighborhoodName: neighborhoodsTable.name,
@@ -168,6 +259,23 @@ router.get("/homes/:id", async (req, res): Promise<void> => {
   if (!home) {
     res.status(404).json({ error: "Home not found" });
     return;
+  }
+
+  if (campaignId !== undefined && home.blitzCampaignId !== campaignId) {
+    const [campaignVisit] = await db
+      .select({ id: homeVisitsTable.id })
+      .from(homeVisitsTable)
+      .innerJoin(blitzCampaignsTable, eq(homeVisitsTable.blitzCampaignId, blitzCampaignsTable.id))
+      .where(and(
+        eq(homeVisitsTable.homeId, id),
+        eq(homeVisitsTable.blitzCampaignId, campaignId),
+        eq(blitzCampaignsTable.teamId, req.teamId ?? -1),
+      ))
+      .limit(1);
+    if (!campaignVisit) {
+      res.status(404).json({ error: "Home not found in this campaign" });
+      return;
+    }
   }
 
   // A rep may view a home when assigned to its neighborhood. Do not use
@@ -207,12 +315,32 @@ router.get("/homes/:id", async (req, res): Promise<void> => {
     db
       .select()
       .from(homeTasksTable)
-      .where(and(eq(homeTasksTable.homeId, id), taskRepCondition ?? sql`true`))
+      .where(and(
+        eq(homeTasksTable.homeId, id),
+        taskRepCondition ?? sql`true`,
+        campaignId === undefined
+          ? sql`true`
+          : exists(
+              db
+                .select({ id: homeVisitsTable.id })
+                .from(homeVisitsTable)
+                .innerJoin(blitzCampaignsTable, eq(homeVisitsTable.blitzCampaignId, blitzCampaignsTable.id))
+                .where(and(
+                  eq(homeVisitsTable.id, homeTasksTable.sourceVisitId),
+                  eq(homeVisitsTable.blitzCampaignId, campaignId),
+                  eq(blitzCampaignsTable.teamId, req.teamId ?? -1),
+                )),
+            ),
+      ))
       .orderBy(homeTasksTable.dueAt, desc(homeTasksTable.createdAt)),
     db
       .select()
       .from(homeVisitsTable)
-      .where(and(eq(homeVisitsTable.homeId, id), visitRepCondition ?? sql`true`))
+      .where(and(
+        eq(homeVisitsTable.homeId, id),
+        visitRepCondition ?? sql`true`,
+        campaignId === undefined ? sql`true` : eq(homeVisitsTable.blitzCampaignId, campaignId),
+      ))
       .orderBy(desc(homeVisitsTable.visitedAt)),
   ]);
 

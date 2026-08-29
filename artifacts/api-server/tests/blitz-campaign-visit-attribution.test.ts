@@ -149,7 +149,8 @@ d("campaign visit attribution and summary", () => {
     assert.equal(rep.status, 200);
     assert.ok(rep.cookie);
 
-    const created = await requestJson("/api/visits", "POST", rep.cookie!, {
+    const retrySafePayload = {
+      clientRequestId: crypto.randomUUID(),
       neighborhoodId: targetNeighborhoodId,
       outcome: "callback",
       streetAddress: "100 Slice 6 Main St",
@@ -161,7 +162,8 @@ d("campaign visit attribution and summary", () => {
         { productId: productIds.hvac, interestLevel: "high", result: "callback" },
         { productId: productIds.solar, interestLevel: "medium", result: "interested" },
       ],
-    });
+    };
+    const created = await requestJson("/api/visits", "POST", rep.cookie!, retrySafePayload);
     assert.equal(created.status, 201, JSON.stringify(created.body));
     targetVisitId = Number(created.body?.id);
     assert.ok(targetVisitId > 0);
@@ -169,6 +171,12 @@ d("campaign visit attribution and summary", () => {
     assert.equal(Number(visitRow.rows[0].blitz_campaign_id), campaignId, "server context must override/ignore client campaign ids");
     const interests = await pool.query(`SELECT product_id FROM home_visit_products WHERE home_visit_id = $1 ORDER BY product_id`, [targetVisitId]);
     assert.deepEqual(interests.rows.map((row) => Number(row.product_id)), [productIds.hvac, productIds.solar].sort((a, b) => a - b));
+    const retry = await requestJson("/api/visits", "POST", rep.cookie!, retrySafePayload);
+    assert.equal(retry.status, 200, JSON.stringify(retry.body));
+    assert.equal(retry.body?.idempotent, true);
+    assert.equal(Number(retry.body?.id), targetVisitId);
+    const retryCount = await pool.query(`SELECT count(*) AS visits FROM home_visits WHERE client_request_id = $1`, [retrySafePayload.clientRequestId]);
+    assert.equal(Number(retryCount.rows[0].visits), 1);
 
     const edited = await requestJson(`/api/visits/${targetVisitId}`, "PUT", rep.cookie!, {
       productInterests: [{ productId: productIds.hvac, interestLevel: "low", result: "interested" }],

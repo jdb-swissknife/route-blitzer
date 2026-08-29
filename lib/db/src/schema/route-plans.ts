@@ -24,6 +24,7 @@ export const routePlansTable = pgTable(
     /** Denormalized lookup for owner identity; derived from teamMembershipId. */
     repUserId: integer("rep_user_id").references(() => usersTable.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
   },
   (t) => [
     index("route_plans_campaign_date_idx").on(t.blitzCampaignId, t.routeDate),
@@ -52,6 +53,7 @@ export const routePlanNeighborhoodsTable = pgTable("route_plan_neighborhoods", {
 export const insertRoutePlanSchema = createInsertSchema(routePlansTable).omit({
   id: true,
   createdAt: true,
+  updatedAt: true,
 });
 export type InsertRoutePlan = z.infer<typeof insertRoutePlanSchema>;
 export type RoutePlan = typeof routePlansTable.$inferSelect;

@@ -39,12 +39,37 @@ app.use(express.urlencoded({ extended: true }));
 // per-route requireAuth middleware does that.
 app.use("/api", clerkContext);
 
+app.post("/api/client-errors", (req, res): void => {
+  const body = req.body as Record<string, unknown>;
+  logger.error({
+    clientError: {
+      kind: typeof body.kind === "string" ? body.kind.slice(0, 80) : "unknown",
+      message: typeof body.message === "string" ? body.message.slice(0, 2000) : "Unknown client error",
+      stack: typeof body.stack === "string" ? body.stack.slice(0, 4000) : undefined,
+      href: typeof body.href === "string" ? body.href.slice(0, 500) : undefined,
+      userAgent: typeof body.userAgent === "string" ? body.userAgent.slice(0, 500) : undefined,
+    },
+  }, "Route Blitzer client error");
+  res.status(204).end();
+});
+
 app.use("/api", router);
 
 // Serve frontend static files in production
 const publicDir = path.resolve(__dirname, "../../sales-outreach/dist/public");
 if (fs.existsSync(publicDir)) {
-  app.use(express.static(publicDir));
+  app.use(express.static(publicDir, {
+    setHeaders(res, filePath) {
+      const fileName = path.basename(filePath);
+      if (["sw.js", "registerSW.js", "index.html", "manifest.webmanifest"].includes(fileName)) {
+        res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+        res.setHeader("CDN-Cache-Control", "no-store");
+        res.setHeader("Cloudflare-CDN-Cache-Control", "no-store");
+        res.setHeader("Pragma", "no-cache");
+        res.setHeader("Expires", "0");
+      }
+    },
+  }));
   // SPA fallback: non-API GET routes serve index.html
   app.use((req, res, next) => {
     if (req.method === "GET" && !req.path.startsWith("/api/")) {

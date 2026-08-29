@@ -63,6 +63,11 @@ d("campaign-scoped route generation", () => {
       { id: 1, targetId: 1, name: "A", latitude: 33.45, longitude: -82.05, combinedScore: 90, scoreTier: "priority", scoreBreakdown: null },
     ], { latitude: 33.46, longitude: -82.04 });
     assert.deepEqual(ordered.map((candidate) => candidate.id), [1, 2], "route ordering must be deterministic");
+    const neutral = routeMod.orderCampaignCandidates([
+      { id: 2, targetId: 2, name: "Beta", latitude: 33.5, longitude: -82, combinedScore: 99, scoreTier: "priority", scoreBreakdown: null },
+      { id: 1, targetId: 1, name: "Alpha", latitude: 33.45, longitude: -82.05, combinedScore: 1, scoreTier: "skip", scoreBreakdown: null },
+    ], undefined, false);
+    assert.deepEqual(neutral.map((candidate) => candidate.id), [1, 2], "hidden-score campaigns must use neutral ordering");
 
     const workspace = await pool.query(
       `INSERT INTO workspaces (name, slug, country_code, timezone) VALUES ($1, $2, 'US', 'America/New_York') RETURNING id`,

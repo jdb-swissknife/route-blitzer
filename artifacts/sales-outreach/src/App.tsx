@@ -1,4 +1,5 @@
 import { Switch, Route, Redirect, Router as WouterRouter, useLocation } from "wouter";
+import { Component, type ErrorInfo, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -18,9 +19,43 @@ import JobsPage from "@/pages/jobs";
 import TeamRosterPage from "@/pages/team-roster";
 import CampaignsPage, { CampaignBuilderPage, CampaignDetailPage } from "@/pages/campaigns";
 import ReturnVisitPage from "@/pages/return-visit";
+import KnowledgeCapturesPage from "@/pages/knowledge-captures";
 import { useSession } from "@/lib/use-session";
+import { marketConfig } from "@workspace/market-config";
 
 const queryClient = new QueryClient();
+const defaultAppPath = marketConfig.app.defaultCampaignId
+  ? "/toledo-territory"
+  : "/campaigns";
+
+class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state: { error: Error | null } = { error: null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  componentDidCatch(error: Error, _errorInfo: ErrorInfo) {
+    console.error("Route Blitzer render error", error);
+  }
+
+  render() {
+    if (!this.state.error) return this.props.children;
+
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 text-slate-900">
+        <div className="w-full max-w-lg rounded-2xl border border-red-200 bg-white p-6 shadow-sm">
+          <h1 className="text-lg font-semibold">Route Blitzer could not render this view</h1>
+          <p className="mt-2 text-sm text-slate-600">Your campaign data is still safe. Reload the view, or send this diagnostic detail to the manager.</p>
+          <pre className="mt-4 max-h-40 overflow-auto rounded-lg bg-slate-100 p-3 text-xs text-red-800">{this.state.error.message}</pre>
+          <button type="button" onClick={() => window.location.reload()} className="mt-4 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800">
+            Reload Route Blitzer
+          </button>
+        </div>
+      </div>
+    );
+  }
+}
 
 function AuthenticatedApp() {
   const { session } = useSession();
@@ -36,14 +71,20 @@ function AuthenticatedApp() {
     <Layout>
       <Switch>
         <Route path="/">
-          <Redirect to="/territory" />
+          <Redirect to={defaultAppPath} />
         </Route>
         <Route path="/daily-route" component={DailyRoute} />
-        <Route path="/territory" component={Territory} />
+        <Route path="/toledo-territory">
+          <Territory forcedCampaignId={marketConfig.app.defaultCampaignId ?? undefined} />
+        </Route>
+        <Route path="/territory">
+          <Territory />
+        </Route>
         <Route path="/neighborhoods/:id" component={NeighborhoodDetail} />
         <Route path="/board" component={RepBoard} />
         <Route path="/calendar" component={CalendarPage} />
         <Route path="/appointments/:id/return" component={ReturnVisitPage} />
+        <Route path="/knowledge-captures" component={KnowledgeCapturesPage} />
         <Route path="/jobs" component={JobsPage} />
         <Route path="/coaching" component={CoachingPage} />
         <Route path="/manager" component={ManagerDashboard} />
@@ -101,7 +142,7 @@ function App() {
               <Redirect to="/" />
             </Route>
             <Route>
-              <AuthenticatedApp />
+              <AppErrorBoundary><AuthenticatedApp /></AppErrorBoundary>
             </Route>
           </Switch>
           <Toaster />

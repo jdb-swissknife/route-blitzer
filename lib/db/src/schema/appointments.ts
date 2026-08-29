@@ -28,6 +28,10 @@ export const appointmentsTable = pgTable(
     durationMinutes: integer("duration_minutes").notNull().default(90),
     /** scheduled | completed | cancelled | no_show | rescheduled | closed_won | lost */
     status: text("status").notNull().default("scheduled"),
+    /** Explicit closer handoff state. Null means the legacy source never captured it. */
+    handoffAcceptanceState: text("handoff_acceptance_state"),
+    /** Explicit preparation state. Null means unavailable, never complete by inference. */
+    handoffPreparationState: text("handoff_preparation_state"),
     /** Denormalized from home_visits.street_address for calendar display. */
     locationAddress: text("location_address"),
     notes: text("notes"),

@@ -7,7 +7,7 @@ export type ReturnVisitOutcome =
   | "no_show"
   | "customer_not_ready"
   | "not_interested";
-export type HomeCurrentStatus = "to_knock" | "retry_not_home" | "callback_due" | "booked" | "not_interested";
+export type HomeCurrentStatus = "unreviewed" | "to_knock" | "retry_not_home" | "callback_due" | "booked" | "not_interested";
 export type HomeTaskType = "callback" | "appointment" | "retry_visit" | "manager_review";
 
 export interface HomeTaskDraft {
@@ -131,7 +131,10 @@ export function outcomeToStatus(outcome: string): HomeCurrentStatus {
     case "no_show":
     case "customer_not_ready":
       return "booked";
-    default: return "to_knock";
+    // Imported campaign homes are neutral until a real visit outcome exists.
+    // Keep unknown legacy outcomes neutral rather than silently presenting
+    // them as an owner-approved To Knock designation.
+    default: return "unreviewed";
   }
 }
 
@@ -151,6 +154,15 @@ export interface VisitRowForRederive {
   roofCondition: string | null;
   hasGas: boolean | null;
   heareEligible: string | null;
+  productContext: string | null;
+  solarDisposition: string | null;
+  doorContactObservation: string | null;
+  solarPitchStatus: string | null;
+  homeownerStatus: string | null;
+  hoaStatus: string | null;
+  financingReadiness: string | null;
+  shadeConcern: string | null;
+  propertyType: string | null;
 }
 
 export interface RederivedHomeState {
@@ -165,16 +177,28 @@ export interface RederivedHomeState {
   hvacAge: string | null;
   hasGas: boolean | null;
   heareEligible: string | null;
+  productContext: string | null;
+  solarDisposition: string | null;
+  doorContactObservation: string | null;
+  solarPitchStatus: string | null;
+  homeownerStatus: string | null;
+  hoaStatus: string | null;
+  financingReadiness: string | null;
+  shadeConcern: string | null;
+  propertyType: string | null;
 }
 
 /**
  * Re-derives a home's current state from its remaining visits.
  * Takes visits sorted newest-first (or any order -- this function sorts internally).
- * If there are no visits, returns a "to_knock" default state.
+ * If there are no visits, returns a neutral "unreviewed" default state.
  */
-export function rederiveHomeState(visits: VisitRowForRederive[]): RederivedHomeState {
+export function rederiveHomeState(
+  visits: VisitRowForRederive[],
+  emptyStatus: HomeCurrentStatus = "unreviewed",
+): RederivedHomeState {
   const empty: RederivedHomeState = {
-    currentStatus: "to_knock",
+    currentStatus: emptyStatus,
     lastVisitedAt: null,
     lastOutcome: null,
     bookedForAt: null,
@@ -185,6 +209,15 @@ export function rederiveHomeState(visits: VisitRowForRederive[]): RederivedHomeS
     hvacAge: null,
     hasGas: null,
     heareEligible: null,
+    productContext: null,
+    solarDisposition: null,
+    doorContactObservation: null,
+    solarPitchStatus: null,
+    homeownerStatus: null,
+    hoaStatus: null,
+    financingReadiness: null,
+    shadeConcern: null,
+    propertyType: null,
   };
 
   if (visits.length === 0) return empty;
@@ -215,5 +248,14 @@ export function rederiveHomeState(visits: VisitRowForRederive[]): RederivedHomeS
     hvacAge: latest.hvacAge,
     hasGas: latest.hasGas,
     heareEligible: latest.heareEligible ?? "unknown",
+    productContext: latest.productContext,
+    solarDisposition: latest.solarDisposition,
+    doorContactObservation: latest.doorContactObservation,
+    solarPitchStatus: latest.solarPitchStatus,
+    homeownerStatus: latest.homeownerStatus,
+    hoaStatus: latest.hoaStatus,
+    financingReadiness: latest.financingReadiness,
+    shadeConcern: latest.shadeConcern,
+    propertyType: latest.propertyType,
   };
 }

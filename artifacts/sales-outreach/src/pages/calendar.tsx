@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -47,7 +48,7 @@ import {
   isToday,
 } from "date-fns";
 import { api, type Appointment, type AppointmentAttribution, type HandoffBrief, type TeamUser } from "@/lib/api";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useSession } from "@/lib/use-session";
 import {
   useAppointments,
@@ -156,6 +157,99 @@ function repColorFor(
   return REP_PALETTE[closerUserId % REP_PALETTE.length];
 }
 
+function UnassignedAppointmentsPanel({
+  appointments,
+  teamUsers,
+  onOpen,
+  onAssign,
+}: {
+  appointments: Appointment[];
+  teamUsers: TeamUser[];
+  onOpen: (appointment: Appointment) => void;
+  onAssign: (appointmentId: number, closerUserId: number) => Promise<boolean>;
+}) {
+  const [drafts, setDrafts] = useState<Record<number, string>>({});
+  const [savingId, setSavingId] = useState<number | null>(null);
+
+  useEffect(() => {
+    setDrafts((current) => {
+      const next = { ...current };
+      for (const appointment of appointments) {
+        if (!(appointment.id in next)) next[appointment.id] = "";
+      }
+      return next;
+    });
+  }, [appointments]);
+
+  if (appointments.length === 0) return null;
+
+  const handleAssign = async (appointment: Appointment) => {
+    const closerUserId = Number(drafts[appointment.id]);
+    if (!Number.isInteger(closerUserId) || closerUserId <= 0) return;
+    setSavingId(appointment.id);
+    const saved = await onAssign(appointment.id, closerUserId);
+    setSavingId(null);
+    if (saved) setDrafts((current) => ({ ...current, [appointment.id]: "" }));
+  };
+
+  return (
+    <Card className="border-amber-300 bg-amber-50/70 dark:border-amber-800 dark:bg-amber-950/20">
+      <CardContent className="space-y-3 p-3 sm:p-4">
+        <div className="flex items-start gap-2">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <div>
+            <h2 className="text-sm font-semibold text-amber-900 dark:text-amber-300">
+              Unassigned appointments ({appointments.length})
+            </h2>
+            <p className="mt-0.5 text-xs text-amber-800 dark:text-amber-400">
+              Assign a closer here, or open the appointment for the full handoff and closing workflow.
+            </p>
+          </div>
+        </div>
+        {teamUsers.length === 0 ? (
+          <p className="text-xs text-amber-800 dark:text-amber-400">No active team members are available to assign.</p>
+        ) : (
+          <div className="space-y-2">
+            {appointments.map((appointment) => (
+              <div key={appointment.id} className="grid gap-2 rounded-lg border border-amber-200 bg-white p-2.5 dark:border-amber-900 dark:bg-slate-900/40 sm:grid-cols-[1fr_auto_auto] sm:items-center">
+                <button type="button" onClick={() => onOpen(appointment)} className="min-w-0 text-left">
+                  <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    {format(parseISO(appointment.scheduledAt), "EEE, MMM d · h:mm a")}
+                  </p>
+                  <p className="truncate text-xs text-slate-500">{appointment.locationAddress ?? "Address unavailable"}</p>
+                </button>
+                <Select
+                  value={drafts[appointment.id] ?? ""}
+                  onValueChange={(value) => setDrafts((current) => ({ ...current, [appointment.id]: value }))}
+                >
+                  <SelectTrigger className="h-9 min-w-44 text-xs">
+                    <SelectValue placeholder="Choose closer" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {teamUsers.map((user) => (
+                      <SelectItem key={user.id} value={String(user.id)}>
+                        {user.firstName} {user.lastName} {user.role === "manager" ? "(Manager)" : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => void handleAssign(appointment)}
+                  disabled={savingId === appointment.id || !drafts[appointment.id]}
+                >
+                  {savingId === appointment.id ? "Assigning..." : "Assign"}
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 // Which availability window does an hour fall into?
 function windowForHour(hour: number): "morning" | "afternoon" | "evening" | null {
   if (hour >= 8 && hour < 12) return "morning";
@@ -189,6 +283,13 @@ const STATUS_LABELS: Record<string, string> = {
 export default function CalendarPage() {
   const { session } = useSession();
   const { toast } = useToast();
+  const [location] = useLocation();
+  const activeCampaignQuery = useQuery({ queryKey: ["active-campaign"], queryFn: api.getActiveCampaign, enabled: session !== null });
+  const queryCampaignId = new URLSearchParams(location.split("?")[1] ?? "").get("campaignId");
+  const campaignId = queryCampaignId && /^\d+$/.test(queryCampaignId)
+    ? Number(queryCampaignId)
+    : activeCampaignQuery.data?.campaign?.id ?? undefined;
+  const campaignContextReady = Boolean((queryCampaignId && /^\d+$/.test(queryCampaignId)) || activeCampaignQuery.isSuccess);
 
   // Selected day (the day whose hourly timeline is shown)
   const [selectedDay, setSelectedDay] = useState(() => new Date());
@@ -215,6 +316,17 @@ export default function CalendarPage() {
     from: weekStart.toISOString(),
     to: weekEnd.toISOString(),
     scope,
+    campaignId,
+    enabled: campaignContextReady,
+  });
+  const {
+    appointments: assignmentQueue,
+    refetch: refetchAssignmentQueue,
+  } = useAppointments({
+    status: "scheduled",
+    scope: isManager ? "team" : "mine",
+    campaignId,
+    enabled: campaignContextReady,
   });
 
   const { slots: mySlots, refetch: refetchMyAvail } = useAvailability();
@@ -263,6 +375,13 @@ export default function CalendarPage() {
     void refetchAppts();
     setSelectedAppt(null);
   });
+  const assignUnassigned = useCallback(async (appointmentId: number, closerUserId: number) => {
+    const result = await updateAppt(appointmentId, { closerUserId });
+    void refetchAssignmentQueue();
+    if (result) toast({ title: "Closer assigned", description: "The appointment is now on the closer's calendar." });
+    else toast({ title: "Assignment failed", description: "The appointment could not be assigned.", variant: "destructive" });
+    return result !== null;
+  }, [refetchAssignmentQueue, toast, updateAppt]);
   const cancelAppt = useCancelAppointment(() => {
     void refetchAppts();
     setSelectedAppt(null);
@@ -306,6 +425,10 @@ export default function CalendarPage() {
     () =>
       appointments.filter((a) => !a.closerUserId && a.status === "scheduled").length,
     [appointments],
+  );
+  const unassignedAppointments = useMemo(
+    () => assignmentQueue.filter((appointment) => !appointment.closerUserId && appointment.status === "scheduled"),
+    [assignmentQueue],
   );
 
   // Reps available on selected day (by window) for the sidebar
@@ -376,6 +499,15 @@ export default function CalendarPage() {
           Team View
         </button>
       </div>
+
+      {isManager && (
+        <UnassignedAppointmentsPanel
+          appointments={unassignedAppointments}
+          teamUsers={activeReps}
+          onOpen={setSelectedAppt}
+          onAssign={assignUnassigned}
+        />
+      )}
 
       {/* Week strip */}
       <div className="flex items-center gap-1">

@@ -32,7 +32,11 @@ export default function LoginPage() {
       // Using wouter's setLocation here would NOT work -- App owns a separate
       // useSession instance and would not see this component's state update.
       // Same trick Layout.tsx uses on logout.
-      const target = session.mustReset ? "/change-password" : "/";
+      const target = session.mustReset
+        ? "/change-password"
+        : marketConfig.app.defaultCampaignId
+          ? "/toledo-territory"
+          : "/campaigns";
       window.location.assign(target);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign in failed");

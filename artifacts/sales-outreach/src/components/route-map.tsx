@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { POSITRON_STYLE_URL, positronAttributionControl } from "@/lib/basemap";
 import type { RoutePlan } from "@/lib/api";
 
 type RouteLineFeature = {
@@ -19,7 +20,8 @@ const TIER_COLORS: Record<string, string> = {
   skip: "#ef4444",
 };
 
-function tierColor(score: number): string {
+function tierColor(score: number | null): string {
+  if (score === null) return "#475569";
   if (score >= 90) return TIER_COLORS.priority;
   if (score >= 80) return TIER_COLORS.strong;
   if (score >= 70) return TIER_COLORS.backup;
@@ -55,26 +57,8 @@ export function RouteMap({ stops }: { stops: RoutePlan["stops"] }) {
 
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: {
-        version: 8,
-        sources: {
-          osm: {
-            type: "raster",
-            tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
-            tileSize: 256,
-            attribution: "&copy; OpenStreetMap contributors",
-          },
-        },
-        layers: [
-          {
-            id: "osm-tiles",
-            type: "raster",
-            source: "osm",
-            minzoom: 0,
-            maxzoom: 19,
-          },
-        ],
-      },
+      style: POSITRON_STYLE_URL,
+      attributionControl: positronAttributionControl,
       center: [(minLng + maxLng) / 2, (minLat + maxLat) / 2],
       zoom: 12,
       dragRotate: false,

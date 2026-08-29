@@ -5,11 +5,14 @@ import {
   neighborhoodsTable,
   neighborhoodAssignmentsTable,
   homeVisitsTable,
+  blitzCampaignTargetsTable,
+  blitzCampaignParcelsTable,
   type Neighborhood,
 } from "@workspace/db";
 import { zonesTable, zoneNeighborhoodsTable } from "../../../../lib/db/src/schema/zones";
 import { buildCompatibleManagerZoneRows, type ManagerZoneSummary } from "../lib/zones";
 import { getNeighborhoodHull } from "../lib/parcel-hulls";
+import { requireReadableCampaign } from "../lib/blitz-campaign-territory";
 
 const router: IRouter = Router();
 
@@ -84,6 +87,41 @@ router.get("/neighborhoods/:id", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Invalid id" });
     return;
   }
+  const requestedCampaignId = req.query.campaignId == null ? undefined : Number(req.query.campaignId);
+  if (requestedCampaignId !== undefined && (!Number.isInteger(requestedCampaignId) || requestedCampaignId <= 0)) {
+    res.status(400).json({ error: "campaignId must be a positive integer" });
+    return;
+  }
+  if (requestedCampaignId !== undefined) {
+    if (!req.workspaceId || !req.teamId || !req.userId || !req.teamMembershipId || !req.teamMembershipRole) {
+      res.status(403).json({ error: "Canonical campaign context is required" });
+      return;
+    }
+    try {
+      await requireReadableCampaign(
+        {
+          workspaceId: req.workspaceId,
+          teamId: req.teamId,
+          userId: req.userId,
+          teamMembershipId: req.teamMembershipId,
+          teamMembershipRole: req.teamMembershipRole,
+        },
+        requestedCampaignId,
+      );
+    } catch {
+      res.status(404).json({ error: "Campaign not found" });
+      return;
+    }
+    const [target] = await db
+      .select({ id: blitzCampaignTargetsTable.id })
+      .from(blitzCampaignTargetsTable)
+      .where(and(eq(blitzCampaignTargetsTable.blitzCampaignId, requestedCampaignId), eq(blitzCampaignTargetsTable.neighborhoodId, id)))
+      .limit(1);
+    if (!target) {
+      res.status(404).json({ error: "Neighborhood is not part of this campaign" });
+      return;
+    }
+  }
 
   const [neighborhood] = await db
     .select()
@@ -109,8 +147,34 @@ router.get("/neighborhoods/:id", async (req, res): Promise<void> => {
       notes: homeVisitsTable.notes,
     })
     .from(homeVisitsTable)
-    .where(eq(homeVisitsTable.neighborhoodId, id))
+    .where(
+      requestedCampaignId === undefined
+        ? eq(homeVisitsTable.neighborhoodId, id)
+        : and(eq(homeVisitsTable.neighborhoodId, id), eq(homeVisitsTable.blitzCampaignId, requestedCampaignId)),
+    )
     .orderBy(desc(homeVisitsTable.visitedAt));
+
+  const parcelContext = requestedCampaignId === undefined
+    ? []
+    : await db
+        .select({
+          id: blitzCampaignParcelsTable.id,
+          parcelId: blitzCampaignParcelsTable.parcelId,
+          propertyType: blitzCampaignParcelsTable.propertyType,
+          landUseCode: blitzCampaignParcelsTable.landUseCode,
+          situsAddress: blitzCampaignParcelsTable.situsAddress,
+          latitude: blitzCampaignParcelsTable.latitude,
+          longitude: blitzCampaignParcelsTable.longitude,
+          boundary: blitzCampaignParcelsTable.boundary,
+          isQualified: blitzCampaignParcelsTable.isQualified,
+          sourceLabel: blitzCampaignParcelsTable.sourceLabel,
+        })
+        .from(blitzCampaignParcelsTable)
+        .where(and(
+          eq(blitzCampaignParcelsTable.blitzCampaignId, requestedCampaignId),
+          eq(blitzCampaignParcelsTable.neighborhoodId, id),
+        ))
+        .orderBy(blitzCampaignParcelsTable.parcelId);
 
   // Look up zone color for this neighborhood
   const [zoneLink] = await db
@@ -121,7 +185,15 @@ router.get("/neighborhoods/:id", async (req, res): Promise<void> => {
     })
     .from(zoneNeighborhoodsTable)
     .innerJoin(zonesTable, eq(zoneNeighborhoodsTable.zoneId, zonesTable.id))
-    .where(eq(zoneNeighborhoodsTable.neighborhoodId, id));
+    .where(
+      requestedCampaignId === undefined
+        ? eq(zoneNeighborhoodsTable.neighborhoodId, id)
+        : and(
+            eq(zoneNeighborhoodsTable.neighborhoodId, id),
+            eq(zoneNeighborhoodsTable.blitzCampaignId, requestedCampaignId),
+            eq(zonesTable.blitzCampaignId, requestedCampaignId),
+          ),
+    );
 
   // Look up parcel hull for this neighborhood
   const hull = getNeighborhoodHull(neighborhood.name);
@@ -129,6 +201,7 @@ router.get("/neighborhoods/:id", async (req, res): Promise<void> => {
   res.json({
     ...neighborhood,
     visits,
+    parcelContext,
     hull: hull,
     zoneColor: zoneLink?.zoneColor ?? null,
     zoneName: zoneLink?.zoneName ?? null,

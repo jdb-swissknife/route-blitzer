@@ -1,0 +1,25 @@
+{
+  "preview": "http://127.0.0.1:3013/field-sales-preview/",
+  "desktop": {
+    "initial": {"bodyScrollWidth": 1425, "innerWidth": 1440, "chiefNavCount": 1, "previewMarker": "representative_preview"},
+    "chief": {"queueCards": 4, "hasGrowthNarrative": true, "hasAuthenticatedBoundary": true},
+    "growthDetail": {"hasProductAttribution": true, "hasGeoAndPeriods": true, "hasProbabilityRange": true, "hasNoCausalClaim": true, "hasSourceIdentity": true, "hasApprovalLanguage": true},
+    "localDisposition": {"feedbackVisible": true, "noMutationLanguage": true},
+    "reset": {"feedbackCleared": true},
+    "authenticatedUnavailable": {"stateVisible": true, "noOptions": true, "noFixtureFallbackClaim": true},
+    "conflictedState": {"visible": true, "noOptions": true},
+    "truthStates": {
+      "pending_insufficient": {"stateLabelVisible": true, "emptyQueue": false, "noOptions": true},
+      "stale": {"stateLabelVisible": true, "emptyQueue": false, "noOptions": true},
+      "correction_replayed": {"stateLabelVisible": true, "emptyQueue": false, "noOptions": false, "correctionLineageVisible": true},
+      "deferred": {"stateLabelVisible": true, "emptyQueue": false, "noOptions": true},
+      "empty": {"stateLabelVisible": true, "emptyQueue": true, "noOptions": true}
+    },
+    "representativePrivacy": {"chiefHidden": true, "governanceHidden": true, "fieldDayVisible": true}
+  },
+  "mobile": {
+    "chief": {"bodyScrollWidth": 390, "innerWidth": 390, "chiefNavCount": 1, "previewMarker": "representative_preview", "drawerClosedAfterNavigation": true, "bottomNavVisible": true},
+    "representative": {"chiefHidden": true, "fieldDayVisible": true, "noHorizontalOverflow": true}
+  },
+  "errors": []
+}

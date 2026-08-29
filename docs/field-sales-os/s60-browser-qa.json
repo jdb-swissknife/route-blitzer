@@ -1,0 +1,355 @@
+{
+  "status": "PASS",
+  "started_at": "2026-08-28T13:47:25.234Z",
+  "database": "route_blitzer_blitz_test",
+  "campaign_slug": "s60-browser-65610483",
+  "neighborhood_id": 324,
+  "subdivision_parcels": 38,
+  "viewports": {
+    "mobile-390": {
+      "page_loaded": true,
+      "map_canvas_rendered": true,
+      "canvas_size": [
+        356,
+        286
+      ],
+      "carto_requests": 0,
+      "openfreemap_requests": 8,
+      "screenshot": {
+        "path": "/root/projects/route-blitzer/docs/field-sales-os/s60-map-mobile.png",
+        "bytes": 59789
+      }
+    },
+    "desktop": {
+      "page_loaded": true,
+      "map_canvas_rendered": true,
+      "canvas_size": [
+        1246,
+        286
+      ],
+      "carto_requests": 0,
+      "openfreemap_requests": 7,
+      "screenshot": {
+        "path": "/root/projects/route-blitzer/docs/field-sales-os/s60-map-desktop.png",
+        "bytes": 90104
+      }
+    }
+  },
+  "map": {
+    "probe": {
+      "style_sources": [
+        "ne2_shaded",
+        "openmaptiles",
+        "nb-hull",
+        "parcel-boundaries",
+        "building-footprints",
+        "context-parcel-boundaries",
+        "user-location",
+        "target-home-points"
+      ],
+      "layers": [
+        "background",
+        "park",
+        "water",
+        "landcover_ice_shelf",
+        "landcover_glacier",
+        "landuse_residential",
+        "landcover_wood",
+        "waterway",
+        "building",
+        "tunnel_motorway_casing",
+        "tunnel_motorway_inner",
+        "aeroway-taxiway",
+        "aeroway-runway-casing",
+        "aeroway-area",
+        "aeroway-runway",
+        "road_area_pier",
+        "road_pier",
+        "highway_path",
+        "highway_minor",
+        "highway_major_casing",
+        "highway_major_inner",
+        "highway_major_subtle",
+        "highway_motorway_casing",
+        "highway_motorway_inner",
+        "highway_motorway_subtle",
+        "railway_transit",
+        "railway_transit_dashline",
+        "railway_service",
+        "railway_service_dashline",
+        "railway",
+        "railway_dashline",
+        "highway_motorway_bridge_casing",
+        "highway_motorway_bridge_inner",
+        "boundary_3",
+        "boundary_2",
+        "boundary_disputed",
+        "waterway_line_label",
+        "water_name_point_label",
+        "water_name_line_label",
+        "nb-hull-fill",
+        "nb-hull-outline",
+        "parcel-boundary-fill",
+        "building-footprint-fill",
+        "building-footprint-outline",
+        "context-parcel-fill",
+        "context-parcel-outline",
+        "user-location-accuracy",
+        "user-location-dot",
+        "target-home-points",
+        "target-home-points-hit",
+        "highway-name-path",
+        "highway-name-minor",
+        "highway-name-major",
+        "highway-shield-non-us",
+        "highway-shield-us-interstate",
+        "road_shield_us",
+        "airport",
+        "label_other",
+        "label_village",
+        "label_town",
+        "label_state",
+        "label_city",
+        "label_city_capital",
+        "label_country_3",
+        "label_country_2",
+        "label_country_1"
+      ],
+      "overlay_layers_present": [
+        "nb-hull-fill",
+        "nb-hull-outline",
+        "parcel-boundary-fill",
+        "building-footprint-fill",
+        "building-footprint-outline",
+        "context-parcel-fill",
+        "target-home-points",
+        "target-home-points-hit",
+        "user-location-accuracy",
+        "user-location-dot"
+      ],
+      "overlay_layers_missing": [],
+      "first_road_label_layer": "highway-shield-non-us",
+      "overlays_below_road_labels": true,
+      "accuracy_circle_radius_m": 12,
+      "zoom": 17,
+      "attribution_text": "© OpenStreetMap contributors © OpenMapTiles | OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
+    },
+    "camera": {
+      "camera_samples": [
+        {
+          "t": 0,
+          "center": {
+            "lng": -84.23230496074825,
+            "lat": 33.80405811978719
+          },
+          "zoom": 17
+        },
+        {
+          "t": 500,
+          "center": {
+            "lng": -84.23230496074825,
+            "lat": 33.80405811978719
+          },
+          "zoom": 17
+        },
+        {
+          "t": 1000,
+          "center": {
+            "lng": -84.23230496074825,
+            "lat": 33.80405811978719
+          },
+          "zoom": 17
+        },
+        {
+          "t": 1500,
+          "center": {
+            "lng": -84.23230496074825,
+            "lat": 33.80405811978719
+          },
+          "zoom": 17
+        },
+        {
+          "t": 2000,
+          "center": {
+            "lng": -84.23230496074825,
+            "lat": 33.80405811978719
+          },
+          "zoom": 17
+        },
+        {
+          "t": 2500,
+          "center": {
+            "lng": -84.23230496074825,
+            "lat": 33.80405811978719
+          },
+          "zoom": 17
+        },
+        {
+          "t": 3000,
+          "center": {
+            "lng": -84.23230496074825,
+            "lat": 33.80405811978719
+          },
+          "zoom": 17
+        },
+        {
+          "t": 3500,
+          "center": {
+            "lng": -84.23230496074825,
+            "lat": 33.80405811978719
+          },
+          "zoom": 17
+        }
+      ],
+      "camera_jump_0_0": false
+    },
+    "mobile_probe": {
+      "layers": [
+        "background",
+        "park",
+        "water",
+        "landcover_ice_shelf",
+        "landcover_glacier",
+        "landuse_residential",
+        "landcover_wood",
+        "waterway",
+        "building",
+        "tunnel_motorway_casing",
+        "tunnel_motorway_inner",
+        "aeroway-taxiway",
+        "aeroway-runway-casing",
+        "aeroway-area",
+        "aeroway-runway",
+        "road_area_pier",
+        "road_pier",
+        "highway_path",
+        "highway_minor",
+        "highway_major_casing",
+        "highway_major_inner",
+        "highway_major_subtle",
+        "highway_motorway_casing",
+        "highway_motorway_inner",
+        "highway_motorway_subtle",
+        "railway_transit",
+        "railway_transit_dashline",
+        "railway_service",
+        "railway_service_dashline",
+        "railway",
+        "railway_dashline",
+        "highway_motorway_bridge_casing",
+        "highway_motorway_bridge_inner",
+        "boundary_3",
+        "boundary_2",
+        "boundary_disputed",
+        "waterway_line_label",
+        "water_name_point_label",
+        "water_name_line_label",
+        "nb-hull-fill",
+        "nb-hull-outline",
+        "parcel-boundary-fill",
+        "building-footprint-fill",
+        "building-footprint-outline",
+        "context-parcel-fill",
+        "context-parcel-outline",
+        "user-location-accuracy",
+        "user-location-dot",
+        "target-home-points",
+        "target-home-points-hit",
+        "highway-name-path",
+        "highway-name-minor",
+        "highway-name-major",
+        "highway-shield-non-us",
+        "highway-shield-us-interstate",
+        "road_shield_us",
+        "airport",
+        "label_other",
+        "label_village",
+        "label_town",
+        "label_state",
+        "label_city",
+        "label_city_capital",
+        "label_country_3",
+        "label_country_2",
+        "label_country_1"
+      ],
+      "accuracy_circle_radius_m": 12
+    }
+  },
+  "interactions": {
+    "taps": {
+      "pin": {
+        "selected_home": true,
+        "already_open_or_selected": true,
+        "canvas_home_id": "21449",
+        "popup_count": 1,
+        "green_markers_after": 0,
+        "green_markers_added": 0
+      },
+      "building": {
+        "selected_home": true,
+        "already_open_or_selected": true,
+        "canvas_home_id": "21450",
+        "popup_count": 0,
+        "green_markers_after": 0,
+        "green_markers_added": 0
+      },
+      "parcel": {
+        "selected_home": true,
+        "already_open_or_selected": true,
+        "canvas_home_id": "21451",
+        "popup_count": 0,
+        "green_markers_after": 0,
+        "green_markers_added": 0
+      },
+      "context": {
+        "selected_home": false,
+        "already_open_or_selected": false,
+        "canvas_home_id": "21451",
+        "popup_count": 0,
+        "green_markers_after": 1,
+        "green_markers_added": 1
+      },
+      "empty_street": {
+        "selected_home": false,
+        "knock_sheet_opened": true,
+        "green_markers_added": 0,
+        "green_markers_total": 1
+      }
+    },
+    "hit_priority": {
+      "pin": "target-home-points-hit",
+      "building": "building-footprint-fill",
+      "parcel": "parcel-boundary-fill"
+    }
+  },
+  "gps": {
+    "degraded": {
+      "form_opened": true,
+      "warning_chip_visible": true,
+      "source_label_shows_accuracy": true
+    },
+    "denied": {
+      "form_opened": true,
+      "manual_hint": true,
+      "manual_entry_draft": true
+    }
+  },
+  "network": {
+    "carto_request_count": 0,
+    "openfreemap_request_count": 14,
+    "openfreemap_sample": [
+      "https://tiles.openfreemap.org/styles/positron",
+      "https://tiles.openfreemap.org/styles/positron",
+      "https://tiles.openfreemap.org/planet",
+      "https://tiles.openfreemap.org/sprites/ofm_f384/ofm.json",
+      "https://tiles.openfreemap.org/sprites/ofm_f384/ofm.png",
+      "https://tiles.openfreemap.org/fonts/Noto%20Sans%20Italic/0-255.pbf",
+      "https://tiles.openfreemap.org/fonts/Noto%20Sans%20Regular/0-255.pbf",
+      "https://tiles.openfreemap.org/styles/positron"
+    ],
+    "attribution_text": "© OpenStreetMap contributors © OpenMapTiles | OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
+  },
+  "console_errors": [],
+  "console_error_count": 0,
+  "finished_at": "2026-08-28T13:47:53.562Z"
+}

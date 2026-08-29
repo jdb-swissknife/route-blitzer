@@ -12,6 +12,7 @@ import {
   homeVisitProductsTable,
   productsTable,
   appointmentsTable,
+  visitRevisionsTable,
 } from "@workspace/db";
 import { deriveVisitWorkflow, normalizeAddress, type VisitOutcome, rederiveHomeState, type VisitRowForRederive, type ReturnVisitOutcome } from "../lib/home-state";
 import { computeConditionScore, calcTier } from "../lib/scoring";
@@ -20,7 +21,8 @@ import { forwardGeocode } from "../lib/geocode";
 import { canSeeAllReps } from "../middlewares/local-auth";
 import { ensureNeighborhoodAccess } from "./neighborhood-assignments";
 import { runCoachingForVisit } from "../lib/coaching-runner";
-import { resolveActiveCampaignForVisit, type CampaignContext } from "../lib/blitz-campaigns";
+import { resolveActiveCampaignForVisit, resolveCampaignForVisit, type CampaignContext } from "../lib/blitz-campaigns";
+import { requireReadableCampaign } from "../lib/blitz-campaign-territory";
 import { canAccessVisit } from "../lib/visit-access";
 import { createJobStageForAppointment, defaultStageScheduledAt } from "./job-stages";
 import { ensureDealForClosedWon } from "../lib/deal-attribution";
@@ -80,6 +82,24 @@ router.get("/visits", async (req, res): Promise<void> => {
     : undefined;
   const homeId = req.query.homeId ? parseInt(req.query.homeId as string) : undefined;
   const repName = typeof req.query.repName === "string" ? req.query.repName : undefined;
+  const requestedCampaignId = req.query.campaignId == null ? undefined : Number(req.query.campaignId);
+  if (requestedCampaignId !== undefined && (!Number.isInteger(requestedCampaignId) || requestedCampaignId <= 0)) {
+    res.status(400).json({ error: "campaignId must be a positive integer" });
+    return;
+  }
+  if (requestedCampaignId !== undefined) {
+    const context = campaignContextFromRequest(req);
+    if (!context) {
+      res.status(403).json({ error: "Canonical campaign context is required" });
+      return;
+    }
+    try {
+      await requireReadableCampaign(context, requestedCampaignId);
+    } catch {
+      res.status(404).json({ error: "Campaign not found" });
+      return;
+    }
+  }
 
   const visits = await db
     .select({
@@ -103,6 +123,15 @@ router.get("/visits", async (req, res): Promise<void> => {
       hasGas: homeVisitsTable.hasGas,
       heareEligible: homeVisitsTable.heareEligible,
       financingStatus: homeVisitsTable.financingStatus,
+      productContext: homeVisitsTable.productContext,
+      solarDisposition: homeVisitsTable.solarDisposition,
+      doorContactObservation: homeVisitsTable.doorContactObservation,
+      solarPitchStatus: homeVisitsTable.solarPitchStatus,
+      homeownerStatus: homeVisitsTable.homeownerStatus,
+      hoaStatus: homeVisitsTable.hoaStatus,
+      financingReadiness: homeVisitsTable.financingReadiness,
+      shadeConcern: homeVisitsTable.shadeConcern,
+      propertyType: homeVisitsTable.propertyType,
       nextActionDate: homeVisitsTable.nextActionDate,
       notes: homeVisitsTable.notes,
       productInterestCount: sql<number>`(SELECT COUNT(*) FROM home_visit_products WHERE home_visit_products.home_visit_id = ${homeVisitsTable.id})::int`,
@@ -126,6 +155,9 @@ router.get("/visits", async (req, res): Promise<void> => {
             : repName
               ? eq(homeVisitsTable.repName, repName)
               : undefined,
+        requestedCampaignId !== undefined
+          ? eq(homeVisitsTable.blitzCampaignId, requestedCampaignId)
+          : undefined,
       ),
     )
     .orderBy(desc(homeVisitsTable.visitedAt));
@@ -184,11 +216,188 @@ router.get("/visits/:id", async (req, res): Promise<void> => {
   res.json({ ...visit, notes, media, productInterests });
 });
 
+const VisitRevisionSchema = z.object({
+  outcome: z.enum(["not_home", "callback", "book", "not_interested"]).optional(),
+  contactName: z.string().trim().max(200).nullable().optional(),
+  contactPhone: z.string().trim().max(40).nullable().optional(),
+  productContext: z.string().trim().max(80).nullable().optional(),
+  solarDisposition: z.string().trim().max(80).nullable().optional(),
+  doorContactObservation: z.string().trim().max(80).nullable().optional(),
+  solarPitchStatus: z.string().trim().max(80).nullable().optional(),
+  hoaStatus: z.string().trim().max(80).nullable().optional(),
+  financingReadiness: z.string().trim().max(80).nullable().optional(),
+  shadeConcern: z.string().trim().max(80).nullable().optional(),
+  propertyType: z.string().trim().max(80).nullable().optional(),
+  hvacAge: z.string().trim().max(80).nullable().optional(),
+  hvacCondition: z.string().trim().max(80).nullable().optional(),
+  roofCondition: z.string().trim().max(80).nullable().optional(),
+  hasGas: z.boolean().nullable().optional(),
+  heareEligible: z.string().trim().max(80).nullable().optional(),
+  nextActionDate: z.iso.datetime().nullable().optional(),
+  notes: z.string().trim().max(4000).nullable().optional(),
+  reason: z.string().trim().max(500).nullable().optional(),
+});
+
+router.patch("/visits/:id", async (req, res): Promise<void> => {
+  if (!req.userId) {
+    res.status(401).json({ error: "Authentication required" });
+    return;
+  }
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid visit id" });
+    return;
+  }
+  const parsed = VisitRevisionSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  const [visit] = await db
+    .select()
+    .from(homeVisitsTable)
+    .where(eq(homeVisitsTable.id, id))
+    .limit(1);
+  if (!visit || !(await canAccessVisit(req, id))) {
+    res.status(404).json({ error: "Visit not found" });
+    return;
+  }
+  if (!canSeeAllReps(req.userRole) && visit.repUserId !== req.userId) {
+    res.status(403).json({ error: "Only the setter who logged this visit can revise it" });
+    return;
+  }
+
+  const data = parsed.data;
+  const nextActionDate = data.nextActionDate === undefined
+    ? visit.nextActionDate
+    : data.nextActionDate === null
+      ? null
+      : new Date(data.nextActionDate);
+  if (data.outcome === "book" && !nextActionDate) {
+    res.status(400).json({ error: "Book requires an appointment date and time" });
+    return;
+  }
+
+  if (!canSeeAllReps(req.userRole) && data.outcome && data.outcome !== visit.outcome) {
+    const [home] = visit.homeId
+      ? await db.select({ currentStatus: homesTable.currentStatus }).from(homesTable).where(eq(homesTable.id, visit.homeId)).limit(1)
+      : [];
+    if (home?.currentStatus === "booked") {
+      res.status(409).json({ error: "Booked visit outcomes are protected; revise notes or contact details instead" });
+      return;
+    }
+  }
+
+  const fieldMap: Record<string, unknown> = {
+    outcome: data.outcome,
+    contactName: data.contactName,
+    contactPhone: data.contactPhone,
+    productContext: data.productContext,
+    solarDisposition: data.solarDisposition,
+    doorContactObservation: data.doorContactObservation,
+    solarPitchStatus: data.solarPitchStatus,
+    hoaStatus: data.hoaStatus,
+    financingReadiness: data.financingReadiness,
+    shadeConcern: data.shadeConcern,
+    propertyType: data.propertyType,
+    hvacAge: data.hvacAge,
+    hvacCondition: data.hvacCondition,
+    roofCondition: data.roofCondition,
+    hasGas: data.hasGas,
+    heareEligible: data.heareEligible,
+    nextActionDate,
+    notes: data.notes,
+  };
+  const updates: Record<string, unknown> = { updatedAt: new Date() };
+  const previousValues: Record<string, unknown> = {};
+  const changedFields: Record<string, unknown> = {};
+  for (const [field, requestedValue] of Object.entries(fieldMap)) {
+    if (requestedValue === undefined) continue;
+    const previousValue = (visit as Record<string, unknown>)[field];
+    const previousComparable = previousValue instanceof Date ? previousValue.toISOString() : previousValue;
+    const nextComparable = requestedValue instanceof Date ? requestedValue.toISOString() : requestedValue;
+    if (JSON.stringify(previousComparable) === JSON.stringify(nextComparable)) continue;
+    previousValues[field] = previousValue;
+    changedFields[field] = requestedValue;
+    updates[field] = requestedValue;
+  }
+  if (Object.keys(changedFields).length === 0) {
+    res.status(400).json({ error: "No visit changes supplied" });
+    return;
+  }
+
+  const updated = await db.transaction(async (tx) => {
+    await tx.insert(visitRevisionsTable).values({
+      homeVisitId: id,
+      revisedByUserId: req.userId!,
+      reason: data.reason ?? null,
+      previousValues,
+      changedFields,
+    });
+    const [nextVisit] = await tx.update(homeVisitsTable).set(updates).where(eq(homeVisitsTable.id, id)).returning();
+
+    if (nextVisit?.homeId) {
+      const homeVisits = await tx.select().from(homeVisitsTable).where(eq(homeVisitsTable.homeId, nextVisit.homeId));
+      const state = rederiveHomeState(homeVisits as VisitRowForRederive[]);
+      await tx.update(homesTable).set({
+        currentStatus: state.currentStatus,
+        currentStatusUpdatedAt: new Date(),
+        lastVisitedAt: state.lastVisitedAt,
+        lastOutcome: state.lastOutcome,
+        bookedForAt: state.bookedForAt,
+        lastRepName: state.lastRepName,
+        contactName: state.contactName,
+        contactPhone: state.contactPhone,
+        notesSummary: state.notesSummary,
+        hvacAge: state.hvacAge,
+        hasGas: state.hasGas,
+        heareEligible: state.heareEligible,
+        productContext: state.productContext,
+        solarDisposition: state.solarDisposition,
+        doorContactObservation: state.doorContactObservation,
+        solarPitchStatus: state.solarPitchStatus,
+        homeownerStatus: state.homeownerStatus,
+        hoaStatus: state.hoaStatus,
+        financingReadiness: state.financingReadiness,
+        shadeConcern: state.shadeConcern,
+        propertyType: state.propertyType,
+        updatedAt: new Date(),
+      }).where(eq(homesTable.id, nextVisit.homeId));
+    }
+    return nextVisit;
+  });
+
+  res.json({ visit: updated, revised: true, changedFields: Object.keys(changedFields) });
+});
+
 // Log a door knock and update home/task state
 router.post("/visits", async (req, res): Promise<void> => {
+  const clientRequestId = req.body.clientRequestId == null
+    ? null
+    : z.string().uuid().safeParse(req.body.clientRequestId);
+  if (clientRequestId !== null && !clientRequestId.success) {
+    res.status(400).json({ error: "clientRequestId must be a UUID" });
+    return;
+  }
+  const retryKey = clientRequestId?.data ?? null;
   const requestedAppointmentId = req.body.appointmentId == null ? null : Number(req.body.appointmentId);
   if (requestedAppointmentId !== null && (!Number.isInteger(requestedAppointmentId) || requestedAppointmentId <= 0)) {
     res.status(400).json({ error: "appointmentId must be a positive integer" });
+    return;
+  }
+  const requestedCampaignId = req.body.campaignId == null ? null : Number(req.body.campaignId);
+  if (requestedCampaignId !== null && (!Number.isInteger(requestedCampaignId) || requestedCampaignId <= 0)) {
+    res.status(400).json({ error: "campaignId must be a positive integer" });
+    return;
+  }
+  const requestedHomeId = req.body.homeId == null ? null : Number(req.body.homeId);
+  if (requestedHomeId !== null && (!Number.isInteger(requestedHomeId) || requestedHomeId <= 0)) {
+    res.status(400).json({ error: "homeId must be a positive integer" });
+    return;
+  }
+  if (requestedHomeId !== null && requestedCampaignId === null) {
+    res.status(400).json({ error: "campaignId is required when logging an existing campaign home" });
     return;
   }
 
@@ -290,21 +499,92 @@ router.post("/visits", async (req, res): Promise<void> => {
     productInterests = await normalizeProductInterests(req.body.productInterests);
     const context = campaignContextFromRequest(req);
     if (context) {
-      const campaign = await resolveActiveCampaignForVisit(context, neighborhoodId);
+      const campaign = requestedCampaignId !== null
+        ? await resolveCampaignForVisit(context, requestedCampaignId, neighborhoodId)
+        : await resolveActiveCampaignForVisit(context, neighborhoodId);
       attributedCampaignId = campaign?.id ?? null;
+    } else if (requestedCampaignId !== null) {
+      throw new Error("Canonical campaign context is required");
     }
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : "Invalid visit payload" });
     return;
   }
 
+  let selectedHome: {
+    id: number;
+    neighborhoodId: number;
+    blitzCampaignId: number | null;
+    displayAddress: string;
+    normalizedAddress: string;
+    fullAddress: string;
+    latitude: number | null;
+    longitude: number | null;
+    parcelId: string | null;
+    parcelBoundary: number[][][] | null;
+  } | null = null;
+  if (requestedHomeId !== null) {
+    [selectedHome] = await db
+      .select({
+        id: homesTable.id,
+        neighborhoodId: homesTable.neighborhoodId,
+        blitzCampaignId: homesTable.blitzCampaignId,
+        displayAddress: homesTable.displayAddress,
+        normalizedAddress: homesTable.normalizedAddress,
+        fullAddress: sql<string>`concat_ws(', ', ${homesTable.displayAddress}, ${neighborhoodsTable.city}, concat_ws(' ', (SELECT state_code FROM blitz_campaign_regions WHERE blitz_campaign_id = ${homesTable.blitzCampaignId} AND region_value = ${neighborhoodsTable.zip} LIMIT 1), ${neighborhoodsTable.zip}))`,
+        latitude: homesTable.latitude,
+        longitude: homesTable.longitude,
+        parcelId: homesTable.parcelId,
+        parcelBoundary: homesTable.parcelBoundary,
+      })
+      .from(homesTable)
+      .innerJoin(neighborhoodsTable, eq(homesTable.neighborhoodId, neighborhoodsTable.id))
+      .where(and(eq(homesTable.id, requestedHomeId), eq(homesTable.neighborhoodId, neighborhoodId)))
+      .limit(1);
+    if (!selectedHome) {
+      res.status(404).json({ error: "Selected home not found in this neighborhood" });
+      return;
+    }
+    if (selectedHome.blitzCampaignId !== attributedCampaignId) {
+      res.status(409).json({ error: "Selected home is not part of the requested campaign" });
+      return;
+    }
+    const requestedAddress = String(req.body.streetAddress ?? "").trim();
+    if (requestedAddress && normalizeAddress(requestedAddress) !== selectedHome.normalizedAddress && normalizeAddress(requestedAddress) !== normalizeAddress(selectedHome.fullAddress)) {
+      res.status(409).json({ error: "Selected home identity and address do not match" });
+      return;
+    }
+  }
+
   // repName comes from the authenticated Clerk session, not the request body.
   // Falls back to body.repName for backwards compatibility during transition.
   const repName = req.repName ?? (req.body.repName as string | undefined) ?? null;
-  const streetAddress = String(returnAppointment?.streetAddress ?? req.body.streetAddress ?? "").trim();
+  const streetAddress = String(returnAppointment?.streetAddress ?? selectedHome?.fullAddress ?? req.body.streetAddress ?? "").trim();
   if (!streetAddress) {
     res.status(400).json({ error: "A street address is required to log this visit" });
     return;
+  }
+
+  // Booked is a protected current state for setters/reps. They may inspect the
+  // home, but must not downgrade or overwrite a booked appointment by logging
+  // another door outcome. Managers retain the existing override capability.
+  if (!isReturnVisit && !canSeeAllReps(req.userRole)) {
+    const [protectedHome] = await db
+      .select({ currentStatus: homesTable.currentStatus })
+      .from(homesTable)
+      .where(
+        selectedHome
+          ? eq(homesTable.id, selectedHome.id)
+          : and(
+              eq(homesTable.neighborhoodId, neighborhoodId),
+              eq(homesTable.normalizedAddress, normalizeAddress(streetAddress)),
+            ),
+      )
+      .limit(1);
+    if (protectedHome?.currentStatus === "booked") {
+      res.status(409).json({ error: "This home is already booked. Review the appointment instead of logging a new setter outcome." });
+      return;
+    }
   }
 
   let workflow;
@@ -328,24 +608,39 @@ router.post("/visits", async (req, res): Promise<void> => {
     return;
   }
 
+  let idempotent = false;
   const result = await db.transaction(async (tx) => {
+    if (retryKey) {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${retryKey}, 0))`);
+      const [existingVisit] = await tx
+        .select()
+        .from(homeVisitsTable)
+        .where(and(eq(homeVisitsTable.clientRequestId, retryKey), eq(homeVisitsTable.repUserId, req.userId!)))
+        .limit(1);
+      if (existingVisit) {
+        idempotent = true;
+        return existingVisit;
+      }
+    }
     const [existingHome] = await tx
       .select()
       .from(homesTable)
       .where(
-        and(
-          eq(homesTable.neighborhoodId, neighborhoodId),
-          eq(homesTable.normalizedAddress, workflow.normalizedAddress),
-        ),
+        selectedHome
+          ? eq(homesTable.id, selectedHome.id)
+          : and(
+              eq(homesTable.neighborhoodId, neighborhoodId),
+              eq(homesTable.normalizedAddress, workflow.normalizedAddress),
+            ),
       )
       .limit(1);
 
     // Try parcel match for accurate centroid coordinates.
     // Parcel centroids are more accurate than GPS (phone) or Census geocoder
     // (street interpolation) for pin placement on the map.
-    const parcelMatch = matchParcel(streetAddress);
-    const gpsLat = typeof req.body.latitude === "number" ? req.body.latitude : null;
-    const gpsLng = typeof req.body.longitude === "number" ? req.body.longitude : null;
+    const parcelMatch = selectedHome ? null : matchParcel(streetAddress);
+    const gpsLat = selectedHome?.latitude ?? (typeof req.body.latitude === "number" ? req.body.latitude : null);
+    const gpsLng = selectedHome?.longitude ?? (typeof req.body.longitude === "number" ? req.body.longitude : null);
 
     // If no parcel match and no GPS coordinates (manual entry),
     // try server-side geocode (Census + Nominatim) so the home still gets a map pin.
@@ -361,11 +656,13 @@ router.post("/visits", async (req, res): Promise<void> => {
 
     const homeValues = {
       neighborhoodId,
-      displayAddress: streetAddress,
-      normalizedAddress: workflow.normalizedAddress,
+      blitzCampaignId: attributedCampaignId ?? existingHome?.blitzCampaignId ?? null,
+      displayAddress: selectedHome?.displayAddress ?? streetAddress,
+      normalizedAddress: selectedHome?.normalizedAddress ?? workflow.normalizedAddress,
       latitude: finalLat,
       longitude: finalLng,
-      parcelId: parcelMatch ? parcelMatch.parcelId : existingHome?.parcelId ?? null,
+      parcelId: selectedHome?.parcelId ?? (parcelMatch ? parcelMatch.parcelId : existingHome?.parcelId ?? null),
+      parcelBoundary: selectedHome?.parcelBoundary ?? existingHome?.parcelBoundary ?? null,
       ownerName: parcelMatch ? parcelMatch.ownerName : existingHome?.ownerName ?? null,
       contactName: req.body.contactName ?? null,
       contactPhone: req.body.contactPhone ?? null,
@@ -379,6 +676,15 @@ router.post("/visits", async (req, res): Promise<void> => {
       heareEligible: req.body.heareEligible ?? "unknown",
       hasGas: req.body.hasGas ?? null,
       hvacAge: req.body.hvacAge ?? null,
+      productContext: req.body.productContext ?? existingHome?.productContext ?? "solar",
+      solarDisposition: req.body.solarDisposition ?? null,
+      doorContactObservation: req.body.doorContactObservation ?? null,
+      solarPitchStatus: req.body.solarPitchStatus ?? null,
+      homeownerStatus: req.body.homeownerStatus ?? null,
+      hoaStatus: req.body.hoaStatus ?? null,
+      financingReadiness: req.body.financingReadiness ?? null,
+      shadeConcern: req.body.shadeConcern ?? null,
+      propertyType: req.body.propertyType ?? null,
       notesSummary: req.body.notes ?? null,
       updatedAt: new Date(),
     };
@@ -405,6 +711,7 @@ router.post("/visits", async (req, res): Promise<void> => {
         homeId: home.id,
         appointmentId: returnAppointment?.id ?? null,
         blitzCampaignId: attributedCampaignId,
+        clientRequestId: retryKey,
         repUserId: req.userId ?? null,
         repName: repName,
         streetAddress,
@@ -419,6 +726,15 @@ router.post("/visits", async (req, res): Promise<void> => {
         hasGas: req.body.hasGas ?? null,
         heareEligible: req.body.heareEligible ?? "unknown",
         financingStatus: req.body.financingStatus ?? null,
+        productContext: req.body.productContext ?? null,
+        solarDisposition: req.body.solarDisposition ?? null,
+        doorContactObservation: req.body.doorContactObservation ?? null,
+        solarPitchStatus: req.body.solarPitchStatus ?? null,
+        homeownerStatus: req.body.homeownerStatus ?? null,
+        hoaStatus: req.body.hoaStatus ?? null,
+        financingReadiness: req.body.financingReadiness ?? null,
+        shadeConcern: req.body.shadeConcern ?? null,
+      propertyType: req.body.propertyType ?? null,
         nextActionDate,
         notes: req.body.notes ?? null,
       })
@@ -597,7 +913,7 @@ router.post("/visits", async (req, res): Promise<void> => {
 
   // Keep the existing downstream handoff contract: a won return visit is
   // ready for a site-survey job stage, but it is not marked installed.
-  if (isReturnVisit && req.body.outcome === "closed_won" && returnAppointment) {
+  if (!idempotent && isReturnVisit && req.body.outcome === "closed_won" && returnAppointment) {
     await createJobStageForAppointment({
       appointmentId: returnAppointment.id,
       stageType: "site_survey",
@@ -619,11 +935,13 @@ router.post("/visits", async (req, res): Promise<void> => {
   // card appears on the Coaching page (and the SSE stream) within seconds.
   // runCoachingForVisit never throws and is self-contained (own run row,
   // dedupeKey, error handling), so we can safely fire it and forget it.
-  void runCoachingForVisit(result.id).catch(() => {
-    // Swallow -- the function already logs its own errors to agent_runs.
-  });
+  if (!idempotent) {
+    void runCoachingForVisit(result.id).catch(() => {
+      // Swallow -- the function already logs its own errors to agent_runs.
+    });
+  }
 
-  res.status(201).json(result);
+  res.status(idempotent ? 200 : 201).json({ ...result, idempotent });
 });
 
 // Update visit
@@ -662,7 +980,7 @@ router.put("/visits/:id", async (req, res): Promise<void> => {
   const fields = [
     "streetAddress", "outcome", "contactName", "contactPhone",
     "hvacAge", "hvacBrand", "hvacCondition", "roofCondition", "hasGas", "heareEligible",
-    "financingStatus", "notes", "repName", "homeId",
+    "financingStatus", "notes", "repName", "homeId", "doorContactObservation", "solarPitchStatus",
   ];
 
   for (const f of fields) {
@@ -747,6 +1065,15 @@ router.delete("/visits/:id", async (req, res): Promise<void> => {
         roofCondition: homeVisitsTable.roofCondition,
         hasGas: homeVisitsTable.hasGas,
         heareEligible: homeVisitsTable.heareEligible,
+        productContext: homeVisitsTable.productContext,
+        solarDisposition: homeVisitsTable.solarDisposition,
+        doorContactObservation: homeVisitsTable.doorContactObservation,
+        solarPitchStatus: homeVisitsTable.solarPitchStatus,
+        homeownerStatus: homeVisitsTable.homeownerStatus,
+        hoaStatus: homeVisitsTable.hoaStatus,
+        financingReadiness: homeVisitsTable.financingReadiness,
+        shadeConcern: homeVisitsTable.shadeConcern,
+      propertyType: homeVisitsTable.propertyType,
       })
       .from(homeVisitsTable)
       .where(eq(homeVisitsTable.homeId, homeId));
@@ -768,6 +1095,15 @@ router.delete("/visits/:id", async (req, res): Promise<void> => {
         hvacAge: newState.hvacAge,
         hasGas: newState.hasGas,
         heareEligible: newState.heareEligible,
+        productContext: newState.productContext,
+        solarDisposition: newState.solarDisposition,
+        doorContactObservation: newState.doorContactObservation,
+        solarPitchStatus: newState.solarPitchStatus,
+        homeownerStatus: newState.homeownerStatus,
+        hoaStatus: newState.hoaStatus,
+        financingReadiness: newState.financingReadiness,
+        shadeConcern: newState.shadeConcern,
+        propertyType: newState.propertyType,
         updatedAt: new Date(),
       })
       .where(eq(homesTable.id, homeId));

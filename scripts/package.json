@@ -10,7 +10,13 @@
     "parcel-pilot": "tsx ./src/parcel-subdivision-pilot.ts",
     "dekalb-hvac": "tsx ./src/dekalb-hvac/run.ts --all",
     "seed:test-zones": "tsx ./src/seed-test-zones.ts",
-    "market:scaffold": "tsx ./src/create-market-scaffold.ts"
+    "market:scaffold": "tsx ./src/create-market-scaffold.ts",
+    "s35:browser": "tsx ./src/s35-toledo-solar-acceptance.ts",
+    "altoona:detached-import": "tsx ./src/import-altoona-detached-residential.ts",
+    "altoona:building-footprints": "tsx ./src/import-altoona-building-footprints.ts",
+    "s60:browser": "tsx ./src/s60-map-quality-acceptance.ts",
+    "s61:jank": "tsx ./src/s61-jank-hunt.ts",
+    "s62:mnmap": "tsx ./src/s62-mn-map-qa.ts"
   },
   "devDependencies": {
     "@types/node": "catalog:",

@@ -17,6 +17,7 @@ d("blitz campaign foundation", () => {
   let activeUserId = 0;
   let pausedUserId = 0;
   let activeMembershipId = 0;
+  let managerMembershipId = 0;
   let pausedMembershipId = 0;
   let foreignMembershipId = 0;
   let campaignId = 0;
@@ -86,6 +87,7 @@ d("blitz campaign foundation", () => {
     ],
     teamMembershipIds,
     targetDoorsPerRepDay: 85,
+    targetingMode: "scored",
   });
 
   before(async () => {
@@ -129,6 +131,7 @@ d("blitz campaign foundation", () => {
       [teamId, managerUserId, activeUserId, pausedUserId],
     );
     const membershipByUserId = new Map(memberships.rows.map((row) => [Number(row.user_id), row]));
+    managerMembershipId = Number(membershipByUserId.get(managerUserId)?.id);
     activeMembershipId = Number(membershipByUserId.get(activeUserId)?.id);
     pausedMembershipId = Number(membershipByUserId.get(pausedUserId)?.id);
     assert.ok(activeMembershipId > 0);
@@ -201,6 +204,12 @@ d("blitz campaign foundation", () => {
     campaignId = Number(created.body?.campaign?.campaign?.id ?? created.body?.campaign?.id);
     assert.ok(campaignId > 0);
     assert.equal(created.body?.campaign?.campaign?.endDate ?? created.body?.campaign?.endDate, "2026-08-26");
+    const repeatedCreate = await requestJson("/api/blitz-campaigns", "POST", manager.cookie!, campaignBody([activeMembershipId]));
+    assert.equal(repeatedCreate.status, 200);
+    assert.equal(repeatedCreate.body?.idempotent, true);
+    assert.equal(Number(repeatedCreate.body?.campaign?.campaign?.id), campaignId);
+    const sameScopeCount = await pool.query(`SELECT count(*) AS count FROM blitz_campaigns WHERE workspace_id = $1 AND slug = $2`, [workspaceId, `atlanta-hvac-solar-${TAG.toLowerCase()}`]);
+    assert.equal(Number(sameScopeCount.rows[0].count), 1);
 
     const preview = await requestJson(`/api/blitz-campaigns/${campaignId}/preview`, "POST", manager.cookie!);
     assert.equal(preview.status, 200);
@@ -269,12 +278,23 @@ d("blitz campaign foundation", () => {
     const solarOnly = await requestJson("/api/blitz-campaigns", "POST", manager.cookie!, {
       ...campaignBody([activeMembershipId], `Solar Only ${TAG}`),
       products: [{ code: "solar", role: "targeting", weight: 100 }],
+      targetingMode: "unscored_neutral",
     });
     assert.equal(solarOnly.status, 201);
     const solarOnlyId = Number(solarOnly.body?.campaign?.campaign?.id ?? solarOnly.body?.campaign?.id);
+    const solarProduct = await pool.query(
+      `SELECT bcp.score_profile_key
+       FROM blitz_campaign_products bcp
+       JOIN products p ON p.id = bcp.product_id
+       WHERE bcp.blitz_campaign_id = $1 AND p.code = 'solar'`,
+      [solarOnlyId],
+    );
+    assert.equal(solarProduct.rows[0]?.score_profile_key, null, "unscored Solar must not retain a score profile");
     const solarPreview = await requestJson(`/api/blitz-campaigns/${solarOnlyId}/preview`, "POST", manager.cookie!);
     assert.equal(solarPreview.status, 200);
-    assert.ok(solarPreview.body?.preview?.blockers.some((blocker: string) => /approved targeting product/i.test(blocker)));
+    assert.equal(solarPreview.body?.preview?.targetingMode, "unscored_neutral");
+    assert.equal(solarPreview.body?.preview?.perProductReadiness?.[0]?.score, null);
+    assert.equal(solarPreview.body?.preview?.perProductReadiness?.[0]?.scoreTier, null);
 
     const invalid = await requestJson("/api/blitz-campaigns", "POST", manager.cookie!, {
       ...campaignBody([activeMembershipId], `Invalid Weight ${TAG}`),
@@ -282,6 +302,77 @@ d("blitz campaign foundation", () => {
     });
     assert.equal(invalid.status, 400);
     assert.match(String(invalid.body?.error), /total exactly 100/i);
+  });
+
+  it("fails safe for a solar-first pilot when territory is not loaded", async () => {
+    const manager = await login(`Campaign Manager ${TAG}`);
+    assert.ok(manager.cookie);
+    const created = await requestJson("/api/blitz-campaigns", "POST", manager.cookie!, {
+      ...campaignBody([activeMembershipId], `Solar Pilot Territory Not Loaded ${TAG}`),
+      objective: "Verify fail-safe pilot readiness without inventing territory or scores",
+      regions: [{ type: "zip", value: "99999", stateCode: "OH" }],
+      products: [
+        { code: "solar", role: "targeting", weight: 100 },
+        { code: "hvac", role: "offer_only", weight: 0 },
+      ],
+      qualificationProfile: "detached_residential",
+      marketCity: "Synthetic test market",
+      marketStateCode: "OH",
+      pilotMode: true,
+      targetingMode: "unscored_neutral",
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    const pilotId = Number(created.body?.campaign?.campaign?.id ?? created.body?.campaign?.id);
+
+    const preview = await requestJson(`/api/blitz-campaigns/${pilotId}/preview`, "POST", manager.cookie!);
+    assert.equal(preview.status, 200, JSON.stringify(preview.body));
+    assert.equal(preview.body?.preview?.territorySourceState, "territory_not_loaded");
+    assert.equal(preview.body?.preview?.scoresHidden, true);
+    assert.equal(preview.body?.preview?.matchedNeighborhoodCount, 0);
+    assert.equal(preview.body?.preview?.scoreDistribution?.unavailable, 0);
+    assert.equal(preview.body?.preview?.targetingMode, "unscored_neutral");
+    assert.ok(preview.body?.preview?.blockers.some((blocker: string) => /territory is loaded/i.test(blocker)));
+    assert.ok(preview.body?.preview?.blockers.some((blocker: string) => /pilot mode/i.test(blocker)));
+
+    const built = await requestJson(`/api/blitz-campaigns/${pilotId}/build-targets`, "POST", manager.cookie!);
+    assert.equal(built.status, 200, JSON.stringify(built.body));
+    assert.equal(built.body?.result?.builtTargetCount, 0);
+    assert.equal(built.body?.result?.territorySourceState, "territory_not_loaded");
+
+    const activation = await requestJson(`/api/blitz-campaigns/${pilotId}/activate`, "POST", manager.cookie!, {});
+    assert.equal(activation.status, 409);
+    assert.equal(activation.body?.code, "CAMPAIGN_ACTIVATION_BLOCKED");
+  });
+
+  it("releases an unscored-neutral pilot only for a selected manager and records the audit event", async () => {
+    const manager = await login(`Campaign Manager ${TAG}`);
+    const rep = await login(`Active Campaign Rep ${TAG}`);
+    assert.ok(manager.cookie);
+    assert.ok(rep.cookie);
+    const created = await requestJson("/api/blitz-campaigns", "POST", manager.cookie!, {
+      ...campaignBody([managerMembershipId], `Auditable Solar Pilot ${TAG}`),
+      products: [{ code: "solar", role: "targeting", weight: 100 }],
+      regions: [{ type: "zip", value: "30084", stateCode: "GA" }],
+      pilotMode: true,
+      targetingMode: "unscored_neutral",
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    const pilotId = Number(created.body?.campaign?.campaign?.id ?? created.body?.campaign?.id);
+    const built = await requestJson(`/api/blitz-campaigns/${pilotId}/build-targets`, "POST", manager.cookie!);
+    assert.equal(built.status, 200, JSON.stringify(built.body));
+    const repRelease = await requestJson(`/api/blitz-campaigns/${pilotId}/release-pilot`, "POST", rep.cookie!, {
+      acknowledgement: { kind: "pilot_release", accepted: true, reason: "Representative must not release a pilot" },
+    });
+    assert.equal(repRelease.status, 403);
+    const released = await requestJson(`/api/blitz-campaigns/${pilotId}/release-pilot`, "POST", manager.cookie!, {
+      acknowledgement: { kind: "pilot_release", accepted: true, reason: "Manager reviewed technical and territory readiness." },
+    });
+    assert.equal(released.status, 200, JSON.stringify(released.body));
+    assert.equal(released.body?.campaign?.status, "ready");
+    const audit = await pool.query(`SELECT transition, reason, acknowledgement FROM blitz_campaign_release_events WHERE blitz_campaign_id = $1`, [pilotId]);
+    assert.equal(audit.rows.length, 1);
+    assert.equal(audit.rows[0].transition, "draft_to_ready");
+    assert.equal((audit.rows[0].acknowledgement as { targetingMode: string }).targetingMode, "unscored_neutral");
   });
 
   it("enforces one active campaign per workspace", async () => {

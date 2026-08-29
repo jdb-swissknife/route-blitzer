@@ -16,15 +16,24 @@ export function useAppointments(params?: {
   from?: string;
   to?: string;
   scope?: "mine" | "team";
+  campaignId?: number;
+  enabled?: boolean;
 }) {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   const key = JSON.stringify(params ?? {});
+  const enabled = params?.enabled ?? true;
+  const requestParams = params ? { ...params, enabled: undefined } : undefined;
 
   const refetch = useCallback(async () => {
+    if (!enabled) {
+      setAppointments([]);
+      setIsLoading(true);
+      return;
+    }
     try {
-      const data = await api.getAppointments(params);
+      const data = await api.getAppointments(requestParams);
       setAppointments(data);
     } catch (err) {
       console.warn("Failed to fetch appointments:", err);
@@ -32,7 +41,7 @@ export function useAppointments(params?: {
       setIsLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, enabled]);
 
   useEffect(() => {
     void refetch();

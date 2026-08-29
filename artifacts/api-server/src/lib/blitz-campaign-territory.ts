@@ -1,9 +1,10 @@
-import { and, asc, desc, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import {
   blitzCampaignMembersTable,
   blitzCampaignTargetsTable,
   blitzCampaignsTable,
   db,
+  homesTable,
   neighborhoodsTable,
   teamMembershipsTable,
   usersTable,
@@ -120,7 +121,7 @@ function buildTerritoryRows(rows: Array<{
   targetStatus: string;
   neighborhoodScoreBreakdown: string | null;
   zoneMembershipId?: number;
-}>): CampaignTerritoryRow[] {
+}>, scoresHidden = false): CampaignTerritoryRow[] {
   const hullMap = getNeighborhoodHulls(rows.map((row) => ({ id: row.id, name: row.name })));
   return rows.map((row) => ({
     id: row.id,
@@ -130,8 +131,8 @@ function buildTerritoryRows(rows: Array<{
     county: row.county,
     latitude: row.latitude,
     longitude: row.longitude,
-    scoreTier: row.scoreTier,
-    combinedScore: row.combinedScore,
+    scoreTier: scoresHidden ? null : row.scoreTier,
+    combinedScore: scoresHidden ? null : row.combinedScore,
     targetStatus: row.targetStatus,
     estimatedKnocks: parseEstimatedKnocksFromScoreBreakdown(row.neighborhoodScoreBreakdown),
     hull: hullMap.get(row.id) ?? null,
@@ -139,7 +140,8 @@ function buildTerritoryRows(rows: Array<{
 }
 
 export async function buildCampaignTerritory(context: CampaignContext, campaignId: number) {
-  await requireReadableCampaign(context, campaignId);
+  const campaign = await requireReadableCampaign(context, campaignId);
+  const scoresHidden = campaign.settings?.hideScores === true;
   const rows = await db
     .select({
       id: neighborhoodsTable.id,
@@ -153,6 +155,7 @@ export async function buildCampaignTerritory(context: CampaignContext, campaignI
       combinedScore: blitzCampaignTargetsTable.combinedScore,
       targetStatus: blitzCampaignTargetsTable.status,
       scoreBreakdown: blitzCampaignTargetsTable.scoreBreakdown,
+      sourceReadiness: blitzCampaignTargetsTable.sourceReadiness,
       neighborhoodScoreBreakdown: neighborhoodsTable.scoreBreakdown,
     })
     .from(blitzCampaignTargetsTable)
@@ -160,10 +163,46 @@ export async function buildCampaignTerritory(context: CampaignContext, campaignI
     .where(and(eq(blitzCampaignTargetsTable.blitzCampaignId, campaignId), targetStatusFilter()))
     .orderBy(desc(blitzCampaignTargetsTable.combinedScore), neighborhoodsTable.name);
 
+  // Campaign imports can have parcel/home coordinates even when the legacy
+  // neighborhood centroid is missing. Supply a lightweight representative
+  // coordinate so location-based entry does not need to download every home.
+  const homeCoordinateRows = rows.length === 0
+    ? []
+    : await db
+        .select({
+          neighborhoodId: homesTable.neighborhoodId,
+          latitude: sql<number | null>`avg(${homesTable.latitude})`,
+          longitude: sql<number | null>`avg(${homesTable.longitude})`,
+        })
+        .from(homesTable)
+        .where(and(
+          eq(homesTable.blitzCampaignId, campaignId),
+          inArray(homesTable.neighborhoodId, rows.map((row) => row.id)),
+        ))
+        .groupBy(homesTable.neighborhoodId);
+  const homeCoordinatesByNeighborhood = new Map(
+    homeCoordinateRows.map((row) => [row.neighborhoodId, { latitude: row.latitude, longitude: row.longitude }]),
+  );
+  const rowsWithFallbackCoordinates = rows.map((row) => {
+    const fallback = homeCoordinatesByNeighborhood.get(row.id);
+    return {
+      ...row,
+      latitude: row.latitude ?? fallback?.latitude ?? null,
+      longitude: row.longitude ?? fallback?.longitude ?? null,
+    };
+  });
+
+  const territorySourceState = rows.length === 0
+    ? "territory_not_loaded"
+    : rows.some((row) => row.sourceReadiness?.territorySourceState === "synthetic")
+      ? "synthetic"
+      : "verified";
   return {
     campaignId,
-    readiness: rows.length > 0 ? "ready" : "targets_required",
-    neighborhoods: buildTerritoryRows(rows),
+    readiness: rows.length > 0 ? "ready" : "territory_not_loaded",
+    territorySourceState,
+    scoresHidden,
+    neighborhoods: buildTerritoryRows(rowsWithFallbackCoordinates, scoresHidden),
   };
 }
 
@@ -193,6 +232,7 @@ function computeHull(rows: Array<{ latitude: number | null; longitude: number | 
 
 export async function buildCampaignZones(context: CampaignContext, campaignId: number): Promise<CampaignZoneSummary[]> {
   const campaign = await requireReadableCampaign(context, campaignId);
+  const scoresHidden = campaign.settings?.hideScores === true;
   const rows = await db
     .select({
       zoneId: zonesTable.id,
@@ -280,7 +320,7 @@ export async function buildCampaignZones(context: CampaignContext, campaignId: n
         combinedScore: row.combinedScore,
         targetStatus: row.targetStatus,
         neighborhoodScoreBreakdown: row.neighborhoodScoreBreakdown,
-      }])[0]!;
+      }], scoresHidden)[0]!;
       zone.neighborhoods.push({ ...territory, zoneMembershipId: row.membershipId });
       zone.neighborhoodCount += 1;
       zone.estimatedKnocks += territory.estimatedKnocks;

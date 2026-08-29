@@ -44,7 +44,9 @@ Existing relevant behavior to understand and preserve:
 - `ConversationRecorder` buffers audio before the visit exists; after the visit is created, the frontend uploads the recording to `/api/visits/:visitId/media/upload`.
 - Audio media is stored independently with `transcriptionStatus`: `none`, `processing`, `done`, or `error`.
 - Speko transcription and structured coaching run asynchronously. The visit and recording must remain saved if Speko fails.
-- The current Speko integration uses the server-only `SPEKO_ROUTER_API_KEY`, `https://api.speko.ai/v1`, `openai:gpt-4o-transcribe`, and `openai:gpt-5.6-luna`. Do not print or expose credentials.
+- The current Speko integration uses the server-only `SPEKO_ROUTER_API_KEY` and `https://api.speko.ai/v1`. Do not print or expose credentials.
+- The older defaults at this handoff were `openai:gpt-4o-transcribe` and `openai:gpt-5.6-luna`; do not copy those defaults into new Erica knowledge-capture work.
+- For Erica knowledge capture, read `/root/projects/route-blitzer/docs/decisions/2026-08-20-speko-router-erica-knowledge-capture.md` first. The approved target is automatic balanced-cost STT routing plus routable `openai:gpt-5-mini` for structured knowledge drafts, with route metadata and human approval.
 - The data-URL decoder fix in `artifacts/api-server/src/routes/media.ts` is important: browser recordings may use `data:audio/webm;codecs=opus;base64,...` and must decode the entire prefix correctly.
 
 Read these before editing:

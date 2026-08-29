@@ -98,8 +98,8 @@ export function haversineMiles(lat1: number, lon1: number, lat2: number, lon2: n
   return earthRadiusMiles * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-function candidateTieBreak(a: RouteCandidate, b: RouteCandidate): number {
-  return (b.combinedScore ?? -1) - (a.combinedScore ?? -1)
+function candidateTieBreak(a: RouteCandidate, b: RouteCandidate, scoreDriven = true): number {
+  return (scoreDriven ? (b.combinedScore ?? -1) - (a.combinedScore ?? -1) : 0)
     || a.name.localeCompare(b.name)
     || a.id - b.id;
 }
@@ -107,8 +107,9 @@ function candidateTieBreak(a: RouteCandidate, b: RouteCandidate): number {
 export function orderCampaignCandidates(
   candidates: RouteCandidate[],
   start?: { latitude: number; longitude: number },
+  scoreDriven = true,
 ): RouteCandidate[] {
-  const pool = [...candidates].sort(candidateTieBreak);
+  const pool = [...candidates].sort((a, b) => candidateTieBreak(a, b, scoreDriven));
   if (pool.length <= 1) return pool;
   const ordered: RouteCandidate[] = [];
   if (start) {
@@ -117,7 +118,7 @@ export function orderCampaignCandidates(
     for (let index = 0; index < pool.length; index += 1) {
       const candidate = pool[index]!;
       const distance = haversineMiles(start.latitude, start.longitude, candidate.latitude, candidate.longitude);
-      if (distance < bestDistance || (distance === bestDistance && candidateTieBreak(candidate, pool[bestIndex]!) < 0)) {
+      if (distance < bestDistance || (distance === bestDistance && candidateTieBreak(candidate, pool[bestIndex]!, scoreDriven) < 0)) {
         bestDistance = distance;
         bestIndex = index;
       }
@@ -133,7 +134,7 @@ export function orderCampaignCandidates(
     for (let index = 0; index < pool.length; index += 1) {
       const candidate = pool[index]!;
       const distance = haversineMiles(previous.latitude, previous.longitude, candidate.latitude, candidate.longitude);
-      if (distance < bestDistance || (distance === bestDistance && candidateTieBreak(candidate, pool[bestIndex]!) < 0)) {
+      if (distance < bestDistance || (distance === bestDistance && candidateTieBreak(candidate, pool[bestIndex]!, scoreDriven) < 0)) {
         bestDistance = distance;
         bestIndex = index;
       }
@@ -291,20 +292,36 @@ async function loadRoutePlan(context: CampaignContext, campaignId: number, route
       createdAt: routePlansTable.createdAt,
       ownerUserId: usersTable.id,
       ownerUsername: usersTable.username,
+      campaignSettings: blitzCampaignsTable.settings,
     })
     .from(routePlansTable)
+    .innerJoin(blitzCampaignsTable, eq(routePlansTable.blitzCampaignId, blitzCampaignsTable.id))
     .leftJoin(usersTable, eq(routePlansTable.repUserId, usersTable.id))
     .where(and(...filters))
     .limit(1);
   if (!plan) throw new CampaignRouteError("Route plan not found", 404, "ROUTE_NOT_FOUND");
   const stops = await loadRouteStops(plan.id);
+  const scoresHidden = plan.campaignSettings?.hideScores === true;
+  const targetingMode = plan.campaignSettings?.targetingMode === "unscored_neutral" || plan.campaignSettings?.targetingMode === "scored"
+    ? plan.campaignSettings.targetingMode
+    : null;
+  const { campaignSettings: _campaignSettings, ...safePlan } = plan;
   return {
-    ...plan,
+    ...safePlan,
     campaignId: plan.blitzCampaignId,
+    scoresHidden,
+    targetingMode,
     owner: plan.teamMembershipId && plan.repUserId
       ? { teamMembershipId: plan.teamMembershipId, userId: plan.repUserId, name: plan.ownerUsername ?? plan.repName }
       : null,
-    stops,
+    stops: scoresHidden
+      ? stops.map((stop) => ({
+          ...stop,
+          targetScore: null,
+          targetScoreTier: null,
+          neighborhood: { ...stop.neighborhood, knockScore: null, scoreTier: null, scoreBreakdown: null },
+        }))
+      : stops,
   };
 }
 
@@ -335,6 +352,7 @@ export async function generateCampaignRoute(
 ) {
   const input = normalizeInput(rawInput);
   const { campaign, member } = await requireEligibleRep(context, campaignId, input.teamMembershipId);
+  const scoresHidden = campaign.settings?.hideScores === true;
   if (input.routeDate < campaign.startDate || input.routeDate > campaign.endDate) {
     throw new CampaignRouteError("routeDate must fall within the campaign start and end dates", 409, "ROUTE_DATE_OUT_OF_RANGE");
   }
@@ -385,7 +403,12 @@ export async function generateCampaignRoute(
         latitude: candidate.latitude!,
         longitude: candidate.longitude!,
       }));
-      const selected = orderCampaignCandidates(uniqueCandidates.slice(0, input.maxStops), input.startLat === undefined ? undefined : { latitude: input.startLat, longitude: input.startLng! });
+      const candidatePool = scoresHidden ? uniqueCandidates : uniqueCandidates.slice(0, input.maxStops);
+      const selected = orderCampaignCandidates(
+        candidatePool,
+        input.startLat === undefined ? undefined : { latitude: input.startLat, longitude: input.startLng! },
+        !scoresHidden,
+      ).slice(0, input.maxStops);
       if (selected.length === 0) {
         return {
           routePlanId: null,
@@ -423,8 +446,8 @@ export async function generateCampaignRoute(
         stopOrder: index,
         driveTimeFromPrevMin: index === 0 ? null : driveEstimates[index - 1]!.minutes,
         driveDistFromPrevMiles: index === 0 ? null : driveEstimates[index - 1]!.miles,
-        targetScore: candidate.combinedScore,
-        targetScoreTier: candidate.scoreTier,
+        targetScore: scoresHidden ? null : candidate.combinedScore,
+        targetScoreTier: scoresHidden ? null : candidate.scoreTier,
         estimatedKnocks: parseEstimatedKnocksFromScoreBreakdown(candidate.scoreBreakdown),
       })));
       return { routePlanId: plan.id, created: true, empty: false };

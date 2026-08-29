@@ -1,0 +1,26 @@
+{
+  "status": "PASS",
+  "desktop": {
+    "briefs": 5,
+    "overflow": false,
+    "screenshot": "/tmp/s50-authenticated-desktop.png",
+    "dimensions": [1425, 2391]
+  },
+  "mobile": {
+    "overflow": false,
+    "screenshot": "/tmp/s50-authenticated-mobile.png",
+    "dimensions": [390, 3918]
+  },
+  "representative_denial": {
+    "status": "403",
+    "briefs": 0,
+    "fixture_markers": 0,
+    "screenshot": "/tmp/s50-representative-denial-mobile.png",
+    "dimensions": [390, 884]
+  },
+  "console_or_page_errors": 0,
+  "expected_403_network_events": 1,
+  "source_links_allowlisted": true,
+  "screenshots_nonblank": true,
+  "transport": "CDP-intercepted synthetic authenticated GET responses; real handler/client HTTP acceptance is separately exercised by scripts/s50/run-e2e.sh"
+}

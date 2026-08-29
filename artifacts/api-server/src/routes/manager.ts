@@ -1,16 +1,19 @@
 import { Router, type IRouter, type Request, type Response } from "express";
-import { and, asc, desc, eq, gte, isNull, ne, sql, ilike, or } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, ne, sql, ilike, or, exists, type SQL } from "drizzle-orm";
 import {
   db,
   homeTasksTable,
   homeVisitsTable,
   homesTable,
+  homeStatusOverridesTable,
   neighborhoodsTable,
   neighborhoodAssignmentsTable,
   neighborhoodAccessRequestsTable,
   usersTable,
   invitesTable,
   appointmentsTable,
+  teamMembershipsTable,
+  blitzCampaignsTable,
 } from "@workspace/db";
 import { zonesTable } from "../../../../lib/db/src/schema/zones";
 import { requireManager } from "../middlewares/local-auth";
@@ -243,7 +246,12 @@ async function buildManagerTerritoryRows(neighborhoodIds?: number[]) {
 // GET /api/manager/users
 // ---------------------------------------------------------------------------
 
-router.get("/manager/users", requireManager, async (_req: Request, res: Response): Promise<void> => {
+router.get("/manager/users", requireManager, async (req: Request, res: Response): Promise<void> => {
+  if (!req.teamId) {
+    res.status(409).json({ error: "Canonical team context is required" });
+    return;
+  }
+
   const users = await db
     .select({
       id: usersTable.id,
@@ -257,6 +265,15 @@ router.get("/manager/users", requireManager, async (_req: Request, res: Response
       createdAt: usersTable.createdAt,
     })
     .from(usersTable)
+    .innerJoin(
+      teamMembershipsTable,
+      and(
+        eq(teamMembershipsTable.userId, usersTable.id),
+        eq(teamMembershipsTable.teamId, req.teamId),
+        eq(teamMembershipsTable.status, "active"),
+      ),
+    )
+    .where(isNull(usersTable.deactivatedAt))
     .orderBy(desc(usersTable.role), usersTable.lastName, usersTable.firstName);
 
   const pendingInvites = await db
@@ -264,12 +281,17 @@ router.get("/manager/users", requireManager, async (_req: Request, res: Response
       id: invitesTable.id,
       firstName: invitesTable.firstName,
       lastName: invitesTable.lastName,
+      email: invitesTable.email,
       role: invitesTable.role,
       shortCode: invitesTable.shortCode,
       expiresAt: invitesTable.expiresAt,
     })
     .from(invitesTable)
-    .where(and(isNull(invitesTable.redeemedAt), gte(invitesTable.expiresAt, new Date())))
+    .where(and(
+      eq(invitesTable.teamId, req.teamId),
+      isNull(invitesTable.redeemedAt),
+      gte(invitesTable.expiresAt, new Date()),
+    ))
     .orderBy(invitesTable.expiresAt);
 
   res.json({ users, pendingInvites });
@@ -282,6 +304,7 @@ router.get("/manager/users", requireManager, async (_req: Request, res: Response
 interface CreateInviteBody {
   firstName?: unknown;
   lastName?: unknown;
+  email?: unknown;
   role?: unknown;
 }
 
@@ -289,6 +312,7 @@ router.post("/manager/invites", requireManager, async (req: Request, res: Respon
   const body = (req.body ?? {}) as CreateInviteBody;
   const firstName = typeof body.firstName === "string" ? body.firstName.trim() : "";
   const lastName = typeof body.lastName === "string" ? body.lastName.trim() : "";
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const role = typeof body.role === "string" ? body.role : "";
 
   if (!firstName || firstName.length > 64) {
@@ -297,6 +321,10 @@ router.post("/manager/invites", requireManager, async (req: Request, res: Respon
   }
   if (!lastName || lastName.length > 64) {
     res.status(400).json({ error: "lastName must be a non-empty string, max 64 characters" });
+    return;
+  }
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    res.status(400).json({ error: "A valid email is required" });
     return;
   }
   if (role !== "manager" && role !== "rep") {
@@ -332,6 +360,7 @@ router.post("/manager/invites", requireManager, async (req: Request, res: Respon
       shortCode,
       firstName,
       lastName,
+      email,
       role,
       teamId: req.teamId,
       createdBy: req.userId!,
@@ -724,6 +753,80 @@ router.post("/manager/neighborhoods/:id/coverage-override", requireManager, asyn
 });
 
 // ---------------------------------------------------------------------------
+// PATCH /api/manager/homes/:id/status-override
+// ---------------------------------------------------------------------------
+
+const HOME_STATUS_OVERRIDE_VALUES = new Set([
+  "to_knock",
+  "retry_not_home",
+  "callback_due",
+  "booked",
+  "not_interested",
+]);
+
+router.patch("/manager/homes/:id/status-override", requireManager, async (req: Request, res: Response): Promise<void> => {
+  const homeId = Number(req.params.id);
+  if (!Number.isInteger(homeId) || homeId <= 0) {
+    res.status(400).json({ error: "Valid home id is required" });
+    return;
+  }
+
+  const rawStatus = (req.body ?? {}).status;
+  const status = rawStatus == null || rawStatus === "" ? null : String(rawStatus);
+  const reason = typeof (req.body ?? {}).reason === "string" ? req.body.reason.trim() : "";
+  if (status !== null && !HOME_STATUS_OVERRIDE_VALUES.has(status)) {
+    res.status(400).json({ error: "status must be to_knock, retry_not_home, callback_due, booked, not_interested, or null" });
+    return;
+  }
+  if (status !== null && !reason) {
+    res.status(400).json({ error: "A reason is required when applying a home status override" });
+    return;
+  }
+
+  const [existing] = await db
+    .select({ id: homesTable.id, currentStatus: homesTable.currentStatus, statusOverride: homesTable.statusOverride })
+    .from(homesTable)
+    .where(eq(homesTable.id, homeId))
+    .limit(1);
+  if (!existing) {
+    res.status(404).json({ error: "Home not found" });
+    return;
+  }
+
+  const previousStatus = existing.statusOverride ?? existing.currentStatus;
+  const [updated] = await db.transaction(async (tx) => {
+    const [updatedHome] = await tx
+      .update(homesTable)
+      .set({
+        statusOverride: status,
+        statusOverrideAt: status ? new Date() : null,
+        statusOverrideByUserId: status ? req.userId ?? null : null,
+        statusOverrideReason: status ? reason : null,
+        updatedAt: new Date(),
+      })
+      .where(eq(homesTable.id, homeId))
+      .returning({
+        id: homesTable.id,
+        statusOverride: homesTable.statusOverride,
+        statusOverrideAt: homesTable.statusOverrideAt,
+        statusOverrideByUserId: homesTable.statusOverrideByUserId,
+        statusOverrideReason: homesTable.statusOverrideReason,
+        derivedStatus: homesTable.currentStatus,
+      });
+    await tx.insert(homeStatusOverridesTable).values({
+      homeId,
+      previousStatus,
+      newStatus: status,
+      reason: status ? reason : "Cleared manager status override",
+      changedByUserId: req.userId ?? null,
+    });
+    return [updatedHome];
+  });
+
+  res.json({ home: updated });
+});
+
+// ---------------------------------------------------------------------------
 // GET /api/manager/summary
 // ---------------------------------------------------------------------------
 
@@ -735,6 +838,22 @@ router.get("/manager/summary", requireManager, async (req: Request, res: Respons
   const validSince = since && !Number.isNaN(since.getTime()) ? since : null;
   const repFilter = typeof req.query.repName === "string" ? req.query.repName : null;
   const repUserIdParam = typeof req.query.repUserId === "string" ? Number(req.query.repUserId) : null;
+  const campaignIdParam = typeof req.query.campaignId === "string" ? Number(req.query.campaignId) : null;
+  if (campaignIdParam !== null && (!Number.isInteger(campaignIdParam) || campaignIdParam <= 0)) {
+    res.status(400).json({ error: "campaignId must be a positive integer" });
+    return;
+  }
+  if (campaignIdParam !== null) {
+    const [campaign] = await db
+      .select({ id: blitzCampaignsTable.id })
+      .from(blitzCampaignsTable)
+      .where(and(eq(blitzCampaignsTable.id, campaignIdParam), eq(blitzCampaignsTable.teamId, req.teamId ?? -1)))
+      .limit(1);
+    if (!campaign) {
+      res.status(404).json({ error: "Campaign not found" });
+      return;
+    }
+  }
 
   // Resolve repUserId to username when provided (correct path) or repName is absent
   let effectiveRepFilter: string | null = repFilter;
@@ -752,6 +871,7 @@ router.get("/manager/summary", requireManager, async (req: Request, res: Respons
   // legacy rows that have no rep_user_id.
   const visitConditions = [];
   if (validSince) visitConditions.push(gte(homeVisitsTable.visitedAt, validSince));
+  if (campaignIdParam !== null) visitConditions.push(eq(homeVisitsTable.blitzCampaignId, campaignIdParam));
   if (repUserIdParam && Number.isFinite(repUserIdParam)) {
     // Exact userId match -- this is the correct filter path
     visitConditions.push(eq(homeVisitsTable.repUserId, repUserIdParam));
@@ -769,6 +889,32 @@ router.get("/manager/summary", requireManager, async (req: Request, res: Respons
 
   // For homes/tasks queries, filter by rep via the homesTable.lastRepName
   const homeRepCondition = effectiveRepFilter ? eq(homesTable.lastRepName, effectiveRepFilter) : sql`true`;
+  const campaignHomeCondition = campaignIdParam === null
+    ? sql`true`
+    : exists(
+        db
+          .select({ id: homeVisitsTable.id })
+          .from(homeVisitsTable)
+          .innerJoin(blitzCampaignsTable, eq(homeVisitsTable.blitzCampaignId, blitzCampaignsTable.id))
+          .where(and(
+            eq(homeVisitsTable.homeId, homesTable.id),
+            eq(homeVisitsTable.blitzCampaignId, campaignIdParam),
+            eq(blitzCampaignsTable.teamId, req.teamId ?? -1),
+          )),
+      );
+  const campaignTaskCondition = campaignIdParam === null
+    ? sql`true`
+    : exists(
+        db
+          .select({ id: homeVisitsTable.id })
+          .from(homeVisitsTable)
+          .innerJoin(blitzCampaignsTable, eq(homeVisitsTable.blitzCampaignId, blitzCampaignsTable.id))
+          .where(and(
+            eq(homeVisitsTable.id, homeTasksTable.sourceVisitId),
+            eq(homeVisitsTable.blitzCampaignId, campaignIdParam),
+            eq(blitzCampaignsTable.teamId, req.teamId ?? -1),
+          )),
+      );
 
   // --- Visit outcome counts ---
   const outcomeRows = await db
@@ -854,7 +1000,7 @@ router.get("/manager/summary", requireManager, async (req: Request, res: Respons
     })
     .from(homesTable)
     .innerJoin(neighborhoodsTable, eq(homesTable.neighborhoodId, neighborhoodsTable.id))
-    .where(and(eq(homesTable.currentStatus, "booked"), gte(homesTable.bookedForAt, now), homeRepCondition))
+    .where(and(eq(homesTable.currentStatus, "booked"), gte(homesTable.bookedForAt, now), homeRepCondition, campaignHomeCondition))
     .orderBy(homesTable.bookedForAt);
 
   // --- Open tasks (callbacks + appointments not yet done) ---
@@ -872,7 +1018,7 @@ router.get("/manager/summary", requireManager, async (req: Request, res: Respons
     .from(homeTasksTable)
     .innerJoin(homesTable, eq(homeTasksTable.homeId, homesTable.id))
     .innerJoin(neighborhoodsTable, eq(homesTable.neighborhoodId, neighborhoodsTable.id))
-    .where(and(eq(homeTasksTable.status, "open"), homeRepCondition))
+    .where(and(eq(homeTasksTable.status, "open"), homeRepCondition, campaignTaskCondition))
     .orderBy(homeTasksTable.dueAt, desc(homeTasksTable.createdAt));
 
   // Overdue tasks: due_at is past, still open
@@ -907,9 +1053,13 @@ router.get("/manager/summary", requireManager, async (req: Request, res: Respons
 
   // --- Revenue rollup: sum deal_value_cents across closed-won appointments.
   // Scopes by the same rep filter (closerUserId when a rep is selected).
-  const revenueConditions = [eq(appointmentsTable.status, "closed_won")];
+  const revenueConditions: SQL[] = [eq(appointmentsTable.status, "closed_won")];
   if (repUserIdParam && Number.isFinite(repUserIdParam)) {
     revenueConditions.push(eq(appointmentsTable.closerUserId, repUserIdParam));
+  }
+  if (campaignIdParam !== null) {
+    revenueConditions.push(eq(homeVisitsTable.blitzCampaignId, campaignIdParam));
+    revenueConditions.push(eq(blitzCampaignsTable.teamId, req.teamId ?? -1));
   }
   const revenueRows = await db
     .select({
@@ -917,6 +1067,8 @@ router.get("/manager/summary", requireManager, async (req: Request, res: Respons
       closedCount: sql<number>`count(*)::int`,
     })
     .from(appointmentsTable)
+    .leftJoin(homeVisitsTable, eq(appointmentsTable.homeVisitId, homeVisitsTable.id))
+    .leftJoin(blitzCampaignsTable, eq(homeVisitsTable.blitzCampaignId, blitzCampaignsTable.id))
     .where(and(...revenueConditions));
   const revenueCents = Number(revenueRows[0]?.total ?? 0);
   const closedWonCount = Number(revenueRows[0]?.closedCount ?? 0);

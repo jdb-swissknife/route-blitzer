@@ -1,5 +1,6 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation, useSearch } from "wouter";
 import { api, type Neighborhood, type HomeRecord, type TeamUser } from "@/lib/api";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -7,8 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { useSession } from "@/lib/use-session";
-import { VisitLogForm } from "@/components/visit-form";
+import { OUTCOMES, VisitLogForm } from "@/components/visit-form";
 import { STATUS_META, formatDateTime } from "@/pages/rep-board";
+import { watchLocationBestFix, watchLocationUpdates, type LocationFix } from "@/lib/geolocation";
+import { POSITRON_STYLE_URL, positronAttributionControl, SATELLITE_STYLE, SATELLITE_ATTRIBUTION } from "@/lib/basemap";
 import {
   Flame,
   DollarSign,
@@ -29,59 +32,125 @@ import {
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 
+function browserSupportsWebGL(): boolean {
+  if (typeof document === "undefined") return false;
+  try {
+    const canvas = document.createElement("canvas");
+    return Boolean(canvas.getContext("webgl2") || canvas.getContext("webgl"));
+  } catch {
+    return false;
+  }
+}
+
+type HomeTarget = {
+  homeId: number;
+  campaignId: number;
+  neighborhoodId: number;
+  displayAddress: string;
+  latitude: number | null;
+  longitude: number | null;
+  parcelId: string | null;
+  currentStatus: string;
+};
+
+function makeHomeTarget(home: HomeRecord, campaignId: number): HomeTarget {
+  return Object.freeze({
+    homeId: home.id,
+    campaignId,
+    neighborhoodId: home.neighborhoodId,
+    displayAddress: home.fullAddress,
+    latitude: home.latitude,
+    longitude: home.longitude,
+    parcelId: home.parcelId ?? null,
+    currentStatus: home.currentStatus,
+  });
+}
+
 // ---- Street-level map with tap-to-geocode and home status pins ----
 function NeighborhoodDetailMap({
   centerLng,
   centerLat,
   nb,
   homes,
+  campaignId,
   hull,
   zoneColor,
   onMapClick,
+  onHomeClick,
+  expanded = false,
+  userLocation,
+  liveUserLocation,
+  focusLocation,
 }: {
   centerLng: number;
   centerLat: number;
   nb: Neighborhood;
   homes: HomeRecord[];
+  campaignId: number;
   hull: number[][] | null;
   zoneColor: string | null;
   onMapClick?: (lat: number, lng: number) => void;
+  onHomeClick?: (target: HomeTarget) => void;
+  expanded?: boolean;
+  userLocation?: { lat: number; lng: number; accuracy: number | null };
+  liveUserLocation?: { lat: number; lng: number; accuracy: number } | null;
+  focusLocation?: { lat: number; lng: number; label: string; key: number } | null;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  // Satellite toggle: switching styles wipes all sources/layers, so the map
+  // must be rebuilt. We remember the current basemap and re-create the map
+  // in place when it changes (same container, same camera).
+  const [basemap, setBasemap] = useState<"street" | "satellite">("street");
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const ensureUserLocationLayersRef = useRef<
+    ((location: { lat: number; lng: number; accuracy: number | null }) => void) | null
+  >(null);
   const clickMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const focusMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const viewStateRef = useRef<{ center: [number, number]; zoom: number } | null>(null);
+  const [mapUnavailable, setMapUnavailable] = useState(false);
 
   useEffect(() => {
-    if (!containerRef.current || mapRef.current) return;
+    if (!containerRef.current) return;
+    if (!browserSupportsWebGL()) {
+      setMapUnavailable(true);
+      return;
+    }
 
-    const map = new maplibregl.Map({
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
       container: containerRef.current,
-      style: {
-        version: 8,
-        sources: {
-          osm: {
-            type: "raster",
-            tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
-            tileSize: 256,
-            attribution: "&copy; OpenStreetMap contributors",
-          },
-        },
-        layers: [
-          {
-            id: "osm-tiles",
-            type: "raster",
-            source: "osm",
-            minzoom: 0,
-            maxzoom: 19,
-          },
-        ],
-      },
-      center: [centerLng, centerLat],
-      zoom: 16.5,
+      // Street: OpenFreeMap Positron vector (free, no key). Satellite: Esri
+      // World Imagery raster (free tier, no key, roof-level nationally).
+      style: basemap === "satellite" ? SATELLITE_STYLE : POSITRON_STYLE_URL,
+      attributionControl: basemap === "satellite"
+        ? { compact: true, customAttribution: SATELLITE_ATTRIBUTION }
+        : positronAttributionControl,
+      center: userLocation
+        ? [userLocation.lng, userLocation.lat]
+        : viewStateRef.current?.center ?? [centerLng, centerLat],
+      zoom: userLocation ? 17 : viewStateRef.current?.zoom ?? 16.5,
       dragRotate: false,
       pitchWithRotate: false,
     });
+    } catch {
+      setMapUnavailable(true);
+      return;
+    }
     mapRef.current = map;
+    // Explicit zoom controls: the collapsed map is short (288px) and pinch/
+    // scroll zoom feels fiddly there; +/- buttons give a reliable fallback.
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+    // Test/QA hook: isolated browser acceptance scripts reach the map instance
+    // through the container element to enumerate layers and synthesize taps.
+    const containerWithHook = map.getContainer() as HTMLDivElement & { __rbMap?: unknown; __rbMapInit?: unknown };
+    containerWithHook.__rbMap = map;
+    containerWithHook.__rbMapInit = {
+      center: [centerLng, centerLat],
+      userLocation: userLocation == null ? null : { ...userLocation },
+      resolvedCenter: userLocation ? [userLocation.lng, userLocation.lat] : [centerLng, centerLat],
+    };
 
     // Build hull GeoJSON source data
     const hullFeature = hull && hull.length >= 3
@@ -100,6 +169,133 @@ function NeighborhoodDetailMap({
         }
       : null;
 
+    const parcelFeature = {
+      type: "FeatureCollection" as const,
+      features: homes
+        .filter((home) => home.parcelBoundary && home.parcelBoundary.length > 0)
+        .map((home) => ({
+          type: "Feature" as const,
+          properties: { homeId: home.id, address: home.displayAddress },
+          geometry: {
+            type: "Polygon" as const,
+            coordinates: home.parcelBoundary!,
+          },
+        })),
+    };
+    const buildingFeature = {
+      type: "FeatureCollection" as const,
+      features: homes
+        .filter((home) => home.buildingBoundary && home.buildingMatchStatus === "matched")
+        .map((home) => ({
+          type: "Feature" as const,
+          properties: {
+            homeId: home.id,
+            campaignId,
+            neighborhoodId: home.neighborhoodId,
+            address: home.displayAddress,
+            parcelId: home.parcelId,
+          },
+          geometry: home.buildingBoundary!,
+        })),
+    };
+    const contextParcelFeature = {
+      type: "FeatureCollection" as const,
+      features: (nb.parcelContext ?? [])
+        .filter((parcel) => parcel.isQualified !== 1 && parcel.boundary.length > 0)
+        .map((parcel) => ({
+          type: "Feature" as const,
+          properties: { parcelId: parcel.parcelId, address: parcel.situsAddress ?? "Residential parcel" },
+          geometry: { type: "Polygon" as const, coordinates: parcel.boundary },
+        })),
+    };
+
+    const homesById = new Map(homes.map((home) => [home.id, home]));
+
+    // Overlay ordering on the Positron vector basemap: overlays sit above
+    // basemap fills (buildings, landuse) but below road labels so street names
+    // stay readable. Computed INSIDE the load handler: at construction time
+    // the style layers do not exist yet and every getLayer() would return
+    // undefined, silently appending overlays above all labels. The first
+    // label layers of the style, in z-order, are highway-name-major (z12.2),
+    // highway-name-minor (z15), highway-name-path (z15.5).
+    const firstRoadLabelLayer = (loaded: maplibregl.Map): string | undefined =>
+      ["highway-name-path", "highway-name-minor", "highway-name-major", "highway-shield-non-us"]
+        .find((layerId) => loaded.getLayer(layerId));
+    // Satellite style has no label layers; overlays then append on top,
+    // which is correct for imagery (nothing to keep readable underneath).
+
+    // Ensure the user-location dot (+ accuracy circle) layers exist and show
+    // the given fix. Safe to call repeatedly: both from the initial map load
+    // and from live GPS updates while the map stays open.
+    const ensureUserLocationLayers = (
+      location: { lat: number; lng: number; accuracy: number | null },
+    ) => {
+      const map = mapRef.current;
+      if (!map) return;
+      const accuracyMeters =
+        location.accuracy != null && Number.isFinite(location.accuracy)
+          ? Math.max(0, location.accuracy)
+          : null;
+      const featureCollection = {
+        type: "FeatureCollection" as const,
+        features: [
+          {
+            type: "Feature" as const,
+            properties: {
+              accuracyMeters: accuracyMeters ?? 0,
+              hasAccuracy: accuracyMeters != null,
+            },
+            geometry: { type: "Point" as const, coordinates: [location.lng, location.lat] as [number, number] },
+          },
+        ],
+      };
+      const existing = map.getSource("user-location");
+      if (existing == null) {
+        map.addSource("user-location", { type: "geojson", data: featureCollection });
+      } else {
+        (existing as maplibregl.GeoJSONSource).setData(featureCollection);
+      }
+      if (accuracyMeters != null && accuracyMeters > 0) {
+        if (map.getLayer("user-location-accuracy")) {
+          map.setPaintProperty("user-location-accuracy", "circle-radius", accuracyMeters);
+        } else {
+          map.addLayer(
+            {
+              id: "user-location-accuracy",
+              type: "circle",
+              source: "user-location",
+              paint: {
+                "circle-radius": accuracyMeters,
+                "circle-color": "#2563eb",
+                "circle-opacity": 0.12,
+                "circle-stroke-color": "#2563eb",
+                "circle-stroke-width": 1,
+                "circle-stroke-opacity": 0.3,
+              },
+            },
+            firstRoadLabelLayer(map),
+          );
+        }
+      }
+      if (!map.getLayer("user-location-dot")) {
+        map.addLayer(
+          {
+            id: "user-location-dot",
+            type: "circle",
+            source: "user-location",
+            paint: {
+              "circle-radius": 7,
+              "circle-color": "#2563eb",
+              "circle-stroke-color": "#ffffff",
+              "circle-stroke-width": 2.5,
+            },
+          },
+          firstRoadLabelLayer(map),
+        );
+      }
+    };
+    ensureUserLocationLayersRef.current = ensureUserLocationLayers;
+
     map.on("load", () => {
       // Hull fill + outline (under everything)
       if (hullFeature) {
@@ -108,26 +304,138 @@ function NeighborhoodDetailMap({
           data: hullFeature,
         });
 
-        map.addLayer({
-          id: "nb-hull-fill",
-          type: "fill",
-          source: "nb-hull",
-          paint: {
-            "fill-color": ["get", "zoneColor"],
-            "fill-opacity": 0.2,
+        map.addLayer(
+          {
+            id: "nb-hull-fill",
+            type: "fill",
+            source: "nb-hull",
+            paint: {
+              "fill-color": ["get", "zoneColor"],
+              "fill-opacity": 0.2,
+            },
           },
-        });
+          firstRoadLabelLayer(map),
+        );
 
-        map.addLayer({
-          id: "nb-hull-outline",
-          type: "line",
-          source: "nb-hull",
-          paint: {
-            "line-color": ["get", "zoneColor"],
-            "line-width": 2,
-            "line-opacity": 0.8,
+        map.addLayer(
+          {
+            id: "nb-hull-outline",
+            type: "line",
+            source: "nb-hull",
+            paint: {
+              "line-color": ["get", "zoneColor"],
+              "line-width": 2,
+              "line-opacity": 0.8,
+            },
           },
+          firstRoadLabelLayer(map),
+        );
+      }
+
+      if (parcelFeature.features.length > 0) {
+        map.addSource("parcel-boundaries", {
+          type: "geojson",
+          data: parcelFeature,
         });
+        map.addLayer(
+          {
+            id: "parcel-boundary-outline",
+            type: "line",
+            source: "parcel-boundaries",
+            paint: {
+              // Visible lot outline so homes are identifiable and obviously
+              // clickable even without building footprints (e.g. MN import).
+              "line-color": "#2563eb",
+              "line-width": ["interpolate", ["linear"], ["zoom"],
+                13, 0.6,
+                16, 1.4,
+                18, 2.2,
+              ],
+              "line-opacity": 0.55,
+            },
+          },
+          firstRoadLabelLayer(map),
+        );
+        map.addLayer(
+          {
+            id: "parcel-boundary-fill",
+            type: "fill",
+            source: "parcel-boundaries",
+            paint: {
+              "fill-color": "#2563eb",
+              // Keep the official parcel geometry as an invisible click target.
+              // Do not paint the entire lot as if it were the house footprint.
+              "fill-opacity": ["interpolate", ["linear"], ["zoom"],
+                14, 0.001,
+                16.5, 0.001,
+                17.5, 0.08,
+                19, 0.14,
+              ],
+            },
+          },
+          firstRoadLabelLayer(map),
+        );
+      }
+
+      if (buildingFeature.features.length > 0) {
+        map.addSource("building-footprints", { type: "geojson", data: buildingFeature });
+        map.addLayer(
+          {
+            id: "building-footprint-fill",
+            type: "fill",
+            source: "building-footprints",
+            paint: {
+              "fill-color": "#f8fafc",
+              "fill-opacity": 0.86,
+            },
+          },
+          firstRoadLabelLayer(map),
+        );
+        map.addLayer(
+          {
+            id: "building-footprint-outline",
+            type: "line",
+            source: "building-footprints",
+            paint: {
+              "line-color": "#334155",
+              "line-width": 1.4,
+              "line-opacity": 0.95,
+            },
+          },
+          firstRoadLabelLayer(map),
+        );
+      }
+
+      if (contextParcelFeature.features.length > 0) {
+        map.addSource("context-parcel-boundaries", {
+          type: "geojson",
+          data: contextParcelFeature,
+        });
+        map.addLayer(
+          {
+            id: "context-parcel-fill",
+            type: "fill",
+            source: "context-parcel-boundaries",
+            paint: {
+              "fill-color": "#64748b",
+              "fill-opacity": 0.04,
+            },
+          },
+          firstRoadLabelLayer(map),
+        );
+        map.addLayer(
+          {
+            id: "context-parcel-outline",
+            type: "line",
+            source: "context-parcel-boundaries",
+            paint: {
+              "line-color": "#64748b",
+              "line-width": 0.8,
+              "line-opacity": 0.45,
+            },
+          },
+          firstRoadLabelLayer(map),
+        );
       }
 
       // Marker at neighborhood center
@@ -151,58 +459,144 @@ function NeighborhoodDetailMap({
         .setPopup(popup)
         .addTo(map);
 
-      // Home status markers
+      if (userLocation) {
+        // User dot + accuracy circle as map layers (not a DOM marker) so the
+        // circle radius follows the reported accuracy in meters and the dot
+        // can move live while the map is open.
+        ensureUserLocationLayers(userLocation);
+      }
+
+      // Target home points use a GeoJSON source/layer instead of one DOM marker
+      // per home. This keeps a full ZIP map usable at thousands of homes.
       const PIN_COLORS: Record<string, string> = {
         callback_due: "#f59e0b",
         booked: "#10b981",
         retry_not_home: "#94a3b8",
+        unreviewed: "#64748b",
         to_knock: "#0ea5e9",
         not_interested: "#ef4444",
       };
-
-      for (const home of homes) {
-        if (home.latitude == null || home.longitude == null) continue;
-        const color = PIN_COLORS[home.currentStatus] ?? "#64748b";
-
-        const pinEl = document.createElement("div");
-        pinEl.style.cssText = `
-          width: 22px;
-          height: 22px;
-          border-radius: 50%;
-          background: ${color};
-          border: 3px solid white;
-          box-shadow: 0 2px 6px rgba(0,0,0,0.4);
-          cursor: pointer;
-        `;
-
-        const statusLabel = home.currentStatus.replace(/_/g, " ");
-        const addrShort =
-          home.displayAddress.split(",")[0] ?? home.displayAddress;
-        const appt = home.bookedForAt
-          ? `<div style="font-size:11px;color:#10b981;margin-top:2px;font-weight:600;">Appt: ${new Date(home.bookedForAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</div>`
-          : "";
-
-        const homePopup = new maplibregl.Popup({
-          offset: 20,
-          closeButton: false,
-        }).setHTML(
-          `<div style="font-weight:600;font-size:13px;">${addrShort}</div>` +
-            `<div style="font-size:11px;color:#64748b;text-transform:capitalize;margin-top:1px;">${statusLabel}</div>` +
-            (home.contactName
-              ? `<div style="font-size:11px;color:#64748b;margin-top:1px;">${home.contactName}</div>`
-              : "") +
-            appt,
+      const homePointFeature = {
+        type: "FeatureCollection" as const,
+        features: homes
+          // Imported campaign homes are parcel targets, not status pins.
+          // A pin exists only after a rep has logged an actual visit.
+          .filter((home) =>
+            home.lastVisitedAt != null
+            && ["callback_due", "booked", "retry_not_home", "not_interested"].includes(home.currentStatus)
+            && home.latitude != null
+            && home.longitude != null,
+          )
+          .map((home) => ({
+            type: "Feature" as const,
+            properties: {
+              homeId: home.id,
+              address: home.displayAddress,
+              statusLabel: (STATUS_META[home.currentStatus] ?? STATUS_META.unreviewed).label,
+              pinColor: PIN_COLORS[home.currentStatus] ?? PIN_COLORS.unreviewed,
+            },
+            geometry: { type: "Point" as const, coordinates: [home.longitude!, home.latitude!] as [number, number] },
+          })),
+      };
+      if (homePointFeature.features.length > 0) {
+        map.addSource("target-home-points", { type: "geojson", data: homePointFeature });
+        map.addLayer(
+          {
+            id: "target-home-points",
+            type: "circle",
+            source: "target-home-points",
+            paint: {
+              "circle-radius": 6,
+              "circle-color": ["get", "pinColor"],
+              "circle-stroke-color": "#ffffff",
+              "circle-stroke-width": 1.5,
+              "circle-opacity": 0.95,
+            },
+          },
+          firstRoadLabelLayer(map),
         );
+        // Invisible enlarged hit target over each pin: a 6px pin is far below
+        // the 24px WCAG 2.5.8 minimum touch size. circle-opacity 0.01 keeps
+        // the layer rendered (a fully transparent layer is skipped by
+        // queryRenderedFeatures) while staying invisible to the user.
+        map.addLayer(
+          {
+            id: "target-home-points-hit",
+            type: "circle",
+            source: "target-home-points",
+            paint: {
+              "circle-radius": 12,
+              "circle-color": "#000000",
+              "circle-opacity": 0.01,
+            },
+          },
+          firstRoadLabelLayer(map),
+        );
+        map.on("mouseenter", "target-home-points", () => { map.getCanvas().style.cursor = "pointer"; });
+        map.on("mouseleave", "target-home-points", () => { map.getCanvas().style.cursor = ""; });
+        // Parcels are clickable (invisible fill layer) — show the pointer there too.
+        map.on("mouseenter", "parcel-boundary-fill", () => { map.getCanvas().style.cursor = "pointer"; });
+        map.on("mouseleave", "parcel-boundary-fill", () => { map.getCanvas().style.cursor = ""; });
+      }
 
-        new maplibregl.Marker({ element: pinEl })
-          .setLngLat([home.longitude, home.latitude])
-          .setPopup(homePopup)
-          .addTo(map);
+
+      const homeCoordinates = homes
+        .filter((home) => home.latitude != null && home.longitude != null)
+        .map((home) => [home.longitude!, home.latitude!] as [number, number]);
+      if (!userLocation && homeCoordinates.length > 0) {
+        const bounds = homeCoordinates.reduce(
+          (acc, coordinate) => acc.extend(coordinate),
+          new maplibregl.LngLatBounds(homeCoordinates[0], homeCoordinates[0]),
+        );
+        // Whole-territory fitBounds lands at ZIP scale (z≈9-10) on large
+        // imports; a field map should open near street scale and let the
+        // user pan, not pinch 7 zoom levels. fitBounds supports maxZoom but
+        // NOT minZoom — clamp manually after fitting.
+        map.fitBounds(bounds, { padding: 48, maxZoom: 17, duration: 0 });
+        if (map.getZoom() < 14) {
+          map.jumpTo({ center: map.getCenter(), zoom: 14 });
+        }
       }
     });
 
-    // Tap handler for reverse geocoding
+    // Single delegated click handler. Explicit priority —
+    // target-home-points > building-footprint-fill > parcel-boundary-fill —
+    // so exactly one home selection happens per tap; only when NO home layer
+    // matched does the tap fall through to the reverse-geocode marker path.
+    // This replaces the three per-layer handlers that could stack
+    // onHomeClick calls for a single tap.
+    const homeHitLayers = ["target-home-points-hit", "building-footprint-fill", "parcel-boundary-fill"];
+
+    const selectHomeFromFeature = (feature: maplibregl.MapGeoJSONFeature | undefined): boolean => {
+      if (!feature) return false;
+      const homeId = feature.properties?.homeId == null ? null : Number(feature.properties.homeId);
+      const home = homeId == null ? null : homesById.get(homeId);
+      if (!home) return false;
+      map.getCanvas().dataset.homeId = String(home.id);
+      map.getCanvas().dataset.campaignId = String(campaignId);
+      onHomeClick?.(makeHomeTarget(home, campaignId));
+      if (feature.source === "target-home-points") {
+        const properties = feature.properties as { address?: string; statusLabel?: string };
+        if (feature.geometry.type === "Point") {
+          new maplibregl.Popup({ offset: 12, closeButton: false })
+            .setLngLat(feature.geometry.coordinates as [number, number])
+            .setHTML(
+              `<div style="font-weight:600;font-size:12px;">${properties.address ?? home.displayAddress}</div>` +
+                `<div style="font-size:11px;color:#64748b;margin-top:2px;">${properties.statusLabel ?? "Unreviewed"}</div>`,
+            )
+            .addTo(map);
+        }
+      }
+      return true;
+    };
+
     map.on("click", (e) => {
+      const activeLayers = homeHitLayers.filter((layer) => map.getLayer(layer));
+      for (const layer of activeLayers) {
+        const features = map.queryRenderedFeatures(e.point, { layers: [layer] });
+        if (selectHomeFromFeature(features[0])) return;
+      }
+
       const { lat, lng } = e.lngLat;
 
       // Place a temporary marker at the tapped spot
@@ -226,18 +620,134 @@ function NeighborhoodDetailMap({
     });
 
     return () => {
+      viewStateRef.current = { center: [map.getCenter().lng, map.getCenter().lat], zoom: map.getZoom() };
       map.remove();
       mapRef.current = null;
+      ensureUserLocationLayersRef.current = null;
       clickMarkerRef.current = null;
+      focusMarkerRef.current = null;
     };
-  }, [centerLat, centerLng, nb, homes, hull, zoneColor, onMapClick]);
+  }, [centerLat, centerLng, nb, homes, hull, zoneColor, campaignId, onMapClick, onHomeClick, userLocation, basemap]);
+
+  useEffect(() => {
+    mapRef.current?.resize();
+  }, [expanded]);
+
+  // Push live GPS fixes into the user-location source without recreating the
+  // map. If the map was opened without a URL-param location, this also creates
+  // the dot + accuracy circle on the first fix.
+  useEffect(() => {
+    const map = mapRef.current;
+    const ensure = ensureUserLocationLayersRef.current;
+    if (!map || !ensure || !liveUserLocation) return;
+    const apply = () => ensure(liveUserLocation);
+    if (map.isStyleLoaded()) {
+      apply();
+      return;
+    }
+    // The style (and with it the user-location source) may not be loaded yet
+    // when the first fix arrives; wait for the map to settle, then apply.
+    map.once("idle", apply);
+    return () => {
+      map.off("idle", apply);
+    };
+  }, [liveUserLocation]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !focusLocation) return;
+
+    map.flyTo({
+      center: [focusLocation.lng, focusLocation.lat],
+      zoom: 17.5,
+      duration: 700,
+      essential: true,
+    });
+
+    focusMarkerRef.current?.remove();
+    const focusEl = document.createElement("div");
+    focusEl.style.cssText = `
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #f97316;
+      border: 3px solid white;
+      box-shadow: 0 0 0 5px rgba(249, 115, 22, 0.2), 0 2px 6px rgba(0,0,0,0.35);
+    `;
+    focusMarkerRef.current = new maplibregl.Marker({ element: focusEl })
+      .setLngLat([focusLocation.lng, focusLocation.lat])
+      .setPopup(new maplibregl.Popup({ offset: 18 }).setText(focusLocation.label))
+      .addTo(map);
+  }, [focusLocation]);
+
+  if (mapUnavailable) {
+    return (
+      <div className={expanded
+        ? "min-h-0 flex-1 w-full overflow-y-auto rounded-xl border border-amber-200 bg-amber-50 p-3"
+        : "min-h-72 w-full rounded-xl overflow-y-auto border border-amber-200 bg-amber-50 p-3"}>
+        <p className="font-semibold text-amber-900">Interactive map unavailable on this device</p>
+        <p className="mt-1 text-xs text-amber-800">
+          This browser does not provide WebGL. Every campaign target home remains available below; surrounding parcels are context-only.
+        </p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          {homes.map((home) => {
+            const statusMeta = STATUS_META[home.currentStatus] ?? STATUS_META.unreviewed;
+            return (
+              <button
+                key={home.id}
+                type="button"
+                data-home-id={home.id}
+                data-campaign-id={campaignId}
+                onClick={() => onHomeClick?.(makeHomeTarget(home, campaignId))}
+                className="rounded-lg border border-amber-200 bg-white px-3 py-2 text-left shadow-sm hover:border-blue-400 hover:bg-blue-50"
+              >
+                <span className="block truncate text-sm font-medium text-slate-900">{home.fullAddress}</span>
+                <span className="mt-1 block text-xs text-slate-500">
+                  {home.lastVisitedAt ? statusMeta.label : "Target home · parcel location available"}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        {(nb.parcelContext?.length ?? 0) > 0 && (
+          <p className="mt-3 text-xs text-slate-600">
+            {nb.parcelContext?.length} surrounding residential parcels shown as non-clickable context in the normal map.
+          </p>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div
-      ref={containerRef}
-      className="h-72 w-full rounded-xl overflow-hidden border border-slate-200"
-      style={{ minHeight: "288px" }}
-    />
+      className={expanded
+        ? "min-h-0 flex-1 w-full overflow-hidden relative"
+        : "w-full rounded-xl overflow-hidden border border-slate-200 relative"}
+      style={expanded ? undefined : { height: "420px", minHeight: "420px" }}
+    >
+      {/* MapLibre owns the container element (replaces className, forces
+          position:relative). Give it an explicit box via a sizing wrapper. */}
+      <div style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0 }}>
+        <div ref={containerRef} style={{ width: "100%", height: "100%" }} />
+      </div>
+      {/* Basemap toggle: street ↔ satellite (roof-level aerial) */}
+      <div className="absolute left-2 bottom-6 z-10 flex rounded-lg overflow-hidden border border-slate-300 bg-white/95 shadow-sm text-xs font-medium">
+        <button
+          type="button"
+          onClick={() => setBasemap("street")}
+          className={`px-2.5 py-1.5 ${basemap === "street" ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100"}`}
+        >
+          Street
+        </button>
+        <button
+          type="button"
+          onClick={() => setBasemap("satellite")}
+          className={`px-2.5 py-1.5 ${basemap === "satellite" ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100"}`}
+        >
+          Satellite
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -246,11 +756,13 @@ function VisitSheet({
   open,
   onClose,
   title,
+  directionsUrl,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
+  directionsUrl?: string;
   children: React.ReactNode;
 }) {
   if (!open) return null;
@@ -260,12 +772,24 @@ function VisitSheet({
       <div className="relative z-10 flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:max-w-lg sm:rounded-2xl">
         <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3">
           <h3 className="font-semibold text-slate-900">{title}</h3>
-          <button
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <div className="flex items-center gap-1">
+            {directionsUrl && (
+              <a
+                href={directionsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-lg px-2 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50"
+              >
+                Directions
+              </a>
+            )}
+            <button
+              onClick={onClose}
+              className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </div>
         <div className="overflow-y-auto p-4">{children}</div>
       </div>
@@ -358,14 +882,61 @@ function ScoreRow({
 type GpsState = "idle" | "locating" | "success" | "failed";
 
 // ---- Home status row for neighborhood detail ----
-function NeighborhoodHomeRow({ home }: { home: HomeRecord }) {
-  const meta = STATUS_META[home.currentStatus] ?? STATUS_META.to_knock;
+type DoorOutcome = (typeof OUTCOMES)[number]["key"];
+
+const OUTCOME_STATUS: Record<DoorOutcome, string> = {
+  not_home: "retry_not_home",
+  callback: "callback_due",
+  book: "booked",
+  not_interested: "not_interested",
+};
+
+function outcomeForHomeStatus(status: string): DoorOutcome | undefined {
+  const entry = Object.entries(OUTCOME_STATUS).find(([, value]) => value === status);
+  return entry?.[0] as DoorOutcome | undefined;
+}
+
+function NeighborhoodHomeRow({
+  home,
+  onSelectOutcome,
+}: {
+  home: HomeRecord;
+  onSelectOutcome: (home: HomeRecord, outcome?: DoorOutcome) => void;
+}) {
+  const hasLoggedVisit = home.lastVisitedAt != null;
+  const meta = hasLoggedVisit ? STATUS_META[home.currentStatus] ?? STATUS_META.unreviewed : null;
   return (
     <Card className="p-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+          Door outcome
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          {OUTCOMES.map((option) => {
+            const statusMeta = STATUS_META[OUTCOME_STATUS[option.key]] ?? STATUS_META.unreviewed;
+            const selected = OUTCOME_STATUS[option.key] === home.currentStatus;
+            return (
+              <button
+                key={option.key}
+                type="button"
+                onClick={() => onSelectOutcome(home, option.key)}
+                className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  selected
+                    ? `${statusMeta.color} ring-1 ring-current`
+                    : "border-slate-200 bg-white text-slate-600 hover:border-slate-400"
+                }`}
+                aria-label={`Start visit as ${option.label}`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <div className={`h-2 w-2 shrink-0 rounded-full ${meta.dot}`} />
+            {meta && <div className={`h-2 w-2 shrink-0 rounded-full ${meta.dot}`} />}
             <p className="font-medium text-slate-900 text-sm truncate">
               {home.displayAddress}
             </p>
@@ -393,7 +964,7 @@ function NeighborhoodHomeRow({ home }: { home: HomeRecord }) {
             {home.contactName && <p>Contact: {home.contactName}</p>}
           </div>
         </div>
-        <Badge className={`shrink-0 ${meta.color}`}>{meta.label}</Badge>
+        {meta && <Badge className={`shrink-0 ${meta.color}`}>{meta.label}</Badge>}
       </div>
     </Card>
   );
@@ -422,20 +993,55 @@ export default function NeighborhoodDetail({
   params: { id: string };
 }) {
   const id = parseInt(params.id);
+  // wouter v3's useLocation() returns ONLY the pathname (no query string).
+  // The query string comes from useSearch(); parsing it out of `location`
+  // silently yields undefined params — which previously produced a phantom
+  // {0,0} GPS fix and an undefined campaignId on this page.
+  const [location] = useLocation();
+  const searchString = useSearch();
+  const queryParams = useMemo(
+    () => new URLSearchParams(searchString.startsWith("?") ? searchString.slice(1) : searchString),
+    [searchString],
+  );
+  const queryCampaignId = queryParams.get("campaignId");
+  const campaignId = queryCampaignId && /^\d+$/.test(queryCampaignId) ? Number(queryCampaignId) : undefined;
+  // Guard by param presence, not Number.isFinite alone: Number(null) === 0,
+  // so a missing lat/lng would otherwise produce a phantom {0,0} fix and
+  // center the map at null island.
+  const gpsLatParam = queryParams.get("lat");
+  const gpsLngParam = queryParams.get("lng");
+  const gpsLat = gpsLatParam == null ? Number.NaN : Number(gpsLatParam);
+  const gpsLng = gpsLngParam == null ? Number.NaN : Number(gpsLngParam);
+  const gpsAccuracyValue = Number(queryParams.get("accuracy"));
+  const userLocation = useMemo(() => {
+    if (!Number.isFinite(gpsLat) || !Number.isFinite(gpsLng)) return undefined;
+    return {
+      lat: gpsLat,
+      lng: gpsLng,
+      accuracy: Number.isFinite(gpsAccuracyValue) ? gpsAccuracyValue : null,
+    };
+  }, [gpsAccuracyValue, gpsLat, gpsLng]);
   const { toast } = useToast();
   const { session } = useSession();
   const queryClient = useQueryClient();
   const [selectedRepId, setSelectedRepId] = useState<string>("");
 
   const { data, isLoading } = useQuery({
-    queryKey: ["neighborhood", id],
-    queryFn: () => api.getNeighborhood(id),
+    queryKey: ["neighborhood", id, campaignId],
+    queryFn: () => api.getNeighborhood(id, campaignId),
   });
 
   const { data: neighborhoodHomes } = useQuery({
-    queryKey: ["neighborhood-homes", id],
-    queryFn: () => api.getHomes({ neighborhoodId: id }),
+    queryKey: ["neighborhood-homes", id, campaignId],
+    queryFn: () => api.getHomes({ neighborhoodId: id, campaignId }),
   });
+
+  const { data: activeCampaignData } = useQuery({
+    queryKey: ["active-campaign"],
+    queryFn: api.getActiveCampaign,
+    enabled: session !== null,
+  });
+  const scoresHidden = activeCampaignData?.campaign?.settings?.hideScores === true;
 
   const { data: assignmentSummary } = useQuery({
     queryKey: ["neighborhood-assignments", id],
@@ -552,16 +1158,57 @@ export default function NeighborhoodDetail({
   } | null>(null);
   const [sourceLabel, setSourceLabel] = useState<string>("");
   const [showVisitForm, setShowVisitForm] = useState(false);
+  const [initialOutcome, setInitialOutcome] = useState<DoorOutcome | undefined>(undefined);
+  const [selectedHomeTarget, setSelectedHomeTarget] = useState<HomeTarget | null>(null);
+  const [fieldMapOpen, setFieldMapOpen] = useState(false);
+  // Live GPS watch for the map dot while the map is open (throttled in
+  // lib/geolocation). Falls back silently when GPS is unavailable; the URL
+  // param location from the territory handoff is unaffected.
+  const [liveLocation, setLiveLocation] = useState<LocationFix | null>(null);
+  const liveLocationActive = session != null && fieldMapOpen;
+  useEffect(() => {
+    if (!liveLocationActive) return;
+    const stop = watchLocationUpdates((fix) => setLiveLocation(fix));
+    return stop;
+  }, [liveLocationActive]);
+
+  useEffect(() => {
+    if (!fieldMapOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [fieldMapOpen]);
 
   // Geocode startAddress for tighter map center
   const [mapCenter, setMapCenter] = useState<{
     lat: number;
     lng: number;
   } | null>(null);
+  const [addressQuery, setAddressQuery] = useState("");
+  const [addressSearchOpen, setAddressSearchOpen] = useState(false);
+  const [addressLookupState, setAddressLookupState] = useState<"idle" | "looking" | "failed">("idle");
+  const [focusLocation, setFocusLocation] = useState<{
+    lat: number;
+    lng: number;
+    label: string;
+    key: number;
+  } | null>(null);
+
+  const addressMatches = useMemo(() => {
+    const query = addressQuery.trim().toLowerCase();
+    if (!query) return [];
+    return (neighborhoodHomes ?? [])
+      .filter((home) => home.displayAddress.toLowerCase().includes(query))
+      .slice(0, 8);
+  }, [addressQuery, neighborhoodHomes]);
 
   useEffect(() => {
     if (!data) return;
-    if (data.startAddress) {
+    if (userLocation) {
+      setMapCenter({ lat: userLocation.lat, lng: userLocation.lng });
+    } else if (data.startAddress) {
       api
         .geocode(`${data.startAddress}, ${data.city}, ${data.zip}`)
         .then((coords) =>
@@ -575,11 +1222,16 @@ export default function NeighborhoodDetail({
     } else if (data.latitude && data.longitude) {
       setMapCenter({ lat: data.latitude, lng: data.longitude });
     }
-  }, [data]);
+  }, [data, userLocation]);
 
   // --- GPS "Log This Door" ---
-  const handleLogWithGps = useCallback(() => {
-    if (!navigator.geolocation) {
+  // Converged fix: watchPosition collects fixes for up to 8s, resolves early
+  // at <=25m accuracy, and never blocks logging — manual entry stays available
+  // on any failure.
+  const handleLogWithGps = useCallback(async () => {
+    setSelectedHomeTarget(null);
+    setInitialOutcome(undefined);
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
       setGpsState("failed");
       setPrefillAddress("");
       setSourceLabel("GPS unavailable -- enter address manually");
@@ -590,49 +1242,50 @@ export default function NeighborhoodDetail({
     setGpsState("locating");
     setGpsAccuracy(null);
 
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const { latitude, longitude } = pos.coords;
-        const accuracy = pos.coords.accuracy;
-        setGpsAccuracy(Math.round(accuracy));
-        setGpsState("success");
-        setPrefillCoords({ lat: latitude, lng: longitude });
-        setReverseGeocoding(true);
+    try {
+      const fix = await watchLocationBestFix();
+      const accuracy = Math.round(fix.accuracy);
+      setGpsAccuracy(accuracy);
+      setGpsState("success");
+      setPrefillCoords({ lat: fix.latitude, lng: fix.longitude });
+      setReverseGeocoding(true);
+      // Warn (never silently use) a poor fix per the accuracy gate.
+      const accuracyWarning = accuracy > 75 ? " -- ±" + accuracy + "m, verify the door" : "";
 
-        try {
-          const result = await api.reverseGeocode(latitude, longitude);
-          setPrefillAddress(result.address);
-          setSourceLabel(
-            `GPS ${Math.round(accuracy)}m accuracy${result.address ? "" : " -- address not found"}`,
-          );
-        } catch {
-          setPrefillAddress("");
-          setSourceLabel(
-            `GPS ${Math.round(accuracy)}m accuracy -- address lookup failed`,
-          );
-        } finally {
-          setReverseGeocoding(false);
-          setShowVisitForm(true);
-        }
-      },
-      (err) => {
-        setGpsState("failed");
+      try {
+        const result = await api.reverseGeocode(fix.latitude, fix.longitude);
+        setPrefillAddress(result.address);
+        setSourceLabel(
+          `GPS ${accuracy}m accuracy${accuracyWarning}${result.address ? "" : " -- address not found"}`,
+        );
+      } catch {
         setPrefillAddress("");
-        setPrefillCoords(null);
-        setGpsAccuracy(null);
-        const msg =
-          err.code === err.PERMISSION_DENIED
-            ? "Location permission denied -- enter address manually"
-            : "GPS unavailable -- enter address manually";
-        setSourceLabel(msg);
+        setSourceLabel(
+          `GPS ${accuracy}m accuracy${accuracyWarning} -- address lookup failed`,
+        );
+      } finally {
+        setReverseGeocoding(false);
         setShowVisitForm(true);
-      },
-      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 0 },
-    );
+      }
+    } catch (err) {
+      setGpsState("failed");
+      setPrefillAddress("");
+      setPrefillCoords(null);
+      setGpsAccuracy(null);
+      const code = (err as GeolocationPositionError | null)?.code;
+      const msg =
+        code === GeolocationPositionError.PERMISSION_DENIED
+          ? "Location permission denied -- enter address manually"
+          : "GPS unavailable -- enter address manually";
+      setSourceLabel(msg);
+      setShowVisitForm(true);
+    }
   }, []);
 
   // --- Map tap to reverse geocode ---
   const handleMapClick = useCallback(async (lat: number, lng: number) => {
+    setSelectedHomeTarget(null);
+    setInitialOutcome(undefined);
     setReverseGeocoding(true);
     setSourceLabel("Looking up tapped location...");
     setPrefillAddress("");
@@ -651,6 +1304,57 @@ export default function NeighborhoodDetail({
     }
   }, []);
 
+  const focusAddress = useCallback(async (address: string, home?: HomeRecord) => {
+    const label = home?.displayAddress ?? address.trim();
+    if (!label) return;
+
+    setAddressQuery(label);
+    setAddressSearchOpen(false);
+    setAddressLookupState("looking");
+
+    if (home?.latitude != null && home.longitude != null) {
+      setFocusLocation({ lat: home.latitude, lng: home.longitude, label, key: Date.now() });
+      setAddressLookupState("idle");
+      return;
+    }
+
+    try {
+      const result = await api.geocode(label);
+      setFocusLocation({ lat: result.latitude, lng: result.longitude, label, key: Date.now() });
+      setAddressLookupState("idle");
+    } catch {
+      setAddressLookupState("failed");
+      toast({
+        title: "Address not found",
+        description: "Try a full street address or choose one of the campaign homes.",
+        variant: "destructive",
+      });
+    }
+  }, [toast]);
+
+  const effectiveCampaignId = campaignId ?? neighborhoodHomes?.find((home) => home.blitzCampaignId != null)?.blitzCampaignId ?? 0;
+
+  const openHomeTarget = useCallback((target: HomeTarget, outcome?: DoorOutcome) => {
+    setPrefillAddress(target.displayAddress);
+    setPrefillCoords(
+      target.latitude != null && target.longitude != null
+        ? { lat: target.latitude, lng: target.longitude }
+        : null,
+    );
+    setSourceLabel("Existing home record");
+    setInitialOutcome(outcome);
+    setSelectedHomeTarget(target);
+    setShowVisitForm(true);
+  }, []);
+
+  const handleHomeOutcome = useCallback((home: HomeRecord, outcome?: DoorOutcome) => {
+    openHomeTarget(makeHomeTarget(home, effectiveCampaignId), outcome);
+  }, [effectiveCampaignId, openHomeTarget]);
+
+  const handleHomePinClick = useCallback((target: HomeTarget) => {
+    openHomeTarget(target, outcomeForHomeStatus(target.currentStatus));
+  }, [openHomeTarget]);
+
   const closeVisitForm = useCallback(() => {
     setShowVisitForm(false);
     setGpsState("idle");
@@ -658,6 +1362,8 @@ export default function NeighborhoodDetail({
     setPrefillAddress("");
     setPrefillCoords(null);
     setSourceLabel("");
+    setInitialOutcome(undefined);
+    setSelectedHomeTarget(null);
   }, []);
 
   if (isLoading) {
@@ -718,7 +1424,12 @@ export default function NeighborhoodDetail({
   const visits = data.visits || [];
 
   // Build directions URL
-  const destQuery = data.startAddress
+  const selectedDestination = selectedHomeTarget?.latitude != null && selectedHomeTarget.longitude != null
+    ? `${selectedHomeTarget.latitude},${selectedHomeTarget.longitude}`
+    : selectedHomeTarget?.displayAddress;
+  const destQuery = selectedDestination
+    ? encodeURIComponent(selectedDestination)
+    : data.startAddress
     ? encodeURIComponent(`${data.startAddress}, ${data.city}, ${data.zip}`)
     : `${data.latitude},${data.longitude}`;
   const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${destQuery}`;
@@ -756,15 +1467,18 @@ export default function NeighborhoodDetail({
               </p>
             )}
           </div>
-          <div className="text-right shrink-0 ml-3">
-            <div className="text-3xl font-bold text-slate-900">
-              {data.knockScore}
+          {!scoresHidden && (
+            <div className="text-right shrink-0 ml-3">
+              <div className="text-3xl font-bold text-slate-900">
+                {data.knockScore}
+              </div>
+              <div className="text-xs text-slate-400">Knock Score</div>
             </div>
-            <div className="text-xs text-slate-400">Knock Score</div>
-          </div>
+          )}
         </div>
         <div className="mt-2">
-          <Badge className="capitalize">{data.scoreTier}</Badge>
+          {!scoresHidden && <Badge className="capitalize">{data.scoreTier}</Badge>}
+          {scoresHidden && <Badge variant="outline" className="border-slate-200 text-slate-500">Scores hidden for this blitz</Badge>}
           <span className="ml-2 text-sm text-slate-400">
             {data.doorsKnocked} doors knocked
           </span>
@@ -957,19 +1671,162 @@ export default function NeighborhoodDetail({
 
       {/* Map + Actions */}
       {hasCoords && (
-        <div className="space-y-3">
+        <div className={fieldMapOpen
+          ? "fixed inset-0 z-40 flex min-h-0 flex-col gap-2 bg-white p-2 sm:p-4"
+          : "space-y-3"}>
+          {fieldMapOpen && (
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-200 pb-2">
+              <div>
+                <p className="font-semibold text-slate-900">Field map</p>
+                <p className="text-xs text-slate-500">{data.name} · tap an existing home to review it</p>
+              </div>
+              <Button type="button" variant="outline" size="sm" onClick={() => setFieldMapOpen(false)}>
+                Back
+              </Button>
+            </div>
+          )}
+          <div className="relative z-20">
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="flex min-h-[52px] flex-1 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 shadow-sm">
+                <MapPin className="h-5 w-5 shrink-0 text-orange-500" />
+                <input
+                  value={addressQuery}
+                  onChange={(event) => {
+                    setAddressQuery(event.target.value);
+                    setAddressSearchOpen(true);
+                    if (!event.target.value.trim()) setAddressLookupState("idle");
+                  }}
+                  onFocus={() => setAddressSearchOpen(true)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      const firstMatch = addressMatches[0];
+                      void focusAddress(addressQuery, firstMatch);
+                    }
+                    if (event.key === "Escape") setAddressSearchOpen(false);
+                  }}
+                  placeholder="Find a home or enter an address"
+                  aria-label="Find a home or enter an address"
+                  className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400"
+                />
+                {addressQuery && (
+                  <button
+                    type="button"
+                    className="text-xs font-medium text-slate-400 hover:text-slate-700"
+                    onClick={() => {
+                      setAddressQuery("");
+                      setAddressSearchOpen(false);
+                      setAddressLookupState("idle");
+                    }}
+                    aria-label="Clear address search"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                className="min-h-[52px] sm:w-28"
+                onClick={() => void focusAddress(addressQuery, addressMatches[0])}
+                disabled={!addressQuery.trim() || addressLookupState === "looking"}
+              >
+                {addressLookupState === "looking" ? <Loader2 className="h-4 w-4 animate-spin" /> : "Go to home"}
+              </Button>
+            </div>
+            {addressSearchOpen && addressQuery.trim() && (
+              <div className="absolute left-0 right-0 top-[60px] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl sm:right-32">
+                {addressMatches.length > 0 ? (
+                  <div className="divide-y divide-slate-100">
+                    {addressMatches.map((home) => (
+                      <button
+                        key={home.id}
+                        type="button"
+                        className="flex w-full items-start gap-3 px-3 py-3 text-left hover:bg-orange-50"
+                        onClick={() => void focusAddress(home.displayAddress, home)}
+                      >
+                        <Home className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+                        <span>
+                          <span className="block text-sm font-medium text-slate-900">{home.displayAddress}</span>
+                          <span className="mt-0.5 block text-xs text-slate-500">Known campaign home · zoom to building</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="px-3 py-3 text-xs text-slate-500">
+                    No matching campaign home. Press <span className="font-medium text-slate-700">Go to home</span> to try forward geocoding.
+                  </div>
+                )}
+              </div>
+            )}
+            {focusLocation && (
+              <p className="mt-2 text-xs text-slate-500">
+                Focused on <span className="font-medium text-slate-700">{focusLocation.label}</span>. The orange marker is a map focus, not a GPS presence signal.
+              </p>
+            )}
+          </div>
+
           <NeighborhoodDetailMap
             centerLat={mapCenter?.lat ?? data.latitude!}
             centerLng={mapCenter?.lng ?? data.longitude!}
             nb={data}
             homes={neighborhoodHomes ?? []}
+            campaignId={effectiveCampaignId}
             hull={data.hull}
             zoneColor={data.zoneColor}
             onMapClick={handleMapClick}
+            onHomeClick={handleHomePinClick}
+            expanded={fieldMapOpen}
+            userLocation={userLocation ?? (liveLocation ? {
+              lat: liveLocation.latitude,
+              lng: liveLocation.longitude,
+              accuracy: liveLocation.accuracy,
+            } : undefined)}
+            liveUserLocation={liveLocation ? {
+              lat: liveLocation.latitude,
+              lng: liveLocation.longitude,
+              accuracy: liveLocation.accuracy,
+            } : null}
+            focusLocation={focusLocation}
           />
 
+          {!fieldMapOpen && (
+            <Button type="button" variant="outline" className="w-full" onClick={() => setFieldMapOpen(true)}>
+              Open full-screen field map
+            </Button>
+          )}
+
+          <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
+            <span className="font-semibold text-slate-800">Map key</span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm border border-slate-700 bg-slate-50" />
+              Actual building footprint — clickable target
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm border border-blue-600 bg-blue-600/5" />
+              Official parcel context / click area
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm border border-slate-500 bg-slate-500/10" />
+              Surrounding context — not a target
+            </span>
+            <span className="font-semibold text-slate-800">Logged visit status</span>
+            {(["callback_due", "booked", "retry_not_home", "not_interested"] as const).map((status) => {
+              const statusMeta = STATUS_META[status];
+              return (
+              <span key={status} className="inline-flex items-center gap-1.5">
+                <span className={`h-2.5 w-2.5 rounded-full ${statusMeta.dot}`} />
+                {statusMeta.label}
+              </span>
+              );
+            })}
+            <span className="text-slate-500">Homes without a logged visit have no status pin; unmatched footprints are labeled in the source report.</span>
+          </div>
+
           {/* Log This Door + Directions */}
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="grid shrink-0 grid-cols-1 gap-2 sm:grid-cols-2">
             <Button
               size="lg"
               className="w-full bg-emerald-600 text-white hover:bg-emerald-700"
@@ -1008,11 +1865,20 @@ export default function NeighborhoodDetail({
           </div>
 
           {/* GPS accuracy indicator */}
-          {gpsAccuracy != null && (
+          {gpsAccuracy != null && gpsAccuracy <= 75 && (
             <p className="text-xs text-slate-400 text-center">
               GPS accuracy: ~{gpsAccuracy}m
               {gpsAccuracy > 30 &&
                 " (step closer to the door for better accuracy)"}
+            </p>
+          )}
+          {gpsAccuracy != null && gpsAccuracy > 75 && (
+            <p
+              role="status"
+              data-testid="gps-accuracy-warning"
+              className="flex items-center justify-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1.5 text-center text-xs font-medium text-amber-800"
+            >
+              ±{gpsAccuracy}m — verify the door
             </p>
           )}
 
@@ -1068,7 +1934,7 @@ export default function NeighborhoodDetail({
       )}
 
       {/* Score Breakdown */}
-      {scoreRows.length > 0 && (
+      {!scoresHidden && scoreRows.length > 0 && (
         <Card className="p-5 space-y-4">
           <div className="flex items-center justify-between gap-3">
             <h2 className="font-semibold text-slate-900">Score Breakdown</h2>
@@ -1104,7 +1970,7 @@ export default function NeighborhoodDetail({
         ) : (
           <div className="space-y-2">
             {neighborhoodHomes.map((home) => (
-              <NeighborhoodHomeRow key={home.id} home={home} />
+              <NeighborhoodHomeRow key={home.id} home={home} onSelectOutcome={handleHomeOutcome} />
             ))}
           </div>
         )}
@@ -1114,7 +1980,8 @@ export default function NeighborhoodDetail({
       <VisitSheet
         open={showVisitForm}
         onClose={closeVisitForm}
-        title={reverseGeocoding ? "Looking up address..." : "Log Door Knock"}
+        title={reverseGeocoding ? "Looking up address..." : selectedHomeTarget ? "Review Door" : "Log Door Knock"}
+        directionsUrl={selectedHomeTarget ? directionsUrl : undefined}
       >
         {reverseGeocoding ? (
           <div className="flex items-center justify-center py-8">
@@ -1123,12 +1990,17 @@ export default function NeighborhoodDetail({
           </div>
         ) : (
           <VisitLogForm
+            key={selectedHomeTarget ? `home-${selectedHomeTarget.homeId}` : `map-${prefillAddress}-${prefillCoords?.lat ?? ""}-${prefillCoords?.lng ?? ""}`}
             neighborhoodId={id}
+            homeId={selectedHomeTarget?.homeId}
+            campaignId={selectedHomeTarget?.campaignId}
             onDone={closeVisitForm}
             initialAddress={prefillAddress}
             initialLat={prefillCoords?.lat}
             initialLng={prefillCoords?.lng}
             sourceLabel={sourceLabel}
+            initialOutcome={initialOutcome}
+            readOnly={selectedHomeTarget?.currentStatus === "booked" && session?.role !== "manager"}
           />
         )}
       </VisitSheet>

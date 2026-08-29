@@ -14,6 +14,7 @@ import {
   blitzCampaignTargetProductScoresTable,
   blitzCampaignTargetsTable,
   blitzCampaignsTable,
+  blitzCampaignReleaseEventsTable,
   db,
   homesTable,
   neighborhoodsTable,
@@ -68,7 +69,16 @@ export type CampaignWriteInput = {
   products?: CampaignProductInput[];
   teamMembershipIds?: number[];
   targetDoorsPerRepDay?: number | null;
+  qualificationProfile?: "all_residential" | "detached_residential";
+  marketCity?: string | null;
+  marketStateCode?: string | null;
+  pilotMode?: boolean;
+  targetingMode?: TargetingMode;
 };
+
+export type TerritorySourceState = "territory_not_loaded" | "synthetic" | "verified";
+export const TARGETING_MODES = ["scored", "unscored_neutral"] as const;
+export type TargetingMode = (typeof TARGETING_MODES)[number];
 
 export type ProductReadiness = {
   productCode: string;
@@ -80,6 +90,12 @@ export type ProductReadiness = {
   coverage: number;
   confidence: "high" | "medium" | "low" | "none";
   warnings: Array<{ key: string; message: string; acknowledgementRequired: boolean }>;
+};
+
+export type PilotReleaseAcknowledgement = {
+  kind: "pilot_release";
+  accepted: true;
+  reason: string;
 };
 
 export type ProductScore = ProductReadiness & {
@@ -156,6 +172,70 @@ function parseLegacyBreakdown(value: string | null): Record<string, unknown> | n
   } catch {
     return null;
   }
+}
+
+/** A ZIP/name match alone is not sufficient territory provenance. */
+export function classifyTerritorySource(value: string | null): "synthetic" | "verified" | "unverified" {
+  const breakdown = parseLegacyBreakdown(value);
+  if (!breakdown) return "unverified";
+  if (breakdown.synthetic === true || breakdown.sourceVeracity === "dev_only") return "synthetic";
+  const rows = Array.isArray(breakdown.rows) ? breakdown.rows : [];
+  const sources = rows.map((row) => row && typeof row === "object"
+    ? sourceVeracityForLegacySource((row as Record<string, unknown>).source)
+    : null);
+  if (sources.includes("dev_only")) return "synthetic";
+  const verified = typeof breakdown.model === "string"
+    && rows.length > 0
+    && sources.every((source) => source !== null && source !== "unavailable");
+  return verified ? "verified" : "unverified";
+}
+
+function territoryStateForNeighborhoods(neighborhoods: Array<{ scoreBreakdown: string | null }>): TerritorySourceState {
+  const usableStates = neighborhoods
+    .map((neighborhood) => classifyTerritorySource(neighborhood.scoreBreakdown))
+    .filter((state) => state !== "unverified");
+  if (usableStates.length === 0) return "territory_not_loaded";
+  return usableStates.some((state) => state === "synthetic") ? "synthetic" : "verified";
+}
+
+function campaignSettingsForProducts(
+  products: CampaignProductInput[],
+  input: Pick<CampaignWriteInput, "qualificationProfile" | "marketCity" | "marketStateCode" | "pilotMode" | "targetingMode">,
+  current: Record<string, unknown> = {},
+) {
+  const primary = products.find((product) => product.role === "targeting")!;
+  const currentMode = isTargetingMode(current.targetingMode) ? current.targetingMode : null;
+  const targetingMode = input.targetingMode ?? currentMode ?? (primary.code === "solar" ? null : "scored");
+  if (targetingMode === null) {
+    throw new CampaignError("Solar campaigns require an explicit scored or unscored_neutral targeting mode", 409, "TARGETING_MODE_REQUIRED");
+  }
+  const hideScores = primary.code === "solar" || targetingMode === "unscored_neutral";
+  const marketCity = input.marketCity === undefined ? current.marketCity : input.marketCity?.trim() || null;
+  const marketStateCode = input.marketStateCode === undefined
+    ? current.marketStateCode
+    : input.marketStateCode?.trim().toUpperCase() || null;
+  if (typeof marketCity === "string" && marketCity.length > 120) throw new CampaignError("marketCity is too long");
+  if (marketStateCode !== null && marketStateCode !== undefined && (typeof marketStateCode !== "string" || !/^[A-Z]{2}$/.test(marketStateCode))) {
+    throw new CampaignError("marketStateCode must be a two-letter state code");
+  }
+  return {
+    ...current,
+    hideScores,
+    scoreVisibility: hideScores ? "hidden" : "visible",
+    routeOrdering: hideScores ? "neutral" : "score_then_distance",
+    targetingMode,
+    primaryProductCode: primary.code,
+    secondaryProductCodes: products.filter((product) => product.code !== primary.code).map((product) => product.code),
+    qualificationProfile: input.qualificationProfile
+      ?? (current.qualificationProfile === "detached_residential" ? "detached_residential" : "all_residential"),
+    marketCity,
+    marketStateCode,
+    pilotMode: input.pilotMode ?? current.pilotMode === true,
+  };
+}
+
+function isTargetingMode(value: unknown): value is TargetingMode {
+  return typeof value === "string" && (TARGETING_MODES as readonly string[]).includes(value);
 }
 
 export function estimatedDoorsFromBreakdown(value: string | null): number {
@@ -317,6 +397,51 @@ export async function resolveActiveCampaignForVisit(
   return campaign;
 }
 
+/** Resolve an explicitly selected campaign for an operational visit. */
+export async function resolveCampaignForVisit(
+  context: CampaignContext,
+  campaignId: number,
+  neighborhoodId: number,
+): Promise<BlitzCampaign> {
+  const campaign = await requireCampaignInContext(campaignId, context);
+  const [membership] = await db
+    .select({ id: blitzCampaignMembersTable.id })
+    .from(blitzCampaignMembersTable)
+    .innerJoin(teamMembershipsTable, eq(blitzCampaignMembersTable.teamMembershipId, teamMembershipsTable.id))
+    .where(
+      and(
+        eq(blitzCampaignMembersTable.blitzCampaignId, campaignId),
+        eq(blitzCampaignMembersTable.teamMembershipId, context.teamMembershipId),
+        eq(blitzCampaignMembersTable.participationStatus, "selected"),
+        eq(teamMembershipsTable.teamId, context.teamId),
+        eq(teamMembershipsTable.userId, context.userId),
+        eq(teamMembershipsTable.status, "active"),
+      ),
+    )
+    .limit(1);
+  if (!membership) throw new CampaignError("Campaign membership is not selected", 403, "CAMPAIGN_MEMBERSHIP_REQUIRED");
+
+  const [target] = await db
+    .select({ id: blitzCampaignTargetsTable.id })
+    .from(blitzCampaignTargetsTable)
+    .where(
+      and(
+        eq(blitzCampaignTargetsTable.blitzCampaignId, campaignId),
+        eq(blitzCampaignTargetsTable.neighborhoodId, neighborhoodId),
+        inArray(blitzCampaignTargetsTable.status, ["eligible", "selected", "completed"]),
+      ),
+    )
+    .limit(1);
+  if (!target) throw new CampaignError("Neighborhood is not eligible campaign territory", 409, "CAMPAIGN_TARGET_REQUIRED");
+  if (campaign.status !== "active") throw new CampaignError("Campaign is not active for operational visits", 409, "CAMPAIGN_NOT_ACTIVE");
+
+  const today = calendarDateInTimezone(campaign.timezone);
+  if (today < campaign.startDate || today > campaign.endDate) {
+    throw new CampaignError("Campaign is outside its operating window", 409, "CAMPAIGN_OUTSIDE_WINDOW");
+  }
+  return campaign;
+}
+
 async function requireActiveCampaignMembers(teamMembershipIds: number[], teamId: number) {
   if (teamMembershipIds.length === 0) return [];
   const memberships = await db
@@ -425,6 +550,23 @@ function unavailableReadiness(productCode: "solar" | "battery"): ProductScore {
   };
 }
 
+function unscoredSolarReadiness(): ProductScore {
+  return {
+    productCode: "solar",
+    profileKey: "solar-unscored-manual",
+    modelVersion: "manual-unscored-v1",
+    approvedForTargeting: true,
+    status: "available",
+    sourceVeracity: ["manager_selected_manual"],
+    coverage: 1,
+    confidence: "high",
+    warnings: [],
+    score: null,
+    scoreTier: null,
+    scoreBreakdown: null,
+  };
+}
+
 export const productTargetingAdapters: Readonly<Record<"hvac" | "solar" | "battery", ProductTargetingAdapter>> = {
   hvac: {
     productCode: "hvac",
@@ -504,14 +646,21 @@ async function campaignShape(campaignId: number) {
   return { campaign, regions, products: productRows, members: memberRows };
 }
 
-function campaignWarnings(products: Array<{ code: string; role: string }>): Array<{ key: string; message: string; acknowledgementRequired: boolean }> {
+function campaignWarnings(products: Array<{ code: string; role: string }>, targetingMode: TargetingMode | null): Array<{ key: string; message: string; acknowledgementRequired: boolean }> {
   return products
     .filter((product) => product.role === "targeting")
+    .filter((product) => !(product.code === "solar" && targetingMode === "unscored_neutral"))
     .flatMap((product) => productScoreForNeighborhood(product.code, {
       knockScore: null,
       scoreTier: "skip",
       scoreBreakdown: null,
     }).warnings);
+}
+
+function scoreProfileKeyForCampaignProduct(product: CampaignProductInput, targetingMode: TargetingMode | null): string | null {
+  if (product.role !== "targeting") return null;
+  if (product.code === "solar" && targetingMode === "unscored_neutral") return null;
+  return `${product.code}-default`;
 }
 
 async function replaceCampaignRelations(
@@ -531,6 +680,9 @@ async function replaceCampaignRelations(
     role: product.role as CampaignProductInput["role"],
     weight: product.weight,
   })) : normalizeProducts(input.products);
+  const targetingMode = isTargetingMode(existing.campaign.settings?.targetingMode)
+    ? existing.campaign.settings.targetingMode
+    : null;
   const memberIds = input.teamMembershipIds === undefined
     ? existing.members.filter((member) => member.participationStatus === "selected").map((member) => member.teamMembershipId)
     : normalizeMembershipIds(input.teamMembershipIds);
@@ -558,7 +710,7 @@ async function replaceCampaignRelations(
       productId: catalog.get(product.code)!.id,
       role: product.role,
       weight: product.weight,
-      scoreProfileKey: product.role === "targeting" ? `${product.code}-default` : null,
+      scoreProfileKey: scoreProfileKeyForCampaignProduct(product, targetingMode),
     })));
 
     await tx.update(blitzCampaignMembersTable)
@@ -687,6 +839,7 @@ export async function createCampaign(context: CampaignContext, input: Required<P
   const capacity = validCapacity(input.targetDoorsPerRepDay);
   const regions = normalizeRegions(input.regions ?? []);
   const products = normalizeProducts(input.products ?? []);
+  const settings = campaignSettingsForProducts(products, input, { acknowledgedWarningKeys: [] });
   const memberIds = normalizeMembershipIds(input.teamMembershipIds ?? []);
   if (memberIds.length === 0) throw new CampaignError("At least one active team member must be selected");
   const activeMembers = await requireActiveCampaignMembers(memberIds, context.teamId);
@@ -698,22 +851,35 @@ export async function createCampaign(context: CampaignContext, input: Required<P
   const [team] = await db.select().from(teamsTable).where(eq(teamsTable.id, context.teamId)).limit(1);
   if (!team || team.workspaceId !== context.workspaceId) throw new CampaignError("Session team is not in the session workspace", 403, "TEAM_SCOPE_VIOLATION");
 
+  const slug = slugify(name);
+  const [existing] = await db
+    .select()
+    .from(blitzCampaignsTable)
+    .where(and(eq(blitzCampaignsTable.workspaceId, context.workspaceId), eq(blitzCampaignsTable.slug, slug)))
+    .limit(1);
+  if (existing) {
+    if (existing.teamId !== context.teamId) {
+      throw new CampaignError("Campaign slug already exists outside the current team", 409, "CAMPAIGN_SCOPE_CONFLICT");
+    }
+    return { ...(await campaignShape(existing.id)), idempotent: true };
+  }
+
   const [campaign] = await db.transaction(async (tx) => {
     const inserted = await tx
       .insert(blitzCampaignsTable)
       .values({
         workspaceId: context.workspaceId,
         teamId: context.teamId,
-        marketSlug: "route-erica-atlanta-hvac",
+        marketSlug: slug,
         name,
-        slug: slugify(name),
+        slug,
         objective,
         status: "draft",
         timezone,
         startDate,
         endDate,
         targetDoorsPerRepDay: capacity,
-        settings: { acknowledgedWarningKeys: [] },
+        settings,
         createdByUserId: context.userId,
       })
       .returning();
@@ -730,7 +896,7 @@ export async function createCampaign(context: CampaignContext, input: Required<P
       productId: catalog.get(product.code)!.id,
       role: product.role,
       weight: product.weight,
-      scoreProfileKey: product.role === "targeting" ? `${product.code}-default` : null,
+      scoreProfileKey: scoreProfileKeyForCampaignProduct(product, settings.targetingMode),
     })));
     if (memberIds.length > 0) {
       await tx.insert(blitzCampaignMembersTable).values(memberIds.map((membershipId) => ({
@@ -742,7 +908,7 @@ export async function createCampaign(context: CampaignContext, input: Required<P
     }
     return [created];
   });
-  return campaignShape(campaign.id);
+  return { ...(await campaignShape(campaign.id)), idempotent: false };
 }
 
 export async function updateCampaign(context: CampaignContext, campaignId: number, input: CampaignWriteInput) {
@@ -757,6 +923,13 @@ export async function updateCampaign(context: CampaignContext, campaignId: numbe
   if (!name || name.length > 160) throw new CampaignError("name must be a non-empty string no longer than 160 characters");
   const capacity = input.targetDoorsPerRepDay === undefined ? campaign.targetDoorsPerRepDay : validCapacity(input.targetDoorsPerRepDay);
   const settings = campaign.settings ?? { acknowledgedWarningKeys: [] };
+  const currentShape = await campaignShape(campaignId);
+  const nextProducts = normalizeProducts(input.products ?? currentShape.products.map((product) => ({
+    code: product.code as CampaignProductInput["code"],
+    role: product.role as CampaignProductInput["role"],
+    weight: product.weight,
+  })));
+  const nextSettings = campaignSettingsForProducts(nextProducts, input, settings);
   const timezone = input.timezone === undefined ? campaign.timezone : input.timezone.trim();
   if (!timezone || timezone.length > 100) throw new CampaignError("timezone must be a non-empty string no longer than 100 characters");
   await db
@@ -769,7 +942,7 @@ export async function updateCampaign(context: CampaignContext, campaignId: numbe
       endDate,
       timezone,
       targetDoorsPerRepDay: capacity,
-      settings,
+      settings: nextSettings,
       updatedAt: new Date(),
     })
     .where(eq(blitzCampaignsTable.id, campaignId));
@@ -781,8 +954,11 @@ export async function updateCampaign(context: CampaignContext, campaignId: numbe
 
 export async function previewCampaign(context: CampaignContext, campaignId: number) {
   const shape = await campaignShape((await requireCampaignInContext(campaignId, context)).id);
+  const targetingMode = isTargetingMode(shape.campaign.settings?.targetingMode) ? shape.campaign.settings.targetingMode : null;
+  const primaryProduct = shape.products.find((product) => product.role === "targeting");
+  const unscoredSolar = primaryProduct?.code === "solar" && targetingMode === "unscored_neutral";
   const zips = shape.regions.filter((region) => region.regionType === "zip").map((region) => region.regionValue);
-  const neighborhoods = zips.length === 0
+  const candidateNeighborhoods = zips.length === 0
     ? []
     : await db
         .select({
@@ -794,6 +970,10 @@ export async function previewCampaign(context: CampaignContext, campaignId: numb
         })
         .from(neighborhoodsTable)
         .where(inArray(neighborhoodsTable.zip, zips));
+  const territorySourceState = territoryStateForNeighborhoods(candidateNeighborhoods);
+  const neighborhoods = candidateNeighborhoods.filter(
+    (neighborhood) => classifyTerritorySource(neighborhood.scoreBreakdown) !== "unverified",
+  );
   const homeCounts = neighborhoods.length === 0
     ? []
     : await db
@@ -810,16 +990,24 @@ export async function previewCampaign(context: CampaignContext, campaignId: numb
   const selectedMembers = shape.members.filter((member) => member.participationStatus === "selected" && member.membershipStatus === "active");
   const capacityPerDay = (shape.campaign.targetDoorsPerRepDay ?? 0) * selectedMembers.length;
   const estimatedRepDays = capacityPerDay > 0 ? Math.ceil(estimatedDoors / capacityPerDay) : null;
-  const warnings = campaignWarnings(shape.products);
+  const warnings = campaignWarnings(shape.products, targetingMode);
   const perProductReadiness = shape.products.map((product) => {
-    const adapterScore = productScoreForNeighborhood(product.code, {
+    const manualUnscored = unscoredSolar && product.code === "solar" && product.role === "targeting";
+    const adapterScore = manualUnscored ? {
+      ...unavailableReadiness("solar"),
+      approvedForTargeting: true,
+      status: "available" as const,
+      sourceVeracity: ["manager_selected_manual"],
+      confidence: "high" as const,
+      warnings: [],
+    } : productScoreForNeighborhood(product.code, {
       knockScore: null,
       scoreTier: "skip",
       scoreBreakdown: null,
     });
     const scores = neighborhoods.map((neighborhood) => productScoreForNeighborhood(product.code, neighborhood));
-    const scoredNeighborhoodCount = scores.filter((score) => score.score !== null).length;
-    const sourceVeracity = [...new Set(scores.flatMap((score) => score.sourceVeracity))];
+    const scoredNeighborhoodCount = manualUnscored ? 0 : scores.filter((score) => score.score !== null).length;
+    const sourceVeracity = manualUnscored ? ["manager_selected_manual"] : [...new Set(scores.flatMap((score) => score.sourceVeracity))];
     const productWarnings = [...new Map(scores.flatMap((score) => score.warnings).map((warning) => [warning.key, warning])).values()];
     const allAvailable = scores.length > 0 && scores.every((score) => score.status === "available");
     return {
@@ -828,7 +1016,7 @@ export async function previewCampaign(context: CampaignContext, campaignId: numb
       sourceVeracity: sourceVeracity.length > 0 ? sourceVeracity : adapterScore.sourceVeracity,
       coverage: neighborhoods.length > 0 ? scoredNeighborhoodCount / neighborhoods.length : 0,
       confidence: allAvailable ? "high" : scoredNeighborhoodCount > 0 ? "medium" : adapterScore.confidence,
-      warnings: productWarnings.length > 0 ? productWarnings : adapterScore.warnings,
+      warnings: manualUnscored ? [] : productWarnings.length > 0 ? productWarnings : adapterScore.warnings,
       score: null,
       scoreTier: null,
       scoreBreakdown: null,
@@ -837,7 +1025,7 @@ export async function previewCampaign(context: CampaignContext, campaignId: numb
     };
   });
   const scoreDistribution = { priority: 0, strong: 0, backup: 0, skip: 0, unavailable: 0 };
-  for (const neighborhood of neighborhoods) {
+  for (const neighborhood of unscoredSolar ? [] : neighborhoods) {
     const productScores = shape.products.map((product) => ({
       product,
       score: productScoreForNeighborhood(product.code, neighborhood),
@@ -856,7 +1044,10 @@ export async function previewCampaign(context: CampaignContext, campaignId: numb
   );
   const blockers = [
     ...(shape.regions.length === 0 ? ["At least one ZIP region is required."] : []),
+    ...(territorySourceState === "territory_not_loaded" ? ["No verified or explicitly synthetic territory is loaded for the selected ZIPs."] : []),
+    ...(primaryProduct?.code === "solar" && targetingMode === null ? ["Solar requires an explicit scored or unscored_neutral targeting mode."] : []),
     ...(!hasApprovedTargetingProduct ? ["No approved targeting product is selected."] : []),
+    ...(shape.campaign.settings?.pilotMode === true ? ["Pilot mode must be explicitly released before campaign activation."] : []),
   ];
   return {
     campaign: shape.campaign,
@@ -872,13 +1063,19 @@ export async function previewCampaign(context: CampaignContext, campaignId: numb
     scoreDistribution,
     warnings,
     blockers,
+    territorySourceState,
+    targetingMode,
+    scoresHidden: shape.campaign.settings?.hideScores === true,
   };
 }
 
 export async function buildCampaignTargets(context: CampaignContext, campaignId: number) {
   const shape = await campaignShape((await requireCampaignInContext(campaignId, context)).id);
+  const targetingMode = isTargetingMode(shape.campaign.settings?.targetingMode) ? shape.campaign.settings.targetingMode : null;
+  const primaryProduct = shape.products.find((product) => product.role === "targeting");
+  const unscoredSolar = primaryProduct?.code === "solar" && targetingMode === "unscored_neutral";
   const zips = shape.regions.filter((region) => region.regionType === "zip").map((region) => region.regionValue);
-  const neighborhoods = zips.length === 0
+  const candidateNeighborhoods = zips.length === 0
     ? []
     : await db
         .select({
@@ -889,6 +1086,10 @@ export async function buildCampaignTargets(context: CampaignContext, campaignId:
         })
         .from(neighborhoodsTable)
         .where(inArray(neighborhoodsTable.zip, zips));
+  const territorySourceState = territoryStateForNeighborhoods(candidateNeighborhoods);
+  const neighborhoods = candidateNeighborhoods.filter(
+    (neighborhood) => classifyTerritorySource(neighborhood.scoreBreakdown) !== "unverified",
+  );
   const activeNeighborhoodIds = new Set(neighborhoods.map((neighborhood) => neighborhood.id));
   const existingTargets = await db
     .select()
@@ -907,7 +1108,9 @@ export async function buildCampaignTargets(context: CampaignContext, campaignId:
     for (const neighborhood of neighborhoods) {
       const productScores = await Promise.all(shape.products.map(async (product) => ({
         product,
-        score: await productScoreForNeighborhood(product.code, neighborhood),
+        score: unscoredSolar && product.code === "solar" && product.role === "targeting"
+          ? unscoredSolarReadiness()
+          : await productScoreForNeighborhood(product.code, neighborhood),
       })));
       const combined = computeCombinedScore(productScores.map(({ product, score }) => ({
         score: product.role === "targeting" ? score.score : null,
@@ -915,6 +1118,7 @@ export async function buildCampaignTargets(context: CampaignContext, campaignId:
         approvedForTargeting: product.role === "targeting" && score.approvedForTargeting,
       })));
       const sourceReadiness = {
+        territorySourceState,
         coverage: combined.coverage,
         scoredWeight: combined.scoredWeight,
         products: productScores.map(({ product, score }) => ({
@@ -938,7 +1142,7 @@ export async function buildCampaignTargets(context: CampaignContext, campaignId:
           combinedScore: combined.score,
           scoreTier: combined.score === null ? null : calcTier(combined.score),
           scoreModelVersion: "campaign-product-combined-v1",
-          scoreBreakdown: { combined, products: productScores.map(({ product, score }) => ({ code: product.code, role: product.role, score: score.score, weight: product.weight })) },
+          scoreBreakdown: unscoredSolar ? null : { combined, products: productScores.map(({ product, score }) => ({ code: product.code, role: product.role, score: score.score, weight: product.weight })) },
           sourceReadiness,
         })
         .onConflictDoUpdate({
@@ -948,7 +1152,7 @@ export async function buildCampaignTargets(context: CampaignContext, campaignId:
             combinedScore: combined.score,
             scoreTier: combined.score === null ? null : calcTier(combined.score),
             scoreModelVersion: "campaign-product-combined-v1",
-            scoreBreakdown: { combined, products: productScores.map(({ product, score }) => ({ code: product.code, role: product.role, score: score.score, weight: product.weight })) },
+            scoreBreakdown: unscoredSolar ? null : { combined, products: productScores.map(({ product, score }) => ({ code: product.code, role: product.role, score: score.score, weight: product.weight })) },
             sourceReadiness,
             updatedAt: new Date(),
           },
@@ -998,7 +1202,7 @@ export async function buildCampaignTargets(context: CampaignContext, campaignId:
       built++;
     }
   });
-  return { campaignId, builtTargetCount: built };
+  return { campaignId, builtTargetCount: built, territorySourceState };
 }
 
 function acknowledgedWarningKeys(settings: Record<string, unknown> | null): string[] {
@@ -1055,6 +1259,89 @@ export async function activateCampaign(context: CampaignContext, campaignId: num
     }
     throw error;
   }
+}
+
+export async function releasePilotCampaign(
+  context: CampaignContext,
+  campaignId: number,
+  acknowledgement: PilotReleaseAcknowledgement,
+) {
+  const campaign = await requireCampaignInContext(campaignId, context);
+  if (!campaign.settings?.pilotMode) {
+    throw new CampaignError("Only pilot-mode campaigns can use the pilot-release transition", 409, "PILOT_RELEASE_NOT_APPLICABLE");
+  }
+  if (!isCampaignStatus(campaign.status) || !["draft", "data_review", "ready"].includes(campaign.status)) {
+    throw new CampaignError("Pilot release is only available from a protected draft/readiness state", 409, "INVALID_PILOT_RELEASE_TRANSITION");
+  }
+  if (acknowledgement.kind !== "pilot_release" || acknowledgement.accepted !== true || acknowledgement.reason.trim().length < 10) {
+    throw new CampaignError("Pilot release requires an explicit typed acknowledgement and a reason of at least 10 characters", 400, "PILOT_RELEASE_ACK_REQUIRED");
+  }
+  const preview = await previewCampaign(context, campaignId);
+  if (preview.targetingMode === null) {
+    throw new CampaignError("Pilot release requires an explicit scored or unscored_neutral targeting mode", 409, "TARGETING_MODE_REQUIRED");
+  }
+  const releaseTargetingMode = preview.targetingMode;
+  if (preview.territorySourceState === "territory_not_loaded") {
+    throw new CampaignError("Pilot release requires verified or explicitly synthetic disposable territory", 409, "PILOT_RELEASE_TERRITORY_REQUIRED");
+  }
+  if (preview.targetingMode === "unscored_neutral" && (!preview.scoresHidden || campaign.settings?.routeOrdering !== "neutral")) {
+    throw new CampaignError("Unscored pilot release requires hidden scores and neutral route ordering", 409, "PILOT_RELEASE_TARGETING_GUARD_FAILED");
+  }
+  if (calendarDateInTimezone(campaign.timezone) > campaign.endDate) {
+    throw new CampaignError("Pilot dates are stale; confirm a new owner-approved window before release", 409, "PILOT_RELEASE_DATES_STALE");
+  }
+
+  const selectedMembers = await db
+    .select({
+      teamMembershipId: blitzCampaignMembersTable.teamMembershipId,
+      membershipRole: teamMembershipsTable.role,
+      membershipStatus: teamMembershipsTable.status,
+      membershipTeamId: teamMembershipsTable.teamId,
+    })
+    .from(blitzCampaignMembersTable)
+    .innerJoin(teamMembershipsTable, eq(blitzCampaignMembersTable.teamMembershipId, teamMembershipsTable.id))
+    .where(and(eq(blitzCampaignMembersTable.blitzCampaignId, campaignId), eq(blitzCampaignMembersTable.participationStatus, "selected")));
+  if (selectedMembers.length === 0) throw new CampaignError("Pilot release requires at least one selected manager", 409, "PILOT_RELEASE_MANAGERS_REQUIRED");
+  if (selectedMembers.some((member) => member.membershipTeamId !== context.teamId || member.membershipStatus !== "active" || member.membershipRole === "rep")) {
+    throw new CampaignError("Pilot release rejects representatives, paused/deactivated members, and cross-team memberships", 409, "PILOT_RELEASE_MEMBER_GUARD_FAILED");
+  }
+  if (!selectedMembers.some((member) => member.teamMembershipId === context.teamMembershipId)) {
+    throw new CampaignError("The releasing manager must be selected on the campaign", 403, "PILOT_RELEASE_ACTOR_NOT_SELECTED");
+  }
+
+  const reason = acknowledgement.reason.trim().slice(0, 1000);
+  const [updated] = await db.transaction(async (tx) => {
+    const [nextCampaign] = await tx
+      .update(blitzCampaignsTable)
+      .set({
+        status: "ready",
+        settings: {
+          ...(campaign.settings ?? {}),
+          pilotRelease: {
+            transition: "draft_to_ready",
+            actorUserId: context.userId,
+            actorTeamMembershipId: context.teamMembershipId,
+            reason,
+            targetingMode: preview.targetingMode,
+            territorySourceState: preview.territorySourceState,
+            releasedAt: new Date().toISOString(),
+          },
+        },
+        updatedAt: new Date(),
+      })
+      .where(eq(blitzCampaignsTable.id, campaignId))
+      .returning();
+    await tx.insert(blitzCampaignReleaseEventsTable).values({
+      blitzCampaignId: campaignId,
+      actorUserId: context.userId,
+      actorTeamMembershipId: context.teamMembershipId,
+      transition: "draft_to_ready",
+      reason,
+      acknowledgement: { kind: "pilot_release", accepted: true, targetingMode: releaseTargetingMode },
+    });
+    return [nextCampaign];
+  });
+  return updated;
 }
 
 export async function transitionCampaignStatus(context: CampaignContext, campaignId: number, targetStatus: "paused" | "completed") {
