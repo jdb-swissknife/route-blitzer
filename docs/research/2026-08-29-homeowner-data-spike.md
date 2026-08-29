@@ -1,0 +1,56 @@
+# Homeowner-Data Enrichment — Research Spike (S62+ planning)
+
+Date: 2026-08-29
+Status: Research complete; decision memo for JB
+Raw evidence: `2026-08-29-homeowner-data-spike.raw.json` (4 DeepAPI research runs, 504 sources, completeness=complete on all four)
+Context: Route Blitzer already has county parcels + Microsoft building footprints nationally. This spike answers: whose homeowner/property data do we resurface at the door, at what cost, and what does the law allow?
+
+## TL;DR recommendation
+
+**Integrate RentCast API first** ($74/mo Developer tier, 150M+ properties, owner names + mailing addresses + property attributes, self-serve, no enterprise contract). It is the cheapest credible national owner-data API and its fields map cleanly onto our `homes` table.
+
+**Do NOT buy phone/email data in v1.** The legal research is unambiguous: calling/texting numbers from purchased lists exposes the team to $500–$1,500 per contact under TCPA (willful violations up to ~$1,500/call; DNC-related fines to ~$43,792/violation), and 2025–2026 FCC opt-out rules tightened further. Sales Rabbit's playbook (DataGrid, powered by Faraday) sells household data for AT-THE-DOOR context, not for cold-calling — that is the compliant and equally useful pattern: **know who you're talking to when they open the door**, not spam them before you knock.
+
+## Vendor landscape (verified pricing where public)
+
+| Provider | Entry cost | API | Coverage | Key fields | Fit |
+|---|---|---|---|---|---|
+| **RentCast** | $0 (50 calls/mo) → **$74/mo** Developer | Self-serve REST | 150M+ US properties | Owner name + mailing address, value/rent est., beds/baths/sqft, year built, listing history | **v1 pick** — cheapest self-serve owner data |
+| BatchData / BatchLeads | $119/mo (BatchLeads app); BatchData API quoted | API + app | 160M+ records, 130+ filters | Owner + phone + email (skip-trace grade) | Strong but pricier; phone data = TCPA exposure |
+| PropertyRadar | ~$59–99/mo consumer; **API requires paid sub + trial** (30-day) | REST after sub | 150M+ | Owner, equity, pre-foreclosure, permit flags | Good D2D lineage; API gated behind subscription |
+| ATTOM | $499/yr Property Navigator; API **quote-based** ($95–500+/mo reported) | REST, enterprise-ish | 158M, tax/deed/AVM depth | Deep public-record chain, permits | Overkill for v1; revisit when permit history matters |
+| Regrid | Self-serve parcel API tiers | REST + tiles | Nationwide parcels | Parcel context (we already have county parcels free) | Redundant with our pipeline today |
+| ReportAll | ~$0.10/record API, min $300/mo region / $8k state / $50k national | REST | 161M parcels | Parcel + owner attributes | Middle option if RentCast coverage disappoints |
+| CoreLogic / Cotality, Data Axle, Acxiom, IDI | Undisclosed, enterprise | Contract | Deep B2C/graph data | Full contact graphs | Enterprise later; no self-serve |
+| FetchMF | (research returned no reliable public pricing — treat as unverified) | ? | ? | Owner contact | Not vetted enough to build on |
+
+Competitor stack note: **SalesRabbit's DataGrid is powered by Faraday** (confirmed via Faraday's own case study) — i.e., they buy household enrichment and resell it per-rep (~$20–50/rept/mo add-on territory). That's the business model we can copy later with BatchData or Faraday once we have paying teams.
+
+## Legal guardrails (from TCPA/DNC research)
+
+1. **Purchased phone numbers ≠ consent.** Using them for cold calls/texts = TCPA violation at $500–$1,500 per contact; 2025 Opt-Out Rule + Jan 2026 "revoke-all" extension make accidental contact costlier.
+2. **DNC scrubbing is mandatory** even for manual dials by salespeople ( TSR civil penalties up to ~$51,774/violation for some categories).
+3. **Safe v1 pattern:** display owner name, ownership length, home age/size, and *do-not-contact status* to the rep at the door. Rep dials at their own discretion only after face-to-face conversation establishes consent — the app stores the consent event.
+4. Build the `consent` + `do_not_contact` fields into the schema NOW so phone/email enrichment can be added later without migration pain.
+
+## Product shape for Route Blitzer (proposed S63)
+
+- **Enrichment trigger:** on-demand, not bulk. When a rep taps a home, server calls RentCast `owner-lookup` once, caches into `homes` (owner_name, owner_type, owner_mailing_address, year_built, sqft, beds/baths, last_sale). ~$0.05–0.10/lookup amortized inside the $74/mo tier's included calls.
+- **Display:** home detail sheet gains an "Owner" card (name + ownership duration + "Owner-occupied / absentee" badge — absentee owner = rental, useful for solar). No phone/email in v1 UI.
+- **Provenance:** store `source_label: "RentCast 2026-08"` per field batch, matching our SOURCE_LABEL convention.
+- **Cost control:** campaign-scoped monthly lookup budget in settings; the $0 free tier (50 calls) is enough to build and demo against MN 55331.
+
+## Next actions if approved
+
+1. JB signs up RentCast developer account (self-serve, card required at Developer tier — start on free 50 calls).
+2. I build the enrichment route + home-sheet UI against the free tier using campaign 242 as the test bed.
+3. Re-evaluate BatchData/PropertyRadar when a paying customer asks for phone-grade skip tracing — as a paid add-on with consent workflows.
+
+## Source anchors (strongest)
+
+- RentCast API pricing: rentcast.io/pricing (50 free calls; $74/mo Foundation/Developer tier) + docs.rentcast.io property/owner endpoints
+- BatchLeads tiers: software-finder & G2 listings ($119/$349/$749/mo)
+- PropertyRadar: API quickstart (30-day trial, paid sub required), propertyradar.com pricing
+- ATTOM: attomdata.com plans ($499/yr Navigator; API quote-based; $95/mo entry reported by BatchData comparison)
+- SalesRabbit/Faraday: faraday.io case study "How SalesRabbit uses Faraday" (DataGrid household data)
+- TCPA: FTC TSR pages ($51,774/violation figure), BCLP/Carlton Fields 2025 opt-out analyses, DNC.com fine tables
