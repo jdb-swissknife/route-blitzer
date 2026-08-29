@@ -1,5 +1,5 @@
 {
-  "started_at": "2026-08-28T14:22:29.254Z",
+  "started_at": "2026-08-29T19:09:27.403Z",
   "database": "route_blitzer_blitz_test",
   "fixture_user": "Erica Torres",
   "deep_link_campaign_id": 218,
@@ -8,9 +8,9 @@
       "viewport": "mobile-390",
       "page": "root",
       "path": "/",
-      "body_chars": 1445,
+      "body_chars": 1651,
       "body_head": "Territory\nCampaigns\nCampaign Builder\n\nBuild time-bound territory work from the authenticated team an",
-      "html_len": 35276,
+      "html_len": 36314,
       "root_children": 2,
       "error_boundary": false,
       "not_found": false,
@@ -25,7 +25,7 @@
       "path": "/daily-route",
       "body_chars": 328,
       "body_head": "Territory\nDaily Route\nIn development\n\nRoute generation is temporarily disabled while we rebuild this",
-      "html_len": 28082,
+      "html_len": 28140,
       "root_children": 2,
       "error_boundary": false,
       "not_found": false,
@@ -38,9 +38,9 @@
       "viewport": "mobile-390",
       "page": "territory",
       "path": "/territory",
-      "body_chars": 274,
+      "body_chars": 313,
       "body_head": "Territory\nSelect a campaign territory\n\nChoose the campaign you want to inspect. Territory data will ",
-      "html_len": 29794,
+      "html_len": 30468,
       "root_children": 2,
       "error_boundary": false,
       "not_found": false,
@@ -53,9 +53,9 @@
       "viewport": "mobile-390",
       "page": "board",
       "path": "/board",
-      "body_chars": 266,
-      "body_head": "Territory\nRep Board\n\nErica Altoona Field Test: homes, callbacks, and booked appointments. Tap a home",
-      "html_len": 30741,
+      "body_chars": 271,
+      "body_head": "Territory\nRep Board\n\nMN 55331 Excelsior Field Test: homes, callbacks, and booked appointments. Tap a",
+      "html_len": 30804,
       "root_children": 2,
       "error_boundary": false,
       "not_found": false,
@@ -68,9 +68,9 @@
       "viewport": "mobile-390",
       "page": "calendar",
       "path": "/calendar",
-      "body_chars": 371,
+      "body_chars": 373,
       "body_head": "Territory\nCalendar\nMy Appointments\nTeam View\nSUN\n23\nMON\n24\nTUE\n25\nWED\n26\nTHU\n27\nFRI\n28\nSAT\n29\n← Toda",
-      "html_len": 45214,
+      "html_len": 45274,
       "root_children": 2,
       "error_boundary": false,
       "not_found": false,
@@ -85,7 +85,7 @@
       "path": "/jobs",
       "body_chars": 168,
       "body_head": "Territory\nCampaign context required\n\nSelect a campaign before reviewing jobs. Legacy Georgia records",
-      "html_len": 27409,
+      "html_len": 27467,
       "root_children": 2,
       "error_boundary": false,
       "not_found": false,
@@ -98,18 +98,16 @@
       "viewport": "mobile-390",
       "page": "coaching",
       "path": "/coaching",
-      "body_chars": 144,
-      "body_head": "Territory\nCoaching\n\nPer-visit feedback to sharpen your approach\n\nRefresh\n\nSelect a specific rep to s",
-      "html_len": 28275,
+      "body_chars": 48557,
+      "body_head": "Territory\nCoaching\n\nPer-visit feedback to sharpen your approach\n\nRefresh\nRep:\nAll Reps (34 cards)\nRe",
+      "html_len": 247571,
       "root_children": 2,
       "error_boundary": false,
       "not_found": false,
       "console_errors": [],
       "api_failures": [],
-      "api_pending": [
-        "http://127.0.0.1:44471/api/suggestions"
-      ],
-      "overflow_px": 0
+      "api_pending": [],
+      "overflow_px": 18
     },
     {
       "viewport": "mobile-390",
@@ -124,7 +122,7 @@
       "console_errors": [],
       "api_failures": [],
       "api_pending": [
-        "http://127.0.0.1:44471/api/auth/me"
+        "http://127.0.0.1:33067/api/auth/me"
       ],
       "overflow_px": 0
     },
@@ -141,7 +139,7 @@
       "console_errors": [],
       "api_failures": [],
       "api_pending": [
-        "http://127.0.0.1:44471/api/auth/me"
+        "http://127.0.0.1:33067/api/auth/me"
       ],
       "overflow_px": 0
     },
@@ -158,7 +156,7 @@
       "console_errors": [],
       "api_failures": [],
       "api_pending": [
-        "http://127.0.0.1:44471/api/auth/me"
+        "http://127.0.0.1:33067/api/auth/me"
       ],
       "overflow_px": 0
     },
@@ -175,7 +173,7 @@
       "console_errors": [],
       "api_failures": [],
       "api_pending": [
-        "http://127.0.0.1:44471/api/auth/me"
+        "http://127.0.0.1:33067/api/auth/me"
       ],
       "overflow_px": 0
     },
@@ -192,7 +190,7 @@
       "console_errors": [],
       "api_failures": [],
       "api_pending": [
-        "http://127.0.0.1:44471/api/auth/me"
+        "http://127.0.0.1:33067/api/auth/me"
       ],
       "overflow_px": 0
     },
@@ -209,7 +207,7 @@
       "console_errors": [],
       "api_failures": [],
       "api_pending": [
-        "http://127.0.0.1:44471/api/auth/me"
+        "http://127.0.0.1:33067/api/auth/me"
       ],
       "overflow_px": 0
     },
@@ -226,7 +224,7 @@
       "console_errors": [],
       "api_failures": [],
       "api_pending": [
-        "http://127.0.0.1:44471/api/auth/me"
+        "http://127.0.0.1:33067/api/auth/me"
       ],
       "overflow_px": 0
     },
@@ -243,7 +241,7 @@
       "console_errors": [],
       "api_failures": [],
       "api_pending": [
-        "http://127.0.0.1:44471/api/auth/me"
+        "http://127.0.0.1:33067/api/auth/me"
       ],
       "overflow_px": 0
     },
@@ -260,7 +258,7 @@
       "console_errors": [],
       "api_failures": [],
       "api_pending": [
-        "http://127.0.0.1:44471/api/auth/me"
+        "http://127.0.0.1:33067/api/auth/me"
       ],
       "overflow_px": 0
     },
@@ -277,7 +275,7 @@
       "console_errors": [],
       "api_failures": [],
       "api_pending": [
-        "http://127.0.0.1:44471/api/auth/me"
+        "http://127.0.0.1:33067/api/auth/me"
       ],
       "overflow_px": 0
     },
@@ -294,7 +292,7 @@
       "console_errors": [],
       "api_failures": [],
       "api_pending": [
-        "http://127.0.0.1:44471/api/auth/me"
+        "http://127.0.0.1:33067/api/auth/me"
       ],
       "overflow_px": 0
     },
@@ -311,7 +309,7 @@
       "console_errors": [],
       "api_failures": [],
       "api_pending": [
-        "http://127.0.0.1:44471/api/auth/me"
+        "http://127.0.0.1:33067/api/auth/me"
       ],
       "overflow_px": 0
     },
@@ -328,7 +326,7 @@
       "console_errors": [],
       "api_failures": [],
       "api_pending": [
-        "http://127.0.0.1:44471/api/auth/me"
+        "http://127.0.0.1:33067/api/auth/me"
       ],
       "overflow_px": 0
     },
@@ -345,7 +343,7 @@
       "console_errors": [],
       "api_failures": [],
       "api_pending": [
-        "http://127.0.0.1:44471/api/auth/me"
+        "http://127.0.0.1:33067/api/auth/me"
       ],
       "overflow_px": 0
     },
@@ -362,7 +360,7 @@
       "console_errors": [],
       "api_failures": [],
       "api_pending": [
-        "http://127.0.0.1:44471/api/auth/me"
+        "http://127.0.0.1:33067/api/auth/me"
       ],
       "overflow_px": 0
     },
@@ -379,7 +377,7 @@
       "console_errors": [],
       "api_failures": [],
       "api_pending": [
-        "http://127.0.0.1:44471/api/auth/me"
+        "http://127.0.0.1:33067/api/auth/me"
       ],
       "overflow_px": 0
     },
@@ -396,7 +394,7 @@
       "console_errors": [],
       "api_failures": [],
       "api_pending": [
-        "http://127.0.0.1:44471/api/auth/me"
+        "http://127.0.0.1:33067/api/auth/me"
       ],
       "overflow_px": 0
     }
@@ -448,6 +446,6 @@
   "first_stuck_page": "manager",
   "door_log_routed": "renders",
   "manifest_body": "{\"name\":\"Route Blitzer\",\"short_name\":\"RouteBlitzer\",\"description\":\"D2D route planning for HVAC reps\",\"start_url\":\"/\",\"display\":\"standalone\",\"background_color\":\"#0f172a\",\"theme_color\":\"#0f172a\",\"lang\":",
-  "finished_at": "2026-08-28T14:24:35.614Z",
-  "server_log_tail": "[14:22:30.133] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 17,\n      \"method\": \"GET\",\n      \"url\": \"/index.html\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 0\n[14:22:30.150] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 18,\n      \"method\": \"GET\",\n      \"url\": \"/favicon.svg\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 13\n[14:22:30.155] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 19,\n      \"method\": \"GET\",\n      \"url\": \"/assets/index-Byt1htzs.css\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 1\n[14:22:30.161] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 20,\n      \"method\": \"GET\",\n      \"url\": \"/assets/index-Bs08EwzJ.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 0\n[14:22:30.180] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 21,\n      \"method\": \"GET\",\n      \"url\": \"/assets/App-DRxi-ryi.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 0\n[14:22:30.200] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 22,\n      \"method\": \"GET\",\n      \"url\": \"/assets/App-DNVN2dqC.css\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 1\n[14:22:30.206] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 23,\n      \"method\": \"GET\",\n      \"url\": \"/manifest.webmanifest\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 1\n[14:22:30.217] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 24,\n      \"method\": \"GET\",\n      \"url\": \"/api/auth/me\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 401\n    }\n    \u001b[35mresponseTime\u001b[39m: 1\n[14:22:30.251] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 25,\n      \"method\": \"GET\",\n      \"url\": \"/api/auth/me\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 401\n    }\n    \u001b[35mresponseTime\u001b[39m: 2\n[14:22:30.498] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 26,\n      \"method\": \"POST\",\n      \"url\": \"/api/auth/login\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 55\n[14:22:30.618] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 27,\n      \"method\": \"GET\",\n      \"url\": \"/api/auth/me\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 4\n[14:22:30.649] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 28,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns/active\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 9\n[14:22:30.649] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 29,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 6\n[14:22:30.671] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 30,\n      \"method\": \"GET\",\n      \"url\": \"/api/suggestions\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 28\n[14:22:30.867] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 32,\n      \"method\": \"GET\",\n      \"url\": \"/api/auth/me\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 2\n[14:22:30.894] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 33,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns/active\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 9\n[14:22:30.896] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 34,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 10\n[14:22:30.898] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 35,\n      \"method\": \"GET\",\n      \"url\": \"/api/suggestions\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 11\n[14:22:31.742] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest aborted\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 36,\n      \"method\": \"GET\",\n      \"url\": \"/api/suggestions/stream\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 835\n[14:22:31.744] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest aborted\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 31,\n      \"method\": \"GET\",\n      \"url\": \"/api/suggestions/stream\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 1077\n[14:22:32.730] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 37,\n      \"method\": \"GET\",\n      \"url\": \"/sw.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 1\n[14:22:32.734] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 38,\n      \"method\": \"GET\",\n      \"url\": \"/workbox-290dd570.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 0\n[14:22:33.664] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 39,\n      \"method\": \"GET\",\n      \"url\": \"/api/auth/me\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 5\n[14:22:33.715] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 40,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns/active\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 5\n[14:22:33.718] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 41,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 7\n[14:22:33.726] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 42,\n      \"method\": \"GET\",\n      \"url\": \"/api/suggestions\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 14\n[14:22:35.388] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 44,\n      \"method\": \"GET\",\n      \"url\": \"/sw.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 2\n[14:22:35.394] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 45,\n      \"method\": \"GET\",\n      \"url\": \"/workbox-290dd570.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 0\n[14:22:36.428] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 46,\n      \"method\": \"GET\",\n      \"url\": \"/api/auth/me\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 4\n[14:22:36.456] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 47,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns/active\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 5\n[14:22:36.461] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 49,\n      \"method\": \"GET\",\n      \"url\": \"/api/suggestions\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 8\n[14:22:36.462] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 48,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 11\n[14:22:38.328] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 51,\n      \"method\": \"GET\",\n      \"url\": \"/sw.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 2\n[14:22:38.332] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 52,\n      \"method\": \"GET\",\n      \"url\": \"/workbox-290dd570.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 0\n[14:22:39.048] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 53,\n      \"method\": \"GET\",\n      \"url\": \"/api/auth/me\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 2\n[14:22:39.073] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 54,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns/active\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 7\n[14:22:39.078] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 55,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 11\n[14:22:39.084] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 56,\n      \"method\": \"GET\",\n      \"url\": \"/api/suggestions\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 10\n[14:22:39.123] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 58,\n      \"method\": \"GET\",\n      \"url\": \"/api/homes\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 26\n[14:22:40.941] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 59,\n      \"method\": \"GET\",\n      \"url\": \"/sw.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 1\n[14:22:40.946] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 60,\n      \"method\": \"GET\",\n      \"url\": \"/workbox-290dd570.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 0\n[14:22:41.848] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 61,\n      \"method\": \"GET\",\n      \"url\": \"/api/auth/me\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 3\n[14:22:41.889] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 62,\n      \"method\": \"GET\",\n      \"url\": \"/api/availability\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 7\n[14:22:41.889] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 63,\n      \"method\": \"GET\",\n      \"url\": \"/api/unavailability\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 6\n[14:22:41.891] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 64,\n      \"method\": \"GET\",\n      \"url\": \"/api/manager/users\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 8\n[14:22:41.903] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 65,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns/active\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 4\n[14:22:41.907] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 66,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 3\n[14:22:41.909] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 67,\n      \"method\": \"GET\",\n      \"url\": \"/api/suggestions\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 5\n[14:22:41.955] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 69,\n      \"method\": \"GET\",\n      \"url\": \"/api/appointments\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 6\n[14:22:41.965] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 70,\n      \"method\": \"GET\",\n      \"url\": \"/api/appointments\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 5\n[14:22:43.729] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 71,\n      \"method\": \"GET\",\n      \"url\": \"/sw.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 1\n[14:22:43.732] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 72,\n      \"method\": \"GET\",\n      \"url\": \"/workbox-290dd570.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 0\n[14:22:44.601] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 73,\n      \"method\": \"GET\",\n      \"url\": \"/api/auth/me\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 2\n[14:22:44.628] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 74,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns/active\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 4\n[14:22:44.629] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 75,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 4\n[14:22:44.643] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 77,\n      \"method\": \"GET\",\n      \"url\": \"/api/suggestions\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 12\n[14:22:44.646] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 76,\n      \"method\": \"GET\",\n      \"url\": \"/api/jobs\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 15\n[14:22:46.507] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 79,\n      \"method\": \"GET\",\n      \"url\": \"/sw.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 2\n[14:22:46.512] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 80,\n      \"method\": \"GET\",\n      \"url\": \"/workbox-290dd570.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 0\n[14:22:47.371] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 81,\n      \"method\": \"GET\",\n      \"url\": \"/api/auth/me\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 2\n[14:22:47.394] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 82,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns/active\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 3\n[14:22:47.399] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 83,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 4\n[14:22:47.405] \u001b[32mINFO\u001b[39m (25305): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 84,\n      \"method\": \"GET\",\n      \"url\": \"/api/suggestions\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 5\n"
+  "finished_at": "2026-08-29T19:11:33.911Z",
+  "server_log_tail": "[19:09:28.601] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 10,\n      \"method\": \"GET\",\n      \"url\": \"/favicon.svg\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 225\n[19:09:28.606] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 11,\n      \"method\": \"GET\",\n      \"url\": \"/pwa-192.png\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 6\n[19:09:28.653] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 12,\n      \"method\": \"GET\",\n      \"url\": \"/workbox-e4022e15.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 1\n[19:09:28.676] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 13,\n      \"method\": \"GET\",\n      \"url\": \"/registerSW.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 1\n[19:09:28.699] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 14,\n      \"method\": \"GET\",\n      \"url\": \"/pwa-maskable-512.png\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 3\n[19:09:28.717] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 15,\n      \"method\": \"GET\",\n      \"url\": \"/pwa-512.png\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 1\n[19:09:28.721] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 16,\n      \"method\": \"GET\",\n      \"url\": \"/pwa-192.png\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 1\n[19:09:28.725] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 17,\n      \"method\": \"GET\",\n      \"url\": \"/index.html\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 1\n[19:09:28.729] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 18,\n      \"method\": \"GET\",\n      \"url\": \"/favicon.svg\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 1\n[19:09:28.734] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 19,\n      \"method\": \"GET\",\n      \"url\": \"/assets/index-BqV2GXS3.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 1\n[19:09:28.744] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 20,\n      \"method\": \"GET\",\n      \"url\": \"/api/auth/me\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 401\n    }\n    \u001b[35mresponseTime\u001b[39m: 2\n[19:09:28.761] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 21,\n      \"method\": \"GET\",\n      \"url\": \"/assets/index-Bc9g3jp-.css\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 1\n[19:09:28.767] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 22,\n      \"method\": \"GET\",\n      \"url\": \"/assets/App-DNVN2dqC.css\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 1\n[19:09:28.776] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 23,\n      \"method\": \"GET\",\n      \"url\": \"/assets/App-BMMrKEVS.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 1\n[19:09:28.795] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 24,\n      \"method\": \"GET\",\n      \"url\": \"/api/auth/me\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 401\n    }\n    \u001b[35mresponseTime\u001b[39m: 1\n[19:09:28.811] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 25,\n      \"method\": \"GET\",\n      \"url\": \"/manifest.webmanifest\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 1\n[19:09:28.997] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 26,\n      \"method\": \"POST\",\n      \"url\": \"/api/auth/login\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 165\n[19:09:29.261] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 27,\n      \"method\": \"GET\",\n      \"url\": \"/api/auth/me\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 5\n[19:09:29.298] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 28,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns/active\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 14\n[19:09:29.341] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 29,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 56\n[19:09:29.370] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 30,\n      \"method\": \"GET\",\n      \"url\": \"/api/suggestions\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 80\n[19:09:30.436] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest aborted\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 31,\n      \"method\": \"GET\",\n      \"url\": \"/api/suggestions/stream\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 1083\n[19:09:31.131] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 32,\n      \"method\": \"GET\",\n      \"url\": \"/sw.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 1\n[19:09:31.134] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 33,\n      \"method\": \"GET\",\n      \"url\": \"/workbox-e4022e15.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 0\n[19:09:32.073] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 34,\n      \"method\": \"GET\",\n      \"url\": \"/api/auth/me\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 3\n[19:09:32.090] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 35,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns/active\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 5\n[19:09:32.092] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 36,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 4\n[19:09:32.095] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 37,\n      \"method\": \"GET\",\n      \"url\": \"/api/suggestions\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 6\n[19:09:33.657] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 39,\n      \"method\": \"GET\",\n      \"url\": \"/sw.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 2\n[19:09:33.666] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 40,\n      \"method\": \"GET\",\n      \"url\": \"/workbox-e4022e15.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 0\n[19:09:34.664] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 41,\n      \"method\": \"GET\",\n      \"url\": \"/api/auth/me\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 3\n[19:09:34.683] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 42,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns/active\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 5\n[19:09:34.684] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 43,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 5\n[19:09:34.697] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 45,\n      \"method\": \"GET\",\n      \"url\": \"/api/suggestions\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 15\n[19:09:36.233] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 46,\n      \"method\": \"GET\",\n      \"url\": \"/sw.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 2\n[19:09:36.239] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 47,\n      \"method\": \"GET\",\n      \"url\": \"/workbox-e4022e15.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 1\n[19:09:37.263] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 48,\n      \"method\": \"GET\",\n      \"url\": \"/api/auth/me\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 3\n[19:09:37.281] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 49,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns/active\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 3\n[19:09:37.285] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 50,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 2\n[19:09:37.289] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 51,\n      \"method\": \"GET\",\n      \"url\": \"/api/suggestions\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 4\n[19:09:37.340] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 53,\n      \"method\": \"GET\",\n      \"url\": \"/api/homes\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 29\n[19:09:39.077] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 54,\n      \"method\": \"GET\",\n      \"url\": \"/sw.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 1\n[19:09:39.084] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 55,\n      \"method\": \"GET\",\n      \"url\": \"/workbox-e4022e15.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 1\n[19:09:39.944] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 56,\n      \"method\": \"GET\",\n      \"url\": \"/api/auth/me\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 3\n[19:09:39.987] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 57,\n      \"method\": \"GET\",\n      \"url\": \"/api/availability\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 6\n[19:09:39.991] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 58,\n      \"method\": \"GET\",\n      \"url\": \"/api/unavailability\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 3\n[19:09:40.011] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 59,\n      \"method\": \"GET\",\n      \"url\": \"/api/manager/users\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 12\n[19:09:40.015] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 61,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 4\n[19:09:40.015] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 60,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns/active\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 5\n[19:09:40.028] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 62,\n      \"method\": \"GET\",\n      \"url\": \"/api/suggestions\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 10\n[19:09:40.074] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 64,\n      \"method\": \"GET\",\n      \"url\": \"/api/appointments\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 9\n[19:09:40.074] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 65,\n      \"method\": \"GET\",\n      \"url\": \"/api/appointments\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 8\n[19:09:41.778] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 66,\n      \"method\": \"GET\",\n      \"url\": \"/sw.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 1\n[19:09:41.784] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 67,\n      \"method\": \"GET\",\n      \"url\": \"/workbox-e4022e15.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 1\n[19:09:42.675] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 68,\n      \"method\": \"GET\",\n      \"url\": \"/api/auth/me\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 2\n[19:09:42.702] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 69,\n      \"method\": \"GET\",\n      \"url\": \"/api/jobs\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 8\n[19:09:42.703] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 70,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns/active\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 7\n[19:09:42.710] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 71,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 2\n[19:09:42.717] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 72,\n      \"method\": \"GET\",\n      \"url\": \"/api/suggestions\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 8\n[19:09:44.261] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 74,\n      \"method\": \"GET\",\n      \"url\": \"/sw.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 200\n    }\n    \u001b[35mresponseTime\u001b[39m: 30\n[19:09:44.276] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 75,\n      \"method\": \"GET\",\n      \"url\": \"/workbox-e4022e15.js\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 1\n[19:09:45.550] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 76,\n      \"method\": \"GET\",\n      \"url\": \"/api/auth/me\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 6\n[19:09:45.568] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 77,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns/active\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 3\n[19:09:45.573] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 78,\n      \"method\": \"GET\",\n      \"url\": \"/api/blitz-campaigns\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 4\n[19:09:45.580] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 79,\n      \"method\": \"GET\",\n      \"url\": \"/api/suggestions\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 6\n[19:09:45.586] \u001b[32mINFO\u001b[39m (2064): \u001b[36mrequest completed\u001b[39m\n    \u001b[35mreq\u001b[39m: {\n      \"id\": 80,\n      \"method\": \"GET\",\n      \"url\": \"/api/suggestions\"\n    }\n    \u001b[35mres\u001b[39m: {\n      \"statusCode\": 304\n    }\n    \u001b[35mresponseTime\u001b[39m: 4\n"
 }

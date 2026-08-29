@@ -1,0 +1,35 @@
+{
+  "started_at": "2026-08-29T19:07:21.338Z",
+  "database": "route_blitzer_blitz_test",
+  "neighborhood_id": 264,
+  "checks": {
+    "rep_mobile_auto_open": {
+      "full_screen_wrapper": true,
+      "wrapper_height": 820,
+      "viewport": [
+        390,
+        844
+      ],
+      "canvas_height": 611,
+      "body_scroll_locked": true
+    },
+    "back_to_detail": {
+      "full_screen_closed": true,
+      "expand_button_visible": true
+    },
+    "expand_button_reopens": true,
+    "esc_closes": true,
+    "map_detail_pinned": {
+      "auto_open_suppressed": true
+    },
+    "manager_mobile_no_auto_open": {
+      "suppressed": true
+    },
+    "map_full_deep_link_desktop": {
+      "full_screen_wrapper": true,
+      "wrapper_width": 1440
+    },
+    "console_errors": []
+  },
+  "status": "PASS"
+}

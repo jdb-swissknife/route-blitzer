@@ -28,6 +28,7 @@ import {
   Wrench,
   X,
   Loader2,
+  Maximize2,
 } from "lucide-react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -77,6 +78,7 @@ function NeighborhoodDetailMap({
   zoneColor,
   onMapClick,
   onHomeClick,
+  onExpand,
   expanded = false,
   userLocation,
   liveUserLocation,
@@ -91,6 +93,7 @@ function NeighborhoodDetailMap({
   zoneColor: string | null;
   onMapClick?: (lat: number, lng: number) => void;
   onHomeClick?: (target: HomeTarget) => void;
+  onExpand?: () => void;
   expanded?: boolean;
   userLocation?: { lat: number; lng: number; accuracy: number | null };
   liveUserLocation?: { lat: number; lng: number; accuracy: number } | null;
@@ -747,6 +750,19 @@ function NeighborhoodDetailMap({
           Satellite
         </button>
       </div>
+      {/* Expand control: collapsed map → full-screen field map. Sits opposite
+          the +/- navigation control (top-right) so nothing overlaps. */}
+      {!expanded && onExpand && (
+        <button
+          type="button"
+          aria-label="Expand to full-screen field map"
+          title="Open full-screen field map"
+          onClick={onExpand}
+          className="absolute left-2 top-2 z-10 flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white/95 text-slate-700 shadow-sm transition-colors hover:bg-white hover:text-slate-900"
+        >
+          <Maximize2 className="h-4 w-4" />
+        </button>
+      )}
     </div>
   );
 }
@@ -1005,6 +1021,11 @@ export default function NeighborhoodDetail({
   );
   const queryCampaignId = queryParams.get("campaignId");
   const campaignId = queryCampaignId && /^\d+$/.test(queryCampaignId) ? Number(queryCampaignId) : undefined;
+  // Deep-link control for the field map workspace: `map=full` opens straight
+  // into the full-screen map for any role/device; `map=detail` pins the
+  // summary-first layout. Absent param → role+viewport default (reps on
+  // phones auto-open the map, like mainstream field-sales apps).
+  const mapMode = queryParams.get("map");
   // Guard by param presence, not Number.isFinite alone: Number(null) === 0,
   // so a missing lat/lng would otherwise produce a phantom {0,0} fix and
   // center the map at null island.
@@ -1159,7 +1180,17 @@ export default function NeighborhoodDetail({
   const [sourceLabel, setSourceLabel] = useState<string>("");
   const [showVisitForm, setShowVisitForm] = useState(false);
   const [initialOutcome, setInitialOutcome] = useState<DoorOutcome | undefined>(undefined);
+  // Geocode startAddress for tighter map center (declared early so the
+  // full-screen map flags below can depend on it).
+  const [mapCenter, setMapCenter] = useState<{
+    lat: number;
+    lng: number;
+  } | null>(null);
   const [selectedHomeTarget, setSelectedHomeTarget] = useState<HomeTarget | null>(null);
+  // Full-screen field map opens via the effect below: `?map=full` deep link,
+  // or automatically for reps on phones (map-first, like mainstream
+  // field-sales apps). An effect — not a useState initializer — because it
+  // must wait for the neighborhood record and its coordinates.
   const [fieldMapOpen, setFieldMapOpen] = useState(false);
   // Live GPS watch for the map dot while the map is open (throttled in
   // lib/geolocation). Falls back silently when GPS is unavailable; the URL
@@ -1181,11 +1212,39 @@ export default function NeighborhoodDetail({
     };
   }, [fieldMapOpen]);
 
-  // Geocode startAddress for tighter map center
-  const [mapCenter, setMapCenter] = useState<{
-    lat: number;
-    lng: number;
-  } | null>(null);
+  // Map-first default for field reps on phones: auto-open the full-screen
+  // map once the session AND the neighborhood record resolve, unless the URL
+  // explicitly pins the layout (`map=detail` forces the summary-first view).
+  // Gated on hasCoords because the whole map section is coordinate-gated; a
+  // full-screen shell with no map would trap the user. Session and data both
+  // resolve asynchronously, so this can't be a useState initializer.
+  const autoOpenHandled = useRef(false);
+  useEffect(() => {
+    if (autoOpenHandled.current) return;
+    if (mapMode === "detail") {
+      autoOpenHandled.current = true;
+      return;
+    }
+    if (!data || !session) return;
+    if (mapMode !== "full" && session.role !== "rep") return;
+    if (!mapCenter && !(data.latitude && data.longitude)) return;
+    // Explicit ?map=full is honored on any viewport; the automatic map-first
+    // default applies only to phones.
+    if (mapMode !== "full" && (typeof window === "undefined" || !window.matchMedia("(max-width: 767px)").matches)) return;
+    autoOpenHandled.current = true;
+    setFieldMapOpen(true);
+  }, [data, session, mapMode, mapCenter]);
+
+  // Esc closes the full-screen map, matching every other overlay in the app.
+  useEffect(() => {
+    if (!fieldMapOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setFieldMapOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [fieldMapOpen]);
+
   const [addressQuery, setAddressQuery] = useState("");
   const [addressSearchOpen, setAddressSearchOpen] = useState(false);
   const [addressLookupState, setAddressLookupState] = useState<"idle" | "looking" | "failed">("idle");
@@ -1686,7 +1745,7 @@ export default function NeighborhoodDetail({
             </div>
           )}
           <div className="relative z-20">
-            <div className="flex flex-col gap-2 sm:flex-row">
+            <div className={`flex gap-2 ${fieldMapOpen ? "flex-row" : "flex-col sm:flex-row"}`}>
               <div className="flex min-h-[52px] flex-1 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 shadow-sm">
                 <MapPin className="h-5 w-5 shrink-0 text-orange-500" />
                 <input
@@ -1778,6 +1837,7 @@ export default function NeighborhoodDetail({
             zoneColor={data.zoneColor}
             onMapClick={handleMapClick}
             onHomeClick={handleHomePinClick}
+            onExpand={() => setFieldMapOpen(true)}
             expanded={fieldMapOpen}
             userLocation={userLocation ?? (liveLocation ? {
               lat: liveLocation.latitude,
@@ -1798,35 +1858,41 @@ export default function NeighborhoodDetail({
             </Button>
           )}
 
-          <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
-            <span className="font-semibold text-slate-800">Map key</span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm border border-slate-700 bg-slate-50" />
-              Actual building footprint — clickable target
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm border border-blue-600 bg-blue-600/5" />
-              Official parcel context / click area
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm border border-slate-500 bg-slate-500/10" />
-              Surrounding context — not a target
-            </span>
-            <span className="font-semibold text-slate-800">Logged visit status</span>
-            {(["callback_due", "booked", "retry_not_home", "not_interested"] as const).map((status) => {
-              const statusMeta = STATUS_META[status];
-              return (
-              <span key={status} className="inline-flex items-center gap-1.5">
-                <span className={`h-2.5 w-2.5 rounded-full ${statusMeta.dot}`} />
-                {statusMeta.label}
+          {/* Map key is reference material for the detail view; in the
+              full-screen workspace it starves the map of vertical space
+              (168px of legend on a phone), so it's detail-view-only. */}
+          {!fieldMapOpen && (
+            <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
+              <span className="font-semibold text-slate-800">Map key</span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm border border-slate-700 bg-slate-50" />
+                Actual building footprint — clickable target
               </span>
-              );
-            })}
-            <span className="text-slate-500">Homes without a logged visit have no status pin; unmatched footprints are labeled in the source report.</span>
-          </div>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm border border-blue-600 bg-blue-600/5" />
+                Official parcel context / click area
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm border border-slate-500 bg-slate-500/10" />
+                Surrounding context — not a target
+              </span>
+              <span className="font-semibold text-slate-800">Logged visit status</span>
+              {(["callback_due", "booked", "retry_not_home", "not_interested"] as const).map((status) => {
+                const statusMeta = STATUS_META[status];
+                return (
+                <span key={status} className="inline-flex items-center gap-1.5">
+                  <span className={`h-2.5 w-2.5 rounded-full ${statusMeta.dot}`} />
+                  {statusMeta.label}
+                </span>
+                );
+              })}
+              <span className="text-slate-500">Homes without a logged visit have no status pin; unmatched footprints are labeled in the source report.</span>
+            </div>
+          )}
 
-          {/* Log This Door + Directions */}
-          <div className="grid shrink-0 grid-cols-1 gap-2 sm:grid-cols-2">
+          {/* Log This Door + Directions — side-by-side in the full-screen
+              workspace even on phones (stacked costs ~56px of map height). */}
+          <div className={`grid shrink-0 gap-2 ${fieldMapOpen ? "grid-cols-2" : "grid-cols-1 sm:grid-cols-2"}`}>
             <Button
               size="lg"
               className="w-full bg-emerald-600 text-white hover:bg-emerald-700"
@@ -1882,10 +1948,13 @@ export default function NeighborhoodDetail({
             </p>
           )}
 
-          {/* Tap hint */}
-          <p className="text-center text-xs text-slate-400">
-            Tip: tap any spot on the map to log that door
-          </p>
+          {/* Tap hint — detail view only; the full-screen header already
+              says "tap an existing home to review it". */}
+          {!fieldMapOpen && (
+            <p className="text-center text-xs text-slate-400">
+              Tip: tap any spot on the map to log that door
+            </p>
+          )}
         </div>
       )}
 

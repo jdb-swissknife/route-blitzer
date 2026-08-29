@@ -1,9 +1,9 @@
 {
   "status": "PASS",
-  "started_at": "2026-08-28T13:47:25.234Z",
+  "started_at": "2026-08-29T19:08:21.867Z",
   "database": "route_blitzer_blitz_test",
-  "campaign_slug": "s60-browser-65610483",
-  "neighborhood_id": 324,
+  "campaign_slug": "s60-browser-8769b773",
+  "neighborhood_id": 326,
   "subdivision_parcels": 38,
   "viewports": {
     "mobile-390": {
@@ -11,13 +11,13 @@
       "map_canvas_rendered": true,
       "canvas_size": [
         356,
-        286
+        418
       ],
       "carto_requests": 0,
-      "openfreemap_requests": 8,
+      "openfreemap_requests": 7,
       "screenshot": {
         "path": "/root/projects/route-blitzer/docs/field-sales-os/s60-map-mobile.png",
-        "bytes": 59789
+        "bytes": 59695
       }
     },
     "desktop": {
@@ -25,13 +25,13 @@
       "map_canvas_rendered": true,
       "canvas_size": [
         1246,
-        286
+        418
       ],
       "carto_requests": 0,
       "openfreemap_requests": 7,
       "screenshot": {
         "path": "/root/projects/route-blitzer/docs/field-sales-os/s60-map-desktop.png",
-        "bytes": 90104
+        "bytes": 94239
       }
     }
   },
@@ -89,6 +89,7 @@
         "water_name_line_label",
         "nb-hull-fill",
         "nb-hull-outline",
+        "parcel-boundary-outline",
         "parcel-boundary-fill",
         "building-footprint-fill",
         "building-footprint-outline",
@@ -246,6 +247,7 @@
         "water_name_line_label",
         "nb-hull-fill",
         "nb-hull-outline",
+        "parcel-boundary-outline",
         "parcel-boundary-fill",
         "building-footprint-fill",
         "building-footprint-outline",
@@ -280,7 +282,7 @@
       "pin": {
         "selected_home": true,
         "already_open_or_selected": true,
-        "canvas_home_id": "21449",
+        "canvas_home_id": "28165",
         "popup_count": 1,
         "green_markers_after": 0,
         "green_markers_added": 0
@@ -288,7 +290,7 @@
       "building": {
         "selected_home": true,
         "already_open_or_selected": true,
-        "canvas_home_id": "21450",
+        "canvas_home_id": "28166",
         "popup_count": 0,
         "green_markers_after": 0,
         "green_markers_added": 0
@@ -296,7 +298,7 @@
       "parcel": {
         "selected_home": true,
         "already_open_or_selected": true,
-        "canvas_home_id": "21451",
+        "canvas_home_id": "28167",
         "popup_count": 0,
         "green_markers_after": 0,
         "green_markers_added": 0
@@ -304,7 +306,7 @@
       "context": {
         "selected_home": false,
         "already_open_or_selected": false,
-        "canvas_home_id": "21451",
+        "canvas_home_id": "28167",
         "popup_count": 0,
         "green_markers_after": 1,
         "green_markers_added": 1
@@ -336,7 +338,7 @@
   },
   "network": {
     "carto_request_count": 0,
-    "openfreemap_request_count": 14,
+    "openfreemap_request_count": 15,
     "openfreemap_sample": [
       "https://tiles.openfreemap.org/styles/positron",
       "https://tiles.openfreemap.org/styles/positron",
@@ -351,5 +353,5 @@
   },
   "console_errors": [],
   "console_error_count": 0,
-  "finished_at": "2026-08-28T13:47:53.562Z"
+  "finished_at": "2026-08-29T19:08:50.194Z"
 }
