@@ -7,9 +7,22 @@ Context: Route Blitzer already has county parcels + Microsoft building footprint
 
 ## TL;DR recommendation
 
-**Integrate RentCast API first** ($74/mo Developer tier, 150M+ properties, owner names + mailing addresses + property attributes, self-serve, no enterprise contract). It is the cheapest credible national owner-data API and its fields map cleanly onto our `homes` table.
+**Integrate RentCast API first** (Developer tier $0 → 50 calls/mo; Foundation $74/mo → 1,000 calls + $0.06 overage; 150M+ properties, owner names + mailing addresses + property attributes, self-serve, no contract). It is the cheapest credible national owner-data API and its fields map cleanly onto our `homes` table.
 
 **Do NOT buy phone/email data in v1.** The legal research is unambiguous: calling/texting numbers from purchased lists exposes the team to $500–$1,500 per contact under TCPA (willful violations up to ~$1,500/call; DNC-related fines to ~$43,792/violation), and 2025–2026 FCC opt-out rules tightened further. Sales Rabbit's playbook (DataGrid, powered by Faraday) sells household data for AT-THE-DOOR context, not for cold-calling — that is the compliant and equally useful pattern: **know who you're talking to when they open the door**, not spam them before you knock.
+
+## Verified RentCast API pricing (scraped live 2026-08-29 from rentcast.io/api)
+
+| Tier | Monthly | Included requests | Overage |
+|---|---|---|---|
+| Developer | **$0** | **50/month** | $0.20/req |
+| Foundation | **$74** | 1,000/month | $0.06/req |
+| Growth | $199 | 5,000/month | $0.03/req |
+| Scale | $449 | 25,000/month | $0.015/req |
+
+All tiers: 150M+ property records, owner details, valuations, comps, listings, market trends; no contracts, cancel anytime; API key IP/endpoint restrictions available.
+
+Practical math for us: a 10-rep team tapping ~100 homes/day ≈ 2,000 lookups/month — but every lookup is cached permanently per home, so steady-state need is far lower (only new homes get enriched). Foundation's 1,000 calls covers roughly the first 1,000 unique homes a team ever opens, then drops to a trickle.
 
 ## Vendor landscape (verified pricing where public)
 
