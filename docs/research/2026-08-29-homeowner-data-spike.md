@@ -67,3 +67,25 @@ Competitor stack note: **SalesRabbit's DataGrid is powered by Faraday** (confirm
 - ATTOM: attomdata.com plans ($499/yr Navigator; API quote-based; $95/mo entry reported by BatchData comparison)
 - SalesRabbit/Faraday: faraday.io case study "How SalesRabbit uses Faraday" (DataGrid household data)
 - TCPA: FTC TSR pages ($51,774/violation figure), BCLP/Carlton Fields 2025 opt-out analyses, DNC.com fine tables
+
+## Addendum (follow-up deep research, 2026-08-29 — 410 additional sources)
+
+### "RentCast targets investors" — does it matter?
+
+**Marketing positioning ≠ data or licensing.** The follow-up research pulled RentCast's actual API License text. Section 1(iv) grants the right **"to sublicense, disclose, display, resell and distribute the API Data to third parties"** — this is the single most important term for a B2B SaaS, and it is unusually permissive. Most property-data APIs (ATTOM, CoreLogic, Data Axle) prohibit exactly this without enterprise renegotiation. RentCast's data upstream is the same county assessor/public-records layer everyone uses ("public records, tax assessors and online directories, 500k+ updates/day"). Their consumer app markets to landlords; the API business sells raw data with flexible licensing. **The positioning concern is cosmetic; the license is what matters and it's the best in class.**
+
+### Home-services-positioned alternatives (verified)
+
+- **BatchData / BatchLeads** — now explicitly markets to home services ("Property Data That Powers Your Home Services Business"; BatchLeads has a home-services leads page with canvassing language). BatchData API entry plans reported $49–$199/mo, professional $299–$999/mo; BatchLeads app $119/$349/$749/mo. Same skip-trace-grade contact data (which we're deferring for TCPA reasons). **This is the natural v2 partner when a paying customer wants phone-grade data** — positioning fits, pricing similar to RentCast.
+- **PropertyRadar** — door-knocking features built in (Neighbors tool), API requires paid subscription + 30-day trial activation. Mid-priced. D2D-native.
+- **Ecanvasser** — full D2D field sales platform w/ address-level data; competitor more than vendor.
+- **Data Axle** — API from $1,000/mo (100k records); enterprise.
+- **Faraday** — the white-label behind SalesRabbit's DataGrid; household-graph enrichment, enterprise sales motion.
+
+### Roof/solar attribute data (the measurement layer)
+
+Per-report measurement tools are priced for the PROPOSAL stage, not canvassing: EagleView $15–38/report, Hover ~$19–39/project, Roofr $13–19/report. At canvassing scale (thousands of doors) these are uneconomical — D2D companies use them after contact, not before. For pre-knock context: roof age comes from permit history (county) or inference from year-built; solar-fit context is available free (building footprints + imagery we already have; Google Sunroof API exists for solar potential). **Recommendation: keep measurement reports OUT of v1; they're an integration for the closing stage later (post-S63).**
+
+### Revised verdict
+
+RentCast stays the v1 pick — not because alternatives lack fit, but because (a) its license explicitly permits the SaaS-embed pattern, (b) $0→$74 self-serve beats every D2D-native option's entry point, (c) same upstream data. BatchData graduates from "later" to "the named v2 partner" if a paying home-services customer wants contact-grade data with the TCPA consent workflow.
