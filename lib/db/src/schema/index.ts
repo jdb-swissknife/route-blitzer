@@ -21,6 +21,7 @@ export * from "./blitz-campaign-regions";
 export * from "./blitz-campaign-products";
 export * from "./blitz-campaign-members";
 export * from "./blitz-campaign-targets";
+export * from "./campaign-territory-claims";
 export * from "./blitz-campaign-parcels";
 export * from "./blitz-campaign-target-product-scores";
 export * from "./neighborhood-assignments";
