@@ -19,7 +19,8 @@
     "express": "^5",
     "pino": "^9",
     "pino-http": "^10",
-    "zod": "catalog:"
+    "zod": "catalog:",
+    "@workspace/market-config": "workspace:*"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",

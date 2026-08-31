@@ -16,6 +16,7 @@ export const mediaTable = pgTable("media", {
   transcriptionStatus: text("transcription_status").notNull().default("none"),
   transcriptionError: text("transcription_error"),
   aiStructured: jsonb("ai_structured"),
+  transcriptionMetadata: jsonb("transcription_metadata"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

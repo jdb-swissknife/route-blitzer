@@ -1,0 +1,38 @@
+{
+  "contract_version": "route_blitzer_field_sales.v1",
+  "source_system": "route_blitzer",
+  "snapshot_fields": [
+    "contract_version",
+    "source_system",
+    "source_environment",
+    "source_version",
+    "workspace_ref",
+    "team_ref",
+    "generated_at",
+    "data_as_of",
+    "completeness",
+    "next_cursor",
+    "members",
+    "campaigns",
+    "routes_summary",
+    "visit_facts",
+    "appointment_facts",
+    "attribution_facts",
+    "deal_facts",
+    "job_stage_facts",
+    "authoritative_source"
+  ],
+  "explicitly_excluded": [
+    "credentials",
+    "workspace_or_team_authorization_inputs",
+    "media",
+    "recordings",
+    "transcripts",
+    "maps",
+    "geometry",
+    "home_records",
+    "homeowner_contact_details",
+    "appointment_notes",
+    "operational_write_actions"
+  ]
+}

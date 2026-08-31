@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Field Sales OS Architecture Map</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #101827; color: #e5edf7; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+    header { max-width: 1500px; margin: 0 auto; padding: 28px 32px 10px; }
+    h1 { margin: 0 0 8px; font-size: clamp(24px, 3vw, 36px); letter-spacing: -.02em; }
+    h2 { margin: 0 0 5px; font-size: 20px; }
+    p { color: #aebbd0; margin: 0 0 18px; }
+    .subtitle { font-size: 15px; }
+    main { max-width: 1500px; margin: 0 auto; padding: 0 24px 48px; }
+    section { margin: 22px 0; }
+    .section-head { margin: 0 8px 10px; }
+    .section-head p { margin: 0; font-size: 13px; }
+    .diagram { background: #172235; border: 1px solid #344762; border-radius: 14px; padding: 22px 18px; overflow-x: auto; }
+    .diagram.overview { padding: 30px 22px; }
+    .mermaid { min-width: 980px; }
+    .overview .mermaid { min-width: 1180px; }
+    .note { margin: 18px 8px 0; color: #9fb0c8; font-size: 13px; line-height: 1.55; }
+    .legend { display: flex; flex-wrap: wrap; gap: 9px 18px; margin: 8px 8px 0; color: #b8c5d8; font-size: 13px; }
+    .legend span::before { content: ""; display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+    .external::before { background: #dbe8f8; border: 1px solid #4777aa; }
+    .core::before { background: #fff0c7; border: 1px solid #bc7b1e; }
+    .intel::before { background: #eee0ff; border: 1px solid #8152b5; }
+    .finance::before { background: #dff2e1; border: 1px solid #43834b; }
+    .experience::before { background: #ffe3da; border: 1px solid #b9563c; }
+    /* Mermaid's generated inline font is too small for a dense system map. */
+    .nodeLabel, .edgeLabel, .label text { font-size: 18px !important; }
+    .overview .nodeLabel, .overview .edgeLabel, .overview .label text { font-size: 20px !important; }
+    @media (max-width: 700px) {
+      header { padding: 22px 18px 8px; }
+      main { padding: 0 12px 32px; }
+      .diagram { padding: 14px 8px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Field Sales OS Architecture Map</h1>
+    <p class="subtitle">A readable overview of Route Blitzer, installer/EPC systems, MindVault Field Sales OS, AI workflow, and Finance V1.</p>
+  </header>
+
+  <main>
+    <section>
+      <div class="section-head">
+        <h2>1. System overview</h2>
+        <p>The main branches and their relationship. Start here.</p>
+      </div>
+      <div class="diagram overview">
+        <pre class="mermaid">
+flowchart LR
+  RB["ROUTE BLITZER<br/>Field execution<br/>leads · visits · deals"]
+  EPC["INSTALLER / EPC NETWORK<br/>Fulfillment<br/>installation · PTO · payment"]
+  GATE["INTEGRATION GATEWAY<br/>API · webhook · CSV<br/>tenant-scoped adapters"]
+  SPINE["FIELD SALES OS DATA SPINE<br/>Canonical FSOS deal ID<br/>external IDs · lifecycle events<br/>documents · provenance"]
+  AI["AI + DECISION INTELLIGENCE<br/>SLA tracking · bottlenecks<br/>next actions · coaching · ROI"]
+  FIN["FINANCE V1<br/>Verified financial events<br/>ledger · commissions · exports"]
+  UX["ROLE-BASED EXPERIENCES<br/>Owner · manager · rep · ops/CSM<br/>reports · actions · alerts"]
+
+  RB --> GATE
+  EPC --> GATE
+  GATE --> SPINE
+  SPINE --> AI
+  SPINE --> FIN
+  AI --> UX
+  FIN --> UX
+  AI -. authorized follow-up .-> GATE
+
+  classDef ext fill:#dbe8f8,stroke:#4777aa,color:#10243e
+  classDef edge fill:#d9f3ec,stroke:#21856f,color:#103d35
+  classDef core fill:#fff0c7,stroke:#bc7b1e,color:#4a2d05
+  classDef intel fill:#eee0ff,stroke:#8152b5,color:#2c1747
+  classDef fin fill:#dff2e1,stroke:#43834b,color:#173d1c
+  classDef ux fill:#ffe3da,stroke:#b9563c,color:#4a1d14
+  class RB,EPC ext
+  class GATE edge
+  class SPINE core
+  class AI intel
+  class FIN fin
+  class UX ux
+        </pre>
+      </div>
+      <div class="legend">
+        <span class="external">External source</span>
+        <span class="core">Canonical data spine</span>
+        <span class="intel">AI and intelligence</span>
+        <span class="finance">Finance control</span>
+        <span class="experience">User experience</span>
+      </div>
+    </section>
+
+    <section>
+      <div class="section-head">
+        <h2>2. Deal lifecycle and AI action loop</h2>
+        <p>How a deal moves from Route Blitzer into installer fulfillment and back into rep/manager action.</p>
+      </div>
+      <div class="diagram">
+        <pre class="mermaid">
+flowchart TB
+  R["Route Blitzer<br/>Lead · visit · appointment · deal won"]
+  I["Integration adapter<br/>API · webhook · polling"]
+  D["Canonical deal<br/>FSOS-DEAL-xxxxxx"]
+  E["Append-only lifecycle events<br/>Every status change preserved"]
+  M["Installer-specific mapping<br/>Statuses · documents · SLAs"]
+  S["Installer stages<br/>Survey · engineering · permits<br/>financing · scheduling · install · PTO"]
+  A["AI lifecycle agent<br/>Detects missing data, stalls, and deadlines"]
+  Q["Action and escalation queue<br/>Owner · due date · evidence · priority"]
+  U["Rep / manager / ops response<br/>Notification, follow-up, approval"]
+
+  R --> I --> D --> E
+  S --> M --> E
+  I -. installer updates .-> S
+  E --> A --> Q --> U
+  U -. response or authorized follow-up .-> I
+
+  classDef source fill:#dbe8f8,stroke:#4777aa,color:#10243e
+  classDef data fill:#fff0c7,stroke:#bc7b1e,color:#4a2d05
+  classDef process fill:#d9f3ec,stroke:#21856f,color:#103d35
+  classDef ai fill:#eee0ff,stroke:#8152b5,color:#2c1747
+  classDef user fill:#ffe3da,stroke:#b9563c,color:#4a1d14
+  class R,S source
+  class D,E data
+  class I,M process
+  class A,Q ai
+  class U user
+        </pre>
+      </div>
+    </section>
+
+    <section>
+      <div class="section-head">
+        <h2>3. Finance V1 branch</h2>
+        <p>Finance V1 lives inside MindVault and receives verified financial events, not every operational event.</p>
+      </div>
+      <div class="diagram">
+        <pre class="mermaid">
+flowchart LR
+  DEAL["Field Sales OS deal spine<br/>Deal won · installer approved<br/>installation · payment facts"]
+  EVENT["Verified financial-event bridge<br/>forecast · contract · install<br/>invoice · payment · commission"]
+  LEDGER["FINANCE V1 LEDGER<br/>Double-entry · immutable posts<br/>accounts · contacts · reversals"]
+  BANK["Bank imports<br/>CSV / bank feeds"]
+  OWNER["Owner Access → Finance<br/>Overview · entries · imports<br/>exports · audit history"]
+  EXPORT["Transfer-ready export<br/>QuickBooks / Xero / other"]
+
+  DEAL --> EVENT --> LEDGER
+  BANK --> LEDGER
+  LEDGER --> OWNER
+  LEDGER --> EXPORT
+
+  classDef data fill:#fff0c7,stroke:#bc7b1e,color:#4a2d05
+  classDef finance fill:#dff2e1,stroke:#43834b,color:#173d1c
+  classDef user fill:#ffe3da,stroke:#b9563c,color:#4a1d14
+  class DEAL,EVENT data
+  class LEDGER,BANK,EXPORT finance
+  class OWNER user
+        </pre>
+      </div>
+    </section>
+
+    <section>
+      <div class="section-head">
+        <h2>4. Internal Field Sales OS branches</h2>
+        <p>The major internal services behind the owner, manager, rep, and operations views.</p>
+      </div>
+      <div class="diagram">
+        <pre class="mermaid">
+flowchart LR
+  ING["Integration and ingestion<br/>Adapters · raw payloads<br/>provenance · sync health"]
+  DATA["Canonical data spine<br/>Deal · lifecycle · IDs<br/>documents · correction lineage"]
+  WORK["Workflow operations<br/>Mappings · SLAs<br/>actions · escalations"]
+  INTEL["AI and analytics<br/>Funnel · territory · installer<br/>ROI · coaching · COS"]
+  EXP["Experiences<br/>Rep · manager · owner<br/>ops/CSM · Finance"]
+  GOV["Governance<br/>Tenant isolation · RBAC<br/>audit · policies · approvals"]
+
+  ING --> DATA --> WORK --> INTEL --> EXP
+  GOV -. protects .-> ING
+  GOV -. protects .-> DATA
+  GOV -. protects .-> WORK
+  GOV -. protects .-> INTEL
+  GOV -. protects .-> EXP
+
+  classDef process fill:#d9f3ec,stroke:#21856f,color:#103d35
+  classDef data fill:#fff0c7,stroke:#bc7b1e,color:#4a2d05
+  classDef intel fill:#eee0ff,stroke:#8152b5,color:#2c1747
+  classDef ux fill:#ffe3da,stroke:#b9563c,color:#4a1d14
+  classDef gov fill:#e8e8e8,stroke:#666,color:#222
+  class ING,WORK process
+  class DATA data
+  class INTEL intel
+  class EXP ux
+  class GOV gov
+        </pre>
+      </div>
+    </section>
+
+    <p class="note">The detailed Markdown source remains at <code>2026-08-25-field-sales-os-architecture-map.md</code>. Finance V1 remains inside MindVault; Route Blitzer and installer systems remain external operational sources.</p>
+  </main>
+
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({
+      startOnLoad: true,
+      securityLevel: 'loose',
+      theme: 'base',
+      themeVariables: {
+        fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
+        fontSize: '20px',
+        primaryTextColor: '#10243e',
+        lineColor: '#9fb0c8',
+        clusterBkg: '#1e2c42',
+        clusterBorder: '#516987'
+      },
+      flowchart: { htmlLabels: true, curve: 'basis', nodeSpacing: 70, rankSpacing: 80, useMaxWidth: false }
+    });
+  </script>
+</body>
+</html>

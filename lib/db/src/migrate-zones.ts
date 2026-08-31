@@ -54,10 +54,6 @@ async function main() {
     ON zone_neighborhoods (zone_id, neighborhood_id);
   `);
 
-  await pool.query(`
-    CREATE UNIQUE INDEX IF NOT EXISTS zone_neighborhoods_neighborhood_uq
-    ON zone_neighborhoods (neighborhood_id);
-  `);
 
   await pool.query(`
     CREATE INDEX IF NOT EXISTS zone_neighborhoods_neighborhood_idx

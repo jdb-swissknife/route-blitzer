@@ -1,4 +1,7 @@
-# See https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files for more about ignoring files.
+# See https://docs.github.com/en/get-started/getting-started-with-git for more information.
+
+# Field media uploads (user recordings/photos — runtime data, not source)
+data/uploads/
 
 # compiled output
 dist

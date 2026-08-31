@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link, useLocation } from "wouter";
 import {
   Card,
   CardContent,
@@ -624,9 +625,12 @@ function JobDetailSheet({
 // ---------------------------------------------------------------------------
 
 export default function JobsPage() {
+  const [location] = useLocation();
   const { session } = useSession();
   const isManager = session?.role === "manager";
   const { toast } = useToast();
+  const queryCampaignId = new URLSearchParams(location.split("?")[1] ?? "").get("campaignId");
+  const campaignId = queryCampaignId && /^\d+$/.test(queryCampaignId) ? Number(queryCampaignId) : null;
 
   const [statusFilter, setStatusFilter] = useState<"open" | "completed" | "all">(
     "open",
@@ -636,7 +640,7 @@ export default function JobsPage() {
   // Bumped after each stage mutation so the detail sheet refetches.
   const [detailTick, setDetailTick] = useState(0);
 
-  const { jobs, isLoading, refetch: refetchJobs } = useJobs({ status: statusFilter });
+  const { jobs, isLoading, refetch: refetchJobs } = useJobs({ status: statusFilter, campaignId: campaignId ?? undefined });
 
   const updateStage = useUpdateJobStage(async () => {
     await refetchJobs();
@@ -653,6 +657,18 @@ export default function JobsPage() {
 
   function openStageEdit(stage: JobStageDetail) {
     setEditingStage(stage);
+  }
+
+  if (isManager && !campaignId) {
+    return (
+      <Card className="border-dashed border-amber-300 bg-amber-50/60 p-6">
+        <CardHeader><CardTitle>Campaign context required</CardTitle></CardHeader>
+        <CardContent className="space-y-3 text-sm text-amber-900">
+          <p>Select a campaign before reviewing jobs. Legacy Georgia records are not shown without an explicit campaign context.</p>
+          <Link href="/campaigns"><Button variant="outline">Open campaigns</Button></Link>
+        </CardContent>
+      </Card>
+    );
   }
 
   async function handleStageSubmit(
@@ -691,7 +707,6 @@ export default function JobsPage() {
           Jobs
         </h1>
       </div>
-
       {/* Summary tiles */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Card>

@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { POSITRON_STYLE_URL, positronAttributionControl } from "@/lib/basemap";
 import {
   api,
+  type CampaignTerritoryNeighborhood,
+  type HomeRecord,
   type ManagerTerritoryNeighborhood,
   type ManagerZone,
   type Neighborhood,
+  type RoutePlan,
   type TerritoryCoverage,
 } from "@/lib/api";
 import { useSession } from "@/lib/use-session";
@@ -29,11 +33,15 @@ import {
   ChevronRight,
   ClipboardList,
   Clock,
+  Crosshair,
   DollarSign,
   Flame,
+  Loader2,
   MapPin,
   Users,
 } from "lucide-react";
+import { marketConfig } from "@workspace/market-config";
+import { describeLocationError, findNearestNeighborhood, getCurrentLocation } from "@/lib/geolocation";
 
 const TIER_LABEL: Record<string, { label: string; color: string }> = {
   priority: { label: "Priority", color: "text-emerald-700 bg-emerald-50 border-emerald-200" },
@@ -68,7 +76,7 @@ const COVERAGE_STATUS_META: Record<TerritoryCoverage["effectiveStatus"], { label
   needs_revisit: { label: "Needs revisit", className: "border-rose-200 bg-rose-100 text-rose-800" },
 };
 
-const ATLANTA_ZIPS = ["30039", "30087", "30047", "30084", "30021", "30071"];
+const MARKET_ZIPS = marketConfig.geography.targetZipCodes;
 
 type ManagerPointFeature = {
   type: "Feature";
@@ -213,18 +221,8 @@ function ManagerZonesMap({ zones }: { zones: ManagerZone[] }) {
 
     const map = new maplibregl.Map({
       container: mapContainer.current,
-      style: {
-        version: 8,
-        sources: {
-          "osm-tiles": {
-            type: "raster",
-            tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
-            tileSize: 256,
-            attribution: "© OpenStreetMap contributors",
-          },
-        },
-        layers: [{ id: "osm", type: "raster", source: "osm-tiles" }],
-      },
+      style: POSITRON_STYLE_URL,
+      attributionControl: positronAttributionControl,
       center: [-84.15, 33.85],
       zoom: 10,
     });
@@ -568,24 +566,8 @@ function ManagerTerritoryMap({ neighborhoods }: { neighborhoods: ManagerTerritor
 
     const map = new maplibregl.Map({
       container: mapContainer.current,
-      style: {
-        version: 8,
-        sources: {
-          "osm-tiles": {
-            type: "raster",
-            tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
-            tileSize: 256,
-            attribution: "© OpenStreetMap contributors",
-          },
-        },
-        layers: [
-          {
-            id: "osm",
-            type: "raster",
-            source: "osm-tiles",
-          },
-        ],
-      },
+      style: POSITRON_STYLE_URL,
+      attributionControl: positronAttributionControl,
       center: [-84.15, 33.85],
       zoom: 10,
     });
@@ -788,7 +770,7 @@ function ManagerTerritoryControl() {
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Team Territory Map</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Assign one owner per zone first. Neighborhood controls stay underneath for coverage and access rules.
+          {marketConfig.geography.city}, {marketConfig.geography.state} • {MARKET_ZIPS.join(", ")} • Assign one owner per zone first. Neighborhood controls stay underneath for coverage and access rules.
         </p>
       </div>
 
@@ -977,18 +959,8 @@ function RepTerritoryMap({ neighborhoods }: { neighborhoods: Neighborhood[] }) {
 
     const map = new maplibregl.Map({
       container: mapContainer.current,
-      style: {
-        version: 8,
-        sources: {
-          "osm-tiles": {
-            type: "raster",
-            tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
-            tileSize: 256,
-            attribution: "© OpenStreetMap contributors",
-          },
-        },
-        layers: [{ id: "osm", type: "raster", source: "osm-tiles" }],
-      },
+      style: POSITRON_STYLE_URL,
+      attributionControl: positronAttributionControl,
       center: [-84.15, 33.85],
       zoom: 10,
     });
@@ -1124,11 +1096,397 @@ function RepTerritoryExplorer() {
   );
 }
 
-export default function Territory() {
+function CampaignNeighborhoodMap({ campaignId, neighborhoods }: { campaignId: number; neighborhoods: CampaignTerritoryNeighborhood[] }) {
+  const mapContainer = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const [mapError, setMapError] = useState<string | null>(null);
+  const [isMobile, setIsMobile] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches);
+
+  const geojson = useMemo(() => ({
+    type: "FeatureCollection" as const,
+    features: neighborhoods
+      .filter((neighborhood) => neighborhood.latitude != null && neighborhood.longitude != null)
+      .map((neighborhood) => ({
+        type: "Feature" as const,
+        properties: {
+          id: neighborhood.id,
+          name: neighborhood.name,
+          city: neighborhood.city,
+          zip: neighborhood.zip,
+          status: neighborhood.targetStatus,
+          estimatedKnocks: neighborhood.estimatedKnocks,
+        },
+        geometry: {
+          type: "Point" as const,
+          coordinates: [neighborhood.longitude!, neighborhood.latitude!] as [number, number],
+        },
+      })),
+  }), [neighborhoods]);
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 767px)");
+    const update = () => setIsMobile(media.matches);
+    update();
+    media.addEventListener?.("change", update);
+    return () => media.removeEventListener?.("change", update);
+  }, []);
+
+  useEffect(() => {
+    if (!mapContainer.current || mapRef.current) return;
+
+    try {
+      const firstCoordinate = geojson.features[0]?.geometry.coordinates;
+      const configuredCenter = marketConfig.geography.defaultMapCenter;
+      const map = new maplibregl.Map({
+        container: mapContainer.current,
+        style: POSITRON_STYLE_URL,
+        attributionControl: positronAttributionControl,
+        center: firstCoordinate ?? [configuredCenter.longitude, configuredCenter.latitude],
+        zoom: firstCoordinate ? 14 : configuredCenter.zoom,
+      });
+
+      mapRef.current = map;
+      map.on("error", (event) => {
+        if (event.error) setMapError(event.error.message || "Map rendering failed");
+      });
+      map.on("load", () => {
+        try {
+          map.addSource("campaign-neighborhoods", { type: "geojson", data: geojson });
+          map.addLayer({
+            id: "campaign-neighborhood-circles",
+            type: "circle",
+            source: "campaign-neighborhoods",
+            paint: {
+              "circle-radius": ["interpolate", ["linear"], ["get", "estimatedKnocks"], 0, 8, 80, 18],
+              "circle-color": "#0f766e",
+              "circle-stroke-color": "#ffffff",
+              "circle-stroke-width": 2,
+              "circle-opacity": 0.9,
+            },
+          });
+          map.on("click", "campaign-neighborhood-circles", (event) => {
+            const feature = event.features?.[0];
+            if (!feature || feature.geometry.type !== "Point") return;
+            const props = feature.properties as { name: string; city: string; zip: string; estimatedKnocks: number };
+            new maplibregl.Popup({ closeButton: true })
+              .setLngLat(feature.geometry.coordinates as [number, number])
+              .setHTML(
+                `<strong>${props.name}</strong><br />${props.city}, ${props.zip}<br />Estimated knocks: ${props.estimatedKnocks}`,
+              )
+              .addTo(map);
+            const neighborhoodId = Number((feature.properties as { id?: string | number }).id);
+            if (Number.isInteger(neighborhoodId) && neighborhoodId > 0) {
+              window.location.assign(`/neighborhoods/${neighborhoodId}?campaignId=${campaignId}`);
+            }
+          });
+          map.on("mouseenter", "campaign-neighborhood-circles", () => {
+            map.getCanvas().style.cursor = "pointer";
+          });
+          map.on("mouseleave", "campaign-neighborhood-circles", () => {
+            map.getCanvas().style.cursor = "";
+          });
+
+          if (geojson.features.length > 1) {
+            const bounds = geojson.features.reduce(
+              (acc, feature) => acc.extend(feature.geometry.coordinates),
+              new maplibregl.LngLatBounds(
+                geojson.features[0]!.geometry.coordinates as [number, number],
+                geojson.features[0]!.geometry.coordinates as [number, number],
+              ),
+            );
+            map.fitBounds(bounds, { padding: 60, maxZoom: 15, duration: 0 });
+          } else if (firstCoordinate) {
+            map.setCenter(firstCoordinate);
+            map.setZoom(14);
+          }
+        } catch (error) {
+          setMapError(error instanceof Error ? error.message : "Map layer initialization failed");
+        }
+      });
+
+      return () => {
+        map.remove();
+        mapRef.current = null;
+      };
+    } catch (error) {
+      setMapError(error instanceof Error ? error.message : "Map initialization failed");
+      return undefined;
+    }
+  }, [geojson, isMobile]);
+
+  useEffect(() => {
+    try {
+      const source = mapRef.current?.getSource("campaign-neighborhoods") as maplibregl.GeoJSONSource | undefined;
+      source?.setData(geojson);
+    } catch (error) {
+      setMapError(error instanceof Error ? error.message : "Map data update failed");
+    }
+  }, [geojson, isMobile]);
+
+  if (mapError) {
+    return (
+      <div className="m-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+        <p className="font-semibold">Map view unavailable on this device</p>
+        <p className="mt-1">The campaign territory and route data are still available below.</p>
+        <p className="mt-2 text-xs text-amber-800">Map detail: {mapError}</p>
+      </div>
+    );
+  }
+
+  return <div ref={mapContainer} className="h-80 w-full overflow-hidden rounded-xl border border-slate-200 sm:h-[28rem]" />;
+}
+
+function CampaignRouteCards({ campaignId, routes, isLoading }: { campaignId: number; routes: RoutePlan[]; isLoading: boolean }) {
+  if (isLoading) return <Skeleton className="h-40 w-full" />;
+  if (routes.length === 0) return null;
+
+  return (
+    <Card className="p-4">
+      <div className="flex items-center gap-2">
+        <ClipboardList className="h-5 w-5 text-emerald-700" />
+        <div>
+          <h2 className="font-semibold text-slate-900">Rep route plans</h2>
+          <p className="text-sm text-slate-500">Campaign-scoped routes for this authenticated team.</p>
+        </div>
+      </div>
+      <div className="mt-4 space-y-3">
+        {routes.map((route) => (
+          <div key={route.id} className="rounded-xl border border-slate-200 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="font-medium text-slate-900">{route.repName}</p>
+                <p className="text-xs text-slate-500">{route.routeDate} · {route.stops.length} stop{route.stops.length === 1 ? "" : "s"}</p>
+              </div>
+              <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-800">{route.status}</Badge>
+            </div>
+            {route.stops.length > 0 && (
+              <div className="mt-3 space-y-1 text-sm text-slate-600">
+                {route.stops.map((stop) => (
+                  <Link key={`${route.id}-${stop.stopOrder}`} href={`/neighborhoods/${stop.neighborhood.id}?campaignId=${campaignId}`}>
+                    <div className="flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-slate-50">
+                      <span className="font-medium text-slate-400">{stop.stopOrder}.</span>
+                      <span>{stop.neighborhood.name} · {stop.neighborhood.city}, {stop.neighborhood.zip}</span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+function CampaignTerritoryExplorer({ campaignId }: { campaignId: number }) {
+  const { data: detailData, isLoading: detailLoading, error: detailError } = useQuery({
+    queryKey: ["campaign", campaignId],
+    queryFn: () => api.getCampaign(campaignId),
+  });
+  const { data: territoryData, isLoading: territoryLoading, error: territoryError } = useQuery({
+    queryKey: ["campaign-territory", campaignId],
+    queryFn: () => api.getCampaignTerritory(campaignId),
+  });
+  const [isLocating, setIsLocating] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
+
+  if (detailLoading || territoryLoading) return <Skeleton className="h-96 w-full" />;
+  if (detailError || territoryError || !detailData || !territoryData) {
+    return <Card className="border-red-200 bg-red-50 p-6 text-red-800">Campaign territory is unavailable for this authenticated campaign context.</Card>;
+  }
+
+  const campaign = detailData.campaign.campaign;
+  const territory = territoryData.territory;
+  const regions = detailData.campaign.regions.map((region) => `${region.regionValue}${region.stateCode ? `, ${region.stateCode}` : ""}`).join(" · ");
+  const settings = campaign.settings ?? {};
+  const market = [settings.marketCity, settings.marketStateCode]
+    .filter((value): value is string => typeof value === "string" && value.length > 0)
+    .join(", ");
+  const qualificationLabel = settings.qualificationProfile === "detached_residential"
+    ? "Detached residential"
+    : "All residential";
+
+  const handleLocateAndStart = async () => {
+    setIsLocating(true);
+    setLocationError(null);
+
+    try {
+      const position = await getCurrentLocation();
+      const location = {
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+      };
+      const nearestNeighborhood = findNearestNeighborhood(territory.neighborhoods, location);
+      let destinationNeighborhood = nearestNeighborhood;
+
+      // Some campaign/ZIP setups have neighborhood rows without centroids,
+      // while their imported campaign homes still have parcel coordinates.
+      // Use the nearest visible campaign home as a reliable fallback.
+      if (!destinationNeighborhood) {
+        const homes = await api.getHomes({ campaignId });
+        const nearestHome = findNearestNeighborhood<HomeRecord>(homes, location);
+        destinationNeighborhood = nearestHome
+          ? territory.neighborhoods.find((neighborhood) => neighborhood.id === nearestHome.neighborhoodId) ?? null
+          : null;
+      }
+
+      if (!destinationNeighborhood) {
+        throw new Error("This campaign has no mapped neighborhood or home coordinates to match your location yet.");
+      }
+
+      const query = new URLSearchParams({
+        campaignId: String(campaignId),
+        lat: String(location.latitude),
+        lng: String(location.longitude),
+        accuracy: String(Math.round(position.coords.accuracy)),
+      });
+      window.location.assign(`/neighborhoods/${destinationNeighborhood.id}?${query.toString()}`);
+    } catch (error) {
+      setLocationError(describeLocationError(error));
+      setIsLocating(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-bold text-slate-900">{campaign.name} Territory</h1>
+          <Badge variant="outline" className="border-slate-300 bg-slate-100 text-slate-700">{campaign.status}</Badge>
+          <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-800">{territory.territorySourceState.replace(/_/g, " ")}</Badge>
+          <Badge variant="outline" className="border-sky-200 bg-sky-50 text-sky-800">{qualificationLabel}</Badge>
+        </div>
+        <p className="mt-1 text-sm text-slate-500">{market || "Campaign market not specified"} · {regions || "No ZIP region configured"}</p>
+      </div>
+
+      {territory.neighborhoods.length === 0 ? (
+        <Card className="border-dashed border-amber-300 bg-amber-50/60 p-8 text-center">
+          <MapPin className="mx-auto mb-3 h-10 w-10 text-amber-500" />
+          <h2 className="font-semibold text-slate-900">No campaign neighborhoods loaded</h2>
+          <p className="mx-auto mt-2 max-w-xl text-sm text-slate-600">
+            {regions || "The configured ZIP region"} has no verified or explicitly synthetic neighborhoods loaded yet. Legacy territory is intentionally hidden in this campaign context.
+          </p>
+          <p className="mt-3 text-xs font-medium uppercase tracking-wide text-amber-800">Readiness: {territory.readiness.replace(/_/g, " ")}</p>
+        </Card>
+      ) : (
+        <>
+          <Card className="border-emerald-200 bg-emerald-50/60 p-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3">
+                <Crosshair className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
+                <div>
+                  <h2 className="font-semibold text-emerald-950">Start from where you are</h2>
+                  <p className="mt-1 text-sm text-emerald-800">
+                    Use GPS to open the closest campaign area. Then choose the specific home manually on the field map.
+                  </p>
+                </div>
+              </div>
+              <Button
+                type="button"
+                onClick={handleLocateAndStart}
+                disabled={isLocating}
+                className="shrink-0 bg-emerald-700 text-white hover:bg-emerald-800"
+              >
+                {isLocating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Crosshair className="mr-2 h-4 w-4" />}
+                {isLocating ? "Finding you…" : "Locate me and start logging"}
+              </Button>
+            </div>
+            {locationError && <p className="mt-3 text-sm text-red-700" role="alert">{locationError}</p>}
+          </Card>
+
+          <Card className="overflow-hidden p-4">
+            <h2 className="font-semibold text-slate-900">Campaign territory map</h2>
+            <p className="mt-1 text-sm text-slate-500">Campaign-scoped territory. Click a ZIP marker or neighborhood below to open its field map and log visits.</p>
+            <p className="mt-2 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900">
+              Qualification: <strong>{qualificationLabel}</strong>. ZIP markers are area navigation; the selected field map contains the imported parcel boundaries and home pins for this campaign.
+            </p>
+            <div className="mt-4">
+              <CampaignNeighborhoodMap campaignId={campaignId} neighborhoods={territory.neighborhoods} />
+            </div>
+          </Card>
+          <Card className="p-4">
+            <h2 className="font-semibold text-slate-900">Campaign neighborhoods</h2>
+            <p className="mt-1 text-sm text-slate-500">Open a neighborhood to begin the visit workflow.</p>
+            <div className="mt-4 space-y-2">
+              {territory.neighborhoods.map((neighborhood) => (
+                <Link key={neighborhood.id} href={`/neighborhoods/${neighborhood.id}?campaignId=${campaignId}`}>
+                  <div className="flex items-center justify-between rounded-lg border border-slate-200 p-3 hover:bg-slate-50">
+                    <div><p className="font-medium text-slate-900">{neighborhood.name}</p><p className="text-sm text-slate-500">{neighborhood.city}, {neighborhood.zip}</p></div>
+                    <ChevronRight className="h-4 w-4 text-slate-400" />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </Card>
+        </>
+      )}
+    </div>
+  );
+}
+
+function CampaignSelectionRequired() {
+  const { data, isLoading } = useQuery({
+    queryKey: ["campaigns"],
+    queryFn: api.getCampaigns,
+  });
+  const campaigns = data?.campaigns ?? [];
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900">Select a campaign territory</h1>
+        <p className="mt-1 text-sm text-slate-500">Choose the campaign you want to inspect. Territory data will never fall back to another market.</p>
+      </div>
+      {isLoading ? (
+        <Skeleton className="h-32 w-full" />
+      ) : campaigns.length === 0 ? (
+        <Card className="border-dashed p-8 text-center text-slate-500">No campaigns are available for this team.</Card>
+      ) : (
+        <div className="space-y-3">
+          {campaigns.map((campaign) => (
+            <Link key={campaign.id} href={`/territory?campaignId=${campaign.id}`}>
+              <Card className="flex items-center justify-between p-4 transition-colors hover:bg-slate-50">
+                <div><p className="font-semibold text-slate-900">{campaign.name}</p><p className="mt-1 text-sm text-slate-500">{campaign.status.replace(/_/g, " ")}</p></div>
+                <ChevronRight className="h-5 w-5 text-slate-400" />
+              </Card>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function Territory({ forcedCampaignId }: { forcedCampaignId?: number } = {}) {
+  const [location, setLocation] = useLocation();
   const { session } = useSession();
+  const queryCampaignId = new URLSearchParams(
+    typeof window !== "undefined" ? window.location.search : location.split("?")[1] ?? "",
+  ).get("campaignId");
+  const configuredDefaultId = marketConfig.app.defaultCampaignId;
+  const parsedCampaignId = queryCampaignId && /^\d+$/.test(queryCampaignId) ? Number(queryCampaignId) : null;
+  const campaignId = forcedCampaignId ?? parsedCampaignId ?? configuredDefaultId;
+  const defaultCampaignQuery = useQuery({
+    queryKey: ["default-campaign-context", configuredDefaultId],
+    queryFn: api.getActiveCampaign,
+    enabled: Boolean(session && !campaignId && configuredDefaultId),
+  });
+  const defaultCampaign = defaultCampaignQuery.data?.campaigns.find((campaign) => campaign.id === configuredDefaultId) ?? null;
+
+  useEffect(() => {
+    if (!campaignId && configuredDefaultId && !defaultCampaignQuery.isLoading && defaultCampaign) {
+      setLocation(`/territory?campaignId=${defaultCampaign.id}`);
+    }
+  }, [campaignId, configuredDefaultId, defaultCampaign, defaultCampaignQuery.isLoading, setLocation]);
+
+  if (!campaignId && configuredDefaultId && (defaultCampaignQuery.isLoading || defaultCampaign)) {
+    return <Skeleton className="h-96 w-full" />;
+  }
+
+  if (campaignId) return <CampaignTerritoryExplorer campaignId={campaignId} />;
 
   if (session?.role === "manager") {
-    return <ManagerTerritoryControl />;
+    return <CampaignSelectionRequired />;
   }
 
   return <RepTerritoryExplorer />;

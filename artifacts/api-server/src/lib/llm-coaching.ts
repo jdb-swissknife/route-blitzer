@@ -9,6 +9,8 @@
  * failure so the caller can skip gracefully. This function never throws.
  */
 
+import { marketConfig } from "@workspace/market-config";
+
 export interface VisitCoachingInput {
   visitId: number;
   repName: string | null;
@@ -40,11 +42,11 @@ export interface VisitCoaching {
 const OPENAI_BASE = "https://api.openai.com/v1";
 const TIMEOUT_MS = 20_000;
 
-const SYSTEM_PROMPT = `You are an experienced HVAC door-to-door sales coach working with reps in the Atlanta area. You review individual door-knocking visits and provide specific, actionable coaching.
+const SYSTEM_PROMPT = `You are an experienced ${marketConfig.vertical.label} door-to-door sales coach working with reps in the ${marketConfig.geography.city}, ${marketConfig.geography.state} market. You review individual door-knocking visits and provide specific, actionable coaching.
 
 For each visit you receive, analyze:
 - How the rep handled the conversation based on their notes
-- Whether they used the HVAC findings (age, condition, gas) effectively
+- Whether they used the ${marketConfig.vertical.conditionSubjectLabel} findings (age, condition, gas) effectively
 - What they did well and what could be better
 - Specific techniques they could try in similar situations
 - Objections they encountered and how to handle them next time
@@ -72,14 +74,22 @@ function buildUserMessage(v: VisitCoachingInput): string {
   const hvac: string[] = [];
   if (v.hvacAge) hvac.push(`Age: ${v.hvacAge} years`);
   if (v.hvacBrand) hvac.push(`Brand: ${v.hvacBrand}`);
-  if (v.hvacCondition) hvac.push(`Condition: ${formatCondition(v.hvacCondition)}`);
-  if (v.hasGas !== null) hvac.push(v.hasGas ? "Gas: yes" : "Gas: no (electric)");
+  if (v.hvacCondition)
+    hvac.push(`Condition: ${formatCondition(v.hvacCondition)}`);
+  if (v.hasGas !== null)
+    hvac.push(v.hasGas ? "Gas: yes" : "Gas: no (electric)");
   if (v.financingStatus) hvac.push(`Financing: ${v.financingStatus}`);
-  if (hvac.length > 0) parts.push(`HVAC findings: ${hvac.join(", ")}`);
+  if (hvac.length > 0)
+    parts.push(
+      `${marketConfig.vertical.conditionSubjectLabel} findings: ${hvac.join(", ")}`,
+    );
 
   if (v.notes) parts.push(`Rep's notes: ${v.notes}`);
 
-  const visitDate = v.visitedAt.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const visitDate = v.visitedAt.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+  });
   parts.push(`Visit date: ${visitDate}`);
 
   return parts.join("\n");
@@ -145,7 +155,9 @@ export async function generateVisitCoaching(
 
     if (!res.ok) {
       const body = await res.text().catch(() => "");
-      console.warn(`Visit coaching LLM error ${res.status}: ${body.slice(0, 300)}`);
+      console.warn(
+        `Visit coaching LLM error ${res.status}: ${body.slice(0, 300)}`,
+      );
       return null;
     }
 
@@ -156,7 +168,8 @@ export async function generateVisitCoaching(
     if (!content) return null;
 
     const parsed = JSON.parse(content) as Partial<VisitCoaching>;
-    if (typeof parsed.title !== "string" || typeof parsed.body !== "string") return null;
+    if (typeof parsed.title !== "string" || typeof parsed.body !== "string")
+      return null;
     if (!parsed.title.trim() || !parsed.body.trim()) return null;
 
     return {
@@ -164,12 +177,17 @@ export async function generateVisitCoaching(
       body: parsed.body.slice(0, 5000),
       priority: parsed.priority ?? "normal",
       strengths: Array.isArray(parsed.strengths)
-        ? parsed.strengths.filter((s): s is string => typeof s === "string").slice(0, 5)
+        ? parsed.strengths
+            .filter((s): s is string => typeof s === "string")
+            .slice(0, 5)
         : [],
       improvements: Array.isArray(parsed.improvements)
-        ? parsed.improvements.filter((s): s is string => typeof s === "string").slice(0, 5)
+        ? parsed.improvements
+            .filter((s): s is string => typeof s === "string")
+            .slice(0, 5)
         : [],
-      keyInsight: typeof parsed.keyInsight === "string" ? parsed.keyInsight : "",
+      keyInsight:
+        typeof parsed.keyInsight === "string" ? parsed.keyInsight : "",
     };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

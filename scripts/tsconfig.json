@@ -3,19 +3,18 @@
   "compilerOptions": {
     "outDir": "dist",
     "rootDir": "src",
-    "types": [
-      "node"
-    ],
+    "types": ["node"],
     "noImplicitAny": false,
     "skipLibCheck": true,
     "noEmitOnError": false
   },
-  "include": [
-    "src"
-  ],
+  "include": ["src"],
   "references": [
     {
       "path": "../lib/db"
+    },
+    {
+      "path": "../lib/market-config"
     }
   ]
 }

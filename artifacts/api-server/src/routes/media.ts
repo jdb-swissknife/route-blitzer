@@ -4,15 +4,24 @@ import { db, mediaTable } from "@workspace/db";
 import { writeFile, readFile } from "fs/promises";
 import { existsSync, mkdirSync } from "fs";
 import { join, extname } from "path";
+import { processMediaTranscription } from "../lib/speko-transcription";
+import { canAccessVisit } from "../lib/visit-access";
+import { decodeBase64Payload } from "../lib/media-payload";
 
 const router: IRouter = Router();
 
 const UPLOAD_DIR = join(process.cwd(), "data", "uploads");
 if (!existsSync(UPLOAD_DIR)) mkdirSync(UPLOAD_DIR, { recursive: true });
 
+export { decodeBase64Payload } from "../lib/media-payload";
+
 // List media for a visit
 router.get("/visits/:visitId/media", async (req, res): Promise<void> => {
   const visitId = parseInt(req.params.visitId);
+  if (!(await canAccessVisit(req, visitId))) {
+    res.status(404).json({ error: "Visit not found" });
+    return;
+  }
   const media = await db
     .select()
     .from(mediaTable)
@@ -24,6 +33,10 @@ router.get("/visits/:visitId/media", async (req, res): Promise<void> => {
 // Create media record (JSON with URL — used for external/already-stored files)
 router.post("/visits/:visitId/media", async (req, res): Promise<void> => {
   const visitId = parseInt(req.params.visitId);
+  if (!(await canAccessVisit(req, visitId))) {
+    res.status(404).json({ error: "Visit not found" });
+    return;
+  }
   const [media] = await db
     .insert(mediaTable)
     .values({
@@ -43,6 +56,10 @@ router.post("/visits/:visitId/media", async (req, res): Promise<void> => {
 // Body: { type: "photo"|"audio", base64: "...", filename: "...", mimeType: "..." }
 router.post("/visits/:visitId/media/upload", async (req, res): Promise<void> => {
   const visitId = parseInt(req.params.visitId);
+  if (!(await canAccessVisit(req, visitId))) {
+    res.status(404).json({ error: "Visit not found" });
+    return;
+  }
   const { type, base64, filename, caption } = req.body;
 
   if (!base64 || !filename) {
@@ -50,9 +67,7 @@ router.post("/visits/:visitId/media/upload", async (req, res): Promise<void> => 
     return;
   }
 
-  // Strip data URI prefix if present
-  const raw = base64.replace(/^data:[^;]+;base64,/, "");
-  const buf = Buffer.from(raw, "base64");
+  const buf = decodeBase64Payload(base64);
 
   // Generate unique filename
   const ext = extname(filename) || (type === "audio" ? ".webm" : ".jpg");
@@ -75,8 +90,19 @@ router.post("/visits/:visitId/media/upload", async (req, res): Promise<void> => 
       caption,
       mimeType,
       sizeBytes: buf.length,
+      transcriptionStatus: type === "audio" ? "processing" : "none",
     })
     .returning();
+
+  if (type === "audio") {
+    // Return the stored media immediately; Speko transcription and structured
+    // coaching run asynchronously and update the media record for polling.
+    void processMediaTranscription(media.id, {
+      buffer: buf,
+      filename,
+      mimeType,
+    });
+  }
 
   res.status(201).json(media);
 });
@@ -87,6 +113,16 @@ router.get("/media/file/:filename", async (req, res): Promise<void> => {
   // Prevent path traversal
   if (filename.includes("..") || filename.includes("/")) {
     res.status(400).json({ error: "Invalid filename" });
+    return;
+  }
+
+  const [media] = await db
+    .select({ homeVisitId: mediaTable.homeVisitId })
+    .from(mediaTable)
+    .where(eq(mediaTable.url, `/api/media/file/${filename}`))
+    .limit(1);
+  if (!media || !(await canAccessVisit(req, media.homeVisitId))) {
+    res.status(404).json({ error: "File not found" });
     return;
   }
 

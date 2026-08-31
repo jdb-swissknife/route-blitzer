@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, desc, eq, gte, lte, or, isNull, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, lte, or, isNull, inArray, sql, type SQL } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
   db,
@@ -11,9 +11,18 @@ import {
   usersTable,
   agentSuggestionsTable,
   agentRunsTable,
+  homeTasksTable,
+  mediaTable,
+  neighborhoodsTable,
+  blitzCampaignsTable,
 } from "@workspace/db";
 import { canSeeAllReps, requireAuth } from "../middlewares/local-auth";
 import { suggestionBus } from "../lib/suggestion-bus";
+import {
+  ensureDealForClosedWon,
+  getAppointmentAttribution,
+  recordAppointmentAssignment,
+} from "../lib/deal-attribution";
 import {
   createJobStageForAppointment,
   defaultStageScheduledAt,
@@ -134,6 +143,7 @@ const ListQuery = z.object({
   from: z.iso.datetime().optional(),
   to: z.iso.datetime().optional(),
   scope: z.enum(["mine", "team"]).optional(),
+  campaignId: z.coerce.number().int().positive().optional(),
 });
 
 router.get("/appointments", async (req, res): Promise<void> => {
@@ -174,6 +184,10 @@ router.get("/appointments", async (req, res): Promise<void> => {
   if (parsed.data.to) {
     conditions.push(lte(appointmentsTable.scheduledAt, new Date(parsed.data.to)));
   }
+  if (parsed.data.campaignId) {
+    conditions.push(eq(homeVisitsTable.blitzCampaignId, parsed.data.campaignId));
+    conditions.push(eq(blitzCampaignsTable.teamId, req.teamId ?? -1));
+  }
 
   const rows = await db
     .select({
@@ -196,10 +210,12 @@ router.get("/appointments", async (req, res): Promise<void> => {
       createdByUserId: appointmentsTable.createdByUserId,
       createdAt: appointmentsTable.createdAt,
       updatedAt: appointmentsTable.updatedAt,
+      campaignId: homeVisitsTable.blitzCampaignId,
     })
     .from(appointmentsTable)
     .leftJoin(usersTable, eq(appointmentsTable.closerUserId, usersTable.id))
     .leftJoin(homeVisitsTable, eq(appointmentsTable.homeVisitId, homeVisitsTable.id))
+    .leftJoin(blitzCampaignsTable, eq(homeVisitsTable.blitzCampaignId, blitzCampaignsTable.id))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(appointmentsTable.scheduledAt));
 
@@ -248,8 +264,31 @@ router.post("/appointments", async (req, res): Promise<void> => {
     return;
   }
 
-  const closerUserId = parsed.data.closerUserId ?? null;
+  // Callback ownership defaults to the authenticated setter who logged the visit.
+  // Bookings may remain unassigned when a manager must choose the closer.
+  const closerUserId = parsed.data.closerUserId ?? (visit.outcome === "callback" ? req.userId : null);
   const scheduledAt = new Date(parsed.data.scheduledAt);
+
+  // A visit can be retried after a network interruption. Reuse its active
+  // appointment instead of creating a second calendar entry.
+  const [existingScheduledAppointment] = await db
+    .select()
+    .from(appointmentsTable)
+    .where(
+      and(
+        eq(appointmentsTable.homeVisitId, parsed.data.homeVisitId),
+        eq(appointmentsTable.status, "scheduled"),
+      ),
+    )
+    .limit(1);
+  if (existingScheduledAppointment) {
+    await db
+      .update(homeVisitsTable)
+      .set({ appointmentId: existingScheduledAppointment.id })
+      .where(eq(homeVisitsTable.id, parsed.data.homeVisitId));
+    res.status(200).json({ appointment: existingScheduledAppointment, conflict: null, idempotent: true });
+    return;
+  }
 
   // Denormalize address from visit (fallback to home) for calendar display.
   let locationAddress = visit.streetAddress;
@@ -276,6 +315,19 @@ router.post("/appointments", async (req, res): Promise<void> => {
       createdByUserId: req.userId,
     })
     .returning();
+
+  await db
+    .update(homeVisitsTable)
+    .set({ appointmentId: appt.id })
+    .where(eq(homeVisitsTable.id, parsed.data.homeVisitId));
+
+  await recordAppointmentAssignment({
+    appointmentId: appt.id,
+    fromCloserUserId: null,
+    toCloserUserId: closerUserId,
+    changedByUserId: req.userId,
+    reason: "appointment_created",
+  });
 
   // Soft conflict check -- return warning alongside the created row.
   let conflict: { available: boolean; reasons: string[] } | null = null;
@@ -368,6 +420,37 @@ router.post("/appointments", async (req, res): Promise<void> => {
   res.status(201).json({ appointment: appt, conflict });
 });
 
+// --- Attribution -------------------------------------------------------------
+
+router.get("/appointments/:id/attribution", async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(404).json({ error: "Appointment not found" });
+    return;
+  }
+
+  const [appointment] = await db
+    .select({
+      closerUserId: appointmentsTable.closerUserId,
+      createdByUserId: appointmentsTable.createdByUserId,
+      setterUserId: homeVisitsTable.repUserId,
+    })
+    .from(appointmentsTable)
+    .leftJoin(homeVisitsTable, eq(appointmentsTable.homeVisitId, homeVisitsTable.id))
+    .where(eq(appointmentsTable.id, id))
+    .limit(1);
+  if (!appointment) {
+    res.status(404).json({ error: "Appointment not found" });
+    return;
+  }
+  if (!canSeeAllReps(req.userRole) && appointment.closerUserId !== req.userId && appointment.createdByUserId !== req.userId && appointment.setterUserId !== req.userId) {
+    res.status(404).json({ error: "Appointment not found" });
+    return;
+  }
+
+  res.json(await getAppointmentAttribution(id));
+});
+
 // --- Detail -----------------------------------------------------------------
 
 router.get("/appointments/:id", async (req, res): Promise<void> => {
@@ -418,6 +501,132 @@ router.get("/appointments/:id", async (req, res): Promise<void> => {
   }
 
   res.json(appt);
+});
+
+// --- Return Visit Brief ------------------------------------------------------
+// One compact, auditable read for the rep taking over an appointment. It
+// deliberately returns the home timeline and separate appointment/visit rows;
+// it never replaces the original booking or first visit.
+router.get("/appointments/:id/brief", async (req, res): Promise<void> => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(404).json({ error: "Appointment not found" });
+    return;
+  }
+
+  const [appointment] = await db
+    .select({
+      id: appointmentsTable.id,
+      homeVisitId: appointmentsTable.homeVisitId,
+      homeId: appointmentsTable.homeId,
+      closerUserId: appointmentsTable.closerUserId,
+      closerName: usersTable.username,
+      closerFirstName: usersTable.firstName,
+      closerLastName: usersTable.lastName,
+      scheduledAt: appointmentsTable.scheduledAt,
+      durationMinutes: appointmentsTable.durationMinutes,
+      status: appointmentsTable.status,
+      locationAddress: appointmentsTable.locationAddress,
+      notes: appointmentsTable.notes,
+      outcomeNotes: appointmentsTable.outcomeNotes,
+      rescheduledToAppointmentId: appointmentsTable.rescheduledToAppointmentId,
+      dealValueCents: appointmentsTable.dealValueCents,
+      createdByUserId: appointmentsTable.createdByUserId,
+      createdAt: appointmentsTable.createdAt,
+      updatedAt: appointmentsTable.updatedAt,
+      sourceNeighborhoodId: homeVisitsTable.neighborhoodId,
+      sourceHomeId: homeVisitsTable.homeId,
+    })
+    .from(appointmentsTable)
+    .leftJoin(usersTable, eq(appointmentsTable.closerUserId, usersTable.id))
+    .leftJoin(homeVisitsTable, eq(appointmentsTable.homeVisitId, homeVisitsTable.id))
+    .where(eq(appointmentsTable.id, id))
+    .limit(1);
+
+  if (!appointment) {
+    res.status(404).json({ error: "Appointment not found" });
+    return;
+  }
+  if (!canSeeAllReps(req.userRole) && appointment.closerUserId !== req.userId && appointment.createdByUserId !== req.userId) {
+    res.status(404).json({ error: "Appointment not found" });
+    return;
+  }
+
+  const homeId = appointment.homeId ?? appointment.sourceHomeId;
+  const [home] = homeId
+    ? await db.select().from(homesTable).where(eq(homesTable.id, homeId)).limit(1)
+    : [];
+  const visitRows = homeId
+    ? await db.select().from(homeVisitsTable).where(eq(homeVisitsTable.homeId, homeId)).orderBy(homeVisitsTable.visitedAt)
+    : appointment.homeVisitId
+      ? await db.select().from(homeVisitsTable).where(eq(homeVisitsTable.id, appointment.homeVisitId))
+      : [];
+  const timelineHomeId = home?.id ?? null;
+  const appointmentRows = timelineHomeId
+    ? await db
+        .select({
+          id: appointmentsTable.id,
+          homeVisitId: appointmentsTable.homeVisitId,
+          homeId: appointmentsTable.homeId,
+          closerUserId: appointmentsTable.closerUserId,
+          closerName: usersTable.username,
+          scheduledAt: appointmentsTable.scheduledAt,
+          durationMinutes: appointmentsTable.durationMinutes,
+          status: appointmentsTable.status,
+          locationAddress: appointmentsTable.locationAddress,
+          notes: appointmentsTable.notes,
+          outcomeNotes: appointmentsTable.outcomeNotes,
+          rescheduledToAppointmentId: appointmentsTable.rescheduledToAppointmentId,
+          dealValueCents: appointmentsTable.dealValueCents,
+          createdByUserId: appointmentsTable.createdByUserId,
+          createdAt: appointmentsTable.createdAt,
+          updatedAt: appointmentsTable.updatedAt,
+        })
+        .from(appointmentsTable)
+        .leftJoin(usersTable, eq(appointmentsTable.closerUserId, usersTable.id))
+        .where(eq(appointmentsTable.homeId, timelineHomeId))
+        .orderBy(appointmentsTable.scheduledAt)
+    : [];
+  const tasks = timelineHomeId
+    ? await db.select().from(homeTasksTable).where(eq(homeTasksTable.homeId, timelineHomeId)).orderBy(homeTasksTable.dueAt)
+    : [];
+  const visitIds = visitRows.map((visit) => visit.id);
+  const media = visitIds.length
+    ? await db.select().from(mediaTable).where(inArray(mediaTable.homeVisitId, visitIds)).orderBy(mediaTable.createdAt)
+    : [];
+  const coaching = visitIds.length
+    ? await db
+        .select({
+          id: agentSuggestionsTable.id,
+          title: agentSuggestionsTable.title,
+          body: agentSuggestionsTable.body,
+          data: agentSuggestionsTable.data,
+          createdAt: agentSuggestionsTable.createdAt,
+        })
+        .from(agentSuggestionsTable)
+        .where(
+          and(
+            eq(agentSuggestionsTable.type, "coaching"),
+            or(...visitIds.map((visitId) => sql`${agentSuggestionsTable.data}->>'visitId' = ${String(visitId)}`)),
+          ),
+        )
+        .orderBy(desc(agentSuggestionsTable.createdAt))
+        .limit(10)
+    : [];
+  const [neighborhood] = appointment.sourceNeighborhoodId
+    ? await db.select({ id: neighborhoodsTable.id, name: neighborhoodsTable.name }).from(neighborhoodsTable).where(eq(neighborhoodsTable.id, appointment.sourceNeighborhoodId)).limit(1)
+    : [];
+
+  res.json({
+    appointment,
+    home,
+    neighborhood: neighborhood ?? null,
+    visits: visitRows,
+    appointments: appointmentRows,
+    tasks,
+    media,
+    coaching,
+  });
 });
 
 // --- Handoff Brief -----------------------------------------------------------
@@ -534,6 +743,9 @@ const PatchBody = z.object({
    * Frontend sends dollars; api layer converts. 0 = unset/unknown.
    */
   dealValueCents: z.number().int().min(0).optional(),
+  assignmentReason: z.string().trim().max(500).nullable().optional(),
+  handoffAcceptanceState: z.enum(["unassigned", "assigned_unconfirmed", "pending", "accepted", "declined"]).nullable().optional(),
+  handoffPreparationState: z.enum(["unavailable", "pending", "incomplete", "complete"]).nullable().optional(),
 });
 
 router.patch("/appointments/:id", async (req, res): Promise<void> => {
@@ -582,6 +794,10 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
     res.status(403).json({ error: "Not authorized to update this appointment" });
     return;
   }
+  if (!isManager && !isCloser && (parsed.data.outcomeNotes !== undefined || parsed.data.dealValueCents !== undefined)) {
+    res.status(403).json({ error: "Only the assigned closer or a manager can update appointment outcome data" });
+    return;
+  }
 
   const updates: Record<string, unknown> = { updatedAt: new Date() };
   const data = parsed.data;
@@ -593,6 +809,8 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
     if (data.status !== undefined) updates.status = data.status;
     if (data.scheduledAt !== undefined) updates.scheduledAt = new Date(data.scheduledAt);
     if (data.durationMinutes !== undefined) updates.durationMinutes = data.durationMinutes;
+    if (data.handoffAcceptanceState !== undefined) updates.handoffAcceptanceState = data.handoffAcceptanceState;
+    if (data.handoffPreparationState !== undefined) updates.handoffPreparationState = data.handoffPreparationState;
   }
   // Only managers can reassign the closer.
   if (isManager && data.closerUserId !== undefined) {
@@ -604,6 +822,16 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
     .set(updates)
     .where(eq(appointmentsTable.id, id))
     .returning();
+
+  if (isManager && data.closerUserId !== undefined && data.closerUserId !== existing.closerUserId) {
+    await recordAppointmentAssignment({
+      appointmentId: id,
+      fromCloserUserId: existing.closerUserId,
+      toCloserUserId: data.closerUserId,
+      changedByUserId: req.userId,
+      reason: data.assignmentReason ?? "manager_reassignment",
+    });
+  }
 
   // --- Closer outcome handling ---------------------------------------------
   // closed_won: auto-create the site_survey job_stage (Part 2). Default
@@ -627,6 +855,13 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
     if (created) {
       createdJobStage = { id: created.id, scheduledAt: surveyAt };
     }
+    await ensureDealForClosedWon({
+      appointmentId: id,
+      // The authenticated actor who submits the close is the actual closer.
+      // Keep the appointment assignment as the assigned-closer snapshot, but
+      // do not infer the closing actor from that current-state field.
+      actualCloserUserId: req.userId,
+    });
   }
 
   if (data.status === "rescheduled" && data.rescheduleTo) {
@@ -646,6 +881,13 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
       .returning({ id: appointmentsTable.id, scheduledAt: appointmentsTable.scheduledAt });
 
     if (next) {
+      await recordAppointmentAssignment({
+        appointmentId: next.id,
+        fromCloserUserId: null,
+        toCloserUserId: existing.closerUserId,
+        changedByUserId: req.userId,
+        reason: "rescheduled_appointment_created",
+      });
       await db
         .update(appointmentsTable)
         .set({ rescheduledToAppointmentId: next.id, updatedAt: new Date() })

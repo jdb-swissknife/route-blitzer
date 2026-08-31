@@ -1,0 +1,444 @@
+import { Router, type IRouter, type Request, type Response } from "express";
+import { z } from "zod/v4";
+import { productsTable, db } from "@workspace/db";
+import { asc, eq } from "drizzle-orm";
+import { requireTeamManager, requireTeamMember } from "../middlewares/local-auth";
+import {
+  activateCampaign,
+  buildCampaignTargets,
+  CampaignError,
+  createCampaign,
+  getCampaignDetail,
+  listCampaigns,
+  previewCampaign,
+  releasePilotCampaign,
+  transitionCampaignStatus,
+  updateCampaign,
+  type CampaignContext,
+} from "../lib/blitz-campaigns";
+import {
+  buildCampaignTerritory,
+  buildCampaignZones,
+  changeCampaignZoneOwner,
+  createCampaignZone,
+  replaceCampaignZoneNeighborhoods,
+} from "../lib/blitz-campaign-territory";
+import {
+  generateCampaignRoute,
+  getCampaignRoute,
+  listCampaignRoutes,
+  updateCampaignRouteStatus,
+} from "../lib/blitz-campaign-routes";
+import { getCampaignSummary } from "../lib/blitz-campaign-summary";
+
+const router: IRouter = Router();
+
+const RegionSchema = z.object({
+  type: z.literal("zip"),
+  value: z.string(),
+  stateCode: z.string().nullable().optional(),
+  countryCode: z.string().nullable().optional(),
+});
+const ProductSchema = z.object({
+  code: z.enum(["hvac", "solar", "battery"]),
+  role: z.enum(["targeting", "offer_only"]),
+  weight: z.number().int(),
+});
+const CreateBody = z.object({
+  name: z.string(),
+  objective: z.string().nullable().optional(),
+  startDate: z.string(),
+  endDate: z.string().optional(),
+  timezone: z.string().optional(),
+  regions: z.array(RegionSchema),
+  products: z.array(ProductSchema),
+  teamMembershipIds: z.array(z.number().int()),
+  targetDoorsPerRepDay: z.number().int().nullable().optional(),
+  qualificationProfile: z.enum(["all_residential", "detached_residential"]).optional(),
+  marketCity: z.string().nullable().optional(),
+  marketStateCode: z.string().nullable().optional(),
+  pilotMode: z.boolean().optional(),
+  targetingMode: z.enum(["scored", "unscored_neutral"]).optional(),
+  teamId: z.number().int().optional(),
+});
+const PatchBody = CreateBody.partial().omit({ teamId: true });
+const IdParams = z.object({ id: z.coerce.number().int().positive() });
+const ActivationBody = z.object({ acknowledgedWarningKeys: z.array(z.string()).default([]) });
+const PilotReleaseBody = z.object({
+  acknowledgement: z.object({
+    kind: z.literal("pilot_release"),
+    accepted: z.literal(true),
+    reason: z.string().min(10).max(1000),
+  }),
+});
+const ZoneParams = z.object({ id: z.coerce.number().int().positive(), zoneId: z.coerce.number().int().positive() });
+const ZoneCreateBody = z.object({
+  name: z.string(),
+  color: z.string(),
+  sortOrder: z.number().int().nonnegative(),
+  ownerRepUserId: z.number().int().positive().nullable().optional(),
+  neighborhoodIds: z.array(z.number().int().positive()).default([]),
+});
+const ZoneOwnerBody = z.object({ ownerRepUserId: z.number().int().positive().nullable() });
+const ZoneNeighborhoodsBody = z.object({ neighborhoodIds: z.array(z.number().int().positive()) });
+const CampaignRouteParams = z.object({ id: z.coerce.number().int().positive() });
+const CampaignRouteDetailParams = z.object({ id: z.coerce.number().int().positive(), routePlanId: z.coerce.number().int().positive() });
+const GenerateRouteBody = z.object({
+  teamMembershipId: z.number().int().positive(),
+  routeDate: z.string(),
+  maxStops: z.number().int().positive().optional(),
+  startLat: z.number().finite().optional(),
+  startLng: z.number().finite().optional(),
+});
+const RouteStatusBody = z.object({ status: z.enum(["planned", "active", "completed"]) });
+
+function contextFromRequest(req: Request): CampaignContext {
+  if (!req.workspaceId || !req.teamId || !req.userId || !req.teamMembershipId || !req.teamMembershipRole) {
+    throw new CampaignError("Canonical team context is required", 403, "TEAM_CONTEXT_REQUIRED");
+  }
+  return {
+    workspaceId: req.workspaceId,
+    teamId: req.teamId,
+    userId: req.userId,
+    teamMembershipId: req.teamMembershipId,
+    teamMembershipRole: req.teamMembershipRole,
+  };
+}
+
+function sendError(res: Response, error: unknown): void {
+  if (error instanceof CampaignError) {
+    res.status(error.statusCode).json({ error: error.message, code: error.code });
+    return;
+  }
+  res.status(500).json({ error: "Campaign operation failed", code: "CAMPAIGN_OPERATION_FAILED" });
+}
+
+async function requireRepReadableCampaign(context: CampaignContext, campaignId: number): Promise<void> {
+  if (context.teamMembershipRole !== "rep") return;
+  const visible = await listCampaigns(context, { repVisibleOnly: true });
+  if (!visible.some((campaign) => campaign.id === campaignId)) {
+    throw new CampaignError("Campaign not found", 404, "CAMPAIGN_NOT_FOUND");
+  }
+}
+
+router.get("/blitz-campaigns/:id/routes", requireTeamMember, async (req: Request, res: Response): Promise<void> => {
+  const params = CampaignRouteParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: "Valid campaign id is required", code: "CAMPAIGN_ROUTE_VALIDATION_FAILED" });
+    return;
+  }
+  try {
+    res.json({ routes: await listCampaignRoutes(contextFromRequest(req), params.data.id) });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.post("/blitz-campaigns/:id/routes/generate", requireTeamManager, async (req: Request, res: Response): Promise<void> => {
+  const params = CampaignRouteParams.safeParse(req.params);
+  const body = GenerateRouteBody.safeParse(req.body);
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: body.success ? "Valid campaign id is required" : body.error.message, code: "CAMPAIGN_ROUTE_VALIDATION_FAILED" });
+    return;
+  }
+  try {
+    const result = await generateCampaignRoute(contextFromRequest(req), params.data.id, body.data);
+    res.status(result.idempotent || result.routePlanId === null ? 200 : 201).json(result);
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.get("/blitz-campaigns/:id/routes/:routePlanId", requireTeamMember, async (req: Request, res: Response): Promise<void> => {
+  const params = CampaignRouteDetailParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: "Valid campaign and route plan ids are required", code: "CAMPAIGN_ROUTE_VALIDATION_FAILED" });
+    return;
+  }
+  try {
+    res.json({ route: await getCampaignRoute(contextFromRequest(req), params.data.id, params.data.routePlanId) });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.patch("/blitz-campaigns/:id/routes/:routePlanId/status", requireTeamManager, async (req: Request, res: Response): Promise<void> => {
+  const params = CampaignRouteDetailParams.safeParse(req.params);
+  const body = RouteStatusBody.safeParse(req.body);
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: body.success ? "Valid campaign and route plan ids are required" : body.error.message, code: "CAMPAIGN_ROUTE_VALIDATION_FAILED" });
+    return;
+  }
+  try {
+    res.json({ route: await updateCampaignRouteStatus(contextFromRequest(req), params.data.id, params.data.routePlanId, body.data.status) });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.get("/blitz-campaigns/:id/territory", requireTeamMember, async (req: Request, res: Response): Promise<void> => {
+  const parsed = IdParams.safeParse(req.params);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Valid campaign id is required", code: "CAMPAIGN_VALIDATION_FAILED" });
+    return;
+  }
+  try {
+    const territory = await buildCampaignTerritory(contextFromRequest(req), parsed.data.id);
+    res.json({ territory });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.get("/blitz-campaigns/:id/zones", requireTeamMember, async (req: Request, res: Response): Promise<void> => {
+  const parsed = IdParams.safeParse(req.params);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Valid campaign id is required", code: "CAMPAIGN_VALIDATION_FAILED" });
+    return;
+  }
+  try {
+    const zones = await buildCampaignZones(contextFromRequest(req), parsed.data.id);
+    res.json({ zones });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.post("/blitz-campaigns/:id/zones", requireTeamManager, async (req: Request, res: Response): Promise<void> => {
+  const params = IdParams.safeParse(req.params);
+  const body = ZoneCreateBody.safeParse(req.body);
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: "Invalid campaign zone payload", code: "ZONE_VALIDATION_FAILED" });
+    return;
+  }
+  try {
+    const zone = await createCampaignZone(contextFromRequest(req), params.data.id, {
+      ...body.data,
+      ownerRepUserId: body.data.ownerRepUserId ?? null,
+    });
+    res.status(201).json({ zone });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.patch("/blitz-campaigns/:id/zones/:zoneId/owner", requireTeamManager, async (req: Request, res: Response): Promise<void> => {
+  const params = ZoneParams.safeParse(req.params);
+  const body = ZoneOwnerBody.safeParse(req.body);
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: "ownerRepUserId must be a positive integer or null", code: "ZONE_VALIDATION_FAILED" });
+    return;
+  }
+  try {
+    const zone = await changeCampaignZoneOwner(contextFromRequest(req), params.data.id, params.data.zoneId, body.data.ownerRepUserId);
+    res.json({ zone });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.put("/blitz-campaigns/:id/zones/:zoneId/neighborhoods", requireTeamManager, async (req: Request, res: Response): Promise<void> => {
+  const params = ZoneParams.safeParse(req.params);
+  const body = ZoneNeighborhoodsBody.safeParse(req.body);
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: "neighborhoodIds must be an array of positive integers", code: "ZONE_VALIDATION_FAILED" });
+    return;
+  }
+  try {
+    const zone = await replaceCampaignZoneNeighborhoods(contextFromRequest(req), params.data.id, params.data.zoneId, body.data.neighborhoodIds);
+    res.json({ zone });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.get("/products", requireTeamMember, async (_req: Request, res: Response): Promise<void> => {
+  const products = await db
+    .select({
+      id: productsTable.id,
+      code: productsTable.code,
+      name: productsTable.name,
+      category: productsTable.category,
+      status: productsTable.status,
+      metadata: productsTable.metadata,
+    })
+    .from(productsTable)
+    .where(eq(productsTable.status, "active"))
+    .orderBy(asc(productsTable.code));
+  res.json({ products });
+});
+
+router.get("/blitz-campaigns/active", requireTeamMember, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const context = contextFromRequest(req);
+    const campaigns = await listCampaigns(context, {
+      activeOnly: true,
+      repVisibleOnly: context.teamMembershipRole === "rep",
+    });
+    res.json({ campaigns, campaign: campaigns[0] ?? null });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.get("/blitz-campaigns", requireTeamMember, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const context = contextFromRequest(req);
+    const campaigns = await listCampaigns(context, { repVisibleOnly: context.teamMembershipRole === "rep" });
+    res.json({ campaigns });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.post("/blitz-campaigns", requireTeamManager, async (req: Request, res: Response): Promise<void> => {
+  const parsed = CreateBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message, code: "CAMPAIGN_VALIDATION_FAILED" });
+    return;
+  }
+  try {
+    const context = contextFromRequest(req);
+    if (parsed.data.teamId !== undefined && parsed.data.teamId !== context.teamId) {
+      throw new CampaignError("teamId must match the authenticated session team", 403, "TEAM_SCOPE_VIOLATION");
+    }
+    const campaign = await createCampaign(context, parsed.data);
+    res.status(campaign.idempotent ? 200 : 201).json({ campaign, idempotent: campaign.idempotent });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.get("/blitz-campaigns/:id", requireTeamMember, async (req: Request, res: Response): Promise<void> => {
+  const parsed = IdParams.safeParse(req.params);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Valid campaign id is required" });
+    return;
+  }
+  try {
+    const context = contextFromRequest(req);
+    await requireRepReadableCampaign(context, parsed.data.id);
+    res.json({ campaign: await getCampaignDetail(context, parsed.data.id) });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.get("/blitz-campaigns/:id/summary", requireTeamMember, async (req: Request, res: Response): Promise<void> => {
+  const parsed = IdParams.safeParse(req.params);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Valid campaign id is required", code: "CAMPAIGN_VALIDATION_FAILED" });
+    return;
+  }
+  try {
+    const context = contextFromRequest(req);
+    await requireRepReadableCampaign(context, parsed.data.id);
+    res.json({ summary: await getCampaignSummary(context, parsed.data.id) });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.patch("/blitz-campaigns/:id", requireTeamManager, async (req: Request, res: Response): Promise<void> => {
+  const params = IdParams.safeParse(req.params);
+  const body = PatchBody.safeParse(req.body);
+  if (!params.success) {
+    res.status(400).json({ error: "Valid campaign id is required", code: "CAMPAIGN_VALIDATION_FAILED" });
+    return;
+  }
+  if (!body.success) {
+    res.status(400).json({ error: body.error.message, code: "CAMPAIGN_VALIDATION_FAILED" });
+    return;
+  }
+  try {
+    res.json({ campaign: await updateCampaign(contextFromRequest(req), params.data.id, body.data) });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.post("/blitz-campaigns/:id/preview", requireTeamManager, async (req: Request, res: Response): Promise<void> => {
+  const parsed = IdParams.safeParse(req.params);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Valid campaign id is required" });
+    return;
+  }
+  try {
+    res.json({ preview: await previewCampaign(contextFromRequest(req), parsed.data.id) });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.post("/blitz-campaigns/:id/build-targets", requireTeamManager, async (req: Request, res: Response): Promise<void> => {
+  const parsed = IdParams.safeParse(req.params);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Valid campaign id is required" });
+    return;
+  }
+  try {
+    res.json({ result: await buildCampaignTargets(contextFromRequest(req), parsed.data.id) });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.post("/blitz-campaigns/:id/activate", requireTeamManager, async (req: Request, res: Response): Promise<void> => {
+  const params = IdParams.safeParse(req.params);
+  const body = ActivationBody.safeParse(req.body ?? {});
+  if (!params.success) {
+    res.status(400).json({ error: "Valid campaign id is required", code: "CAMPAIGN_VALIDATION_FAILED" });
+    return;
+  }
+  if (!body.success) {
+    res.status(400).json({ error: body.error.message, code: "CAMPAIGN_VALIDATION_FAILED" });
+    return;
+  }
+  try {
+    res.json({ campaign: await activateCampaign(contextFromRequest(req), params.data.id, body.data.acknowledgedWarningKeys) });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.post("/blitz-campaigns/:id/release-pilot", requireTeamManager, async (req: Request, res: Response): Promise<void> => {
+  const params = IdParams.safeParse(req.params);
+  const body = PilotReleaseBody.safeParse(req.body ?? {});
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: body.success ? "Valid campaign id is required" : body.error.message, code: "PILOT_RELEASE_VALIDATION_FAILED" });
+    return;
+  }
+  try {
+    res.json({ campaign: await releasePilotCampaign(contextFromRequest(req), params.data.id, body.data.acknowledgement) });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.post("/blitz-campaigns/:id/pause", requireTeamManager, async (req: Request, res: Response): Promise<void> => {
+  const parsed = IdParams.safeParse(req.params);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Valid campaign id is required" });
+    return;
+  }
+  try {
+    res.json({ campaign: await transitionCampaignStatus(contextFromRequest(req), parsed.data.id, "paused") });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.post("/blitz-campaigns/:id/complete", requireTeamManager, async (req: Request, res: Response): Promise<void> => {
+  const parsed = IdParams.safeParse(req.params);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Valid campaign id is required" });
+    return;
+  }
+  try {
+    res.json({ campaign: await transitionCampaignStatus(contextFromRequest(req), parsed.data.id, "completed") });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+export default router;

@@ -1,0 +1,41 @@
+{
+  "contract_version": "route_blitzer_knowledge_submission.v1",
+  "source_system": "route_blitzer",
+  "receiver_path": "/api/integrations/mindvault/v1/knowledge/submissions",
+  "scope": "field_sales.knowledge:submit",
+  "phase_1": {
+    "raw_audio_transferred": false,
+    "raw_transcript_transferred": false,
+    "sanitized_transcript_or_excerpt": true,
+    "structured_draft": true,
+    "staging_is_searchable": false,
+    "approval_required_before_coach_retrieval": true
+  },
+  "allowlisted_fields": [
+    "contract_version",
+    "idempotency_key",
+    "correlation_id",
+    "source_system",
+    "source_environment",
+    "source_version",
+    "workspace_ref",
+    "team_ref",
+    "target_corpus",
+    "source_kind",
+    "source_media_ref",
+    "source_visit_ref",
+    "recording_date",
+    "consent_privacy",
+    "transcript_hash",
+    "media_hash",
+    "sanitized_transcript",
+    "structured_draft",
+    "transcription_route_metadata",
+    "analysis_model",
+    "authoritative_source_reference"
+  ],
+  "excluded_fields": ["raw_audio", "raw_transcript", "homeowner_name", "address", "phone", "email", "property_record", "appointment_notes", "browser_selected_tenant", "browser_selected_workspace", "browser_selected_team"],
+  "receiver_states": ["in_review", "rejected", "approved", "superseded", "source_unavailable_review"],
+  "idempotency": "source_system + capture id + revision; duplicate submissions return the existing staging reference",
+  "activation": "disabled by default; owner-installed endpoint, token, tenant mapping, isolated database, privacy review, and coordinated receiver tests are required"
+}

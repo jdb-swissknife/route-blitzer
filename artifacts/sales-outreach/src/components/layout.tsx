@@ -1,8 +1,24 @@
 import { Link, useLocation } from "wouter";
-import { MapPin, Map as MapIcon, ClipboardList, BarChart3, GraduationCap, LogOut, CalendarDays, Lightbulb, Briefcase } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  MapPin,
+  Map as MapIcon,
+  ClipboardList,
+  BarChart3,
+  GraduationCap,
+  LogOut,
+  CalendarDays,
+  Lightbulb,
+  Briefcase,
+  Target,
+  Users,
+  Mic,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useSession } from "@/lib/use-session";
 import { CoachingFeed } from "@/components/coaching-feed";
+import { buildCoachHref, marketConfig } from "@workspace/market-config";
+import { api } from "@/lib/api";
 
 type NavItem = {
   path: string;
@@ -18,8 +34,49 @@ const NAV_ITEMS: NavItem[] = [
   { path: "/calendar", label: "Calendar", icon: CalendarDays },
   { path: "/jobs", label: "Jobs", icon: Briefcase },
   { path: "/coaching", label: "Coaching", icon: Lightbulb },
+  { path: "/knowledge-captures", label: "Knowledge", icon: Mic },
+  { path: "/campaigns", label: "Campaigns", icon: Target },
+  { path: "/team", label: "Team", icon: Users },
   { path: "/manager", label: "Manager", icon: BarChart3 },
 ];
+
+function CampaignContextSelector() {
+  const [location, setLocation] = useLocation();
+  const { data: activeData } = useQuery({ queryKey: ["active-campaign"], queryFn: api.getActiveCampaign });
+  const { data: campaignData } = useQuery({ queryKey: ["campaigns"], queryFn: api.getCampaigns });
+  const campaigns = campaignData?.campaigns ?? [];
+  const activeId = activeData?.campaign?.id ?? null;
+  const queryCampaignId = new URLSearchParams(location.split("?")[1] ?? "").get("campaignId");
+  const configuredDefaultId = marketConfig.app.defaultCampaignId;
+  const selectedId = queryCampaignId && /^\d+$/.test(queryCampaignId)
+    ? Number(queryCampaignId)
+    : configuredDefaultId && campaigns.some((campaign) => campaign.id === configuredDefaultId)
+      ? configuredDefaultId
+      : activeId;
+  if (activeData === undefined && campaignData === undefined) return null;
+  if (campaigns.length === 0 && !activeId && !selectedId) return null;
+  const options = [...campaigns];
+  if (activeData?.campaign && !options.some((campaign) => campaign.id === activeData.campaign!.id)) options.unshift(activeData.campaign);
+  return (
+    <label className="hidden items-center gap-2 border-l border-slate-200 pl-3 text-xs text-slate-500 lg:flex">
+      <span className="whitespace-nowrap">Campaign</span>
+      <select
+        aria-label="Active campaign context"
+        value={selectedId ?? ""}
+        onChange={(event) => {
+          if (!event.target.value) return;
+          const path = location.split("?")[0];
+          const opensCampaignDetail = path === "/campaigns" || path.startsWith("/campaigns/");
+          setLocation(opensCampaignDetail ? `/campaigns/${event.target.value}` : `${path}?campaignId=${event.target.value}`);
+        }}
+        className="max-w-44 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-700"
+      >
+        {!selectedId && <option value="">No campaign selected</option>}
+        {options.map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.status === "active" ? "● " : ""}{campaign.name}</option>)}
+      </select>
+    </label>
+  );
+}
 
 function UserBadge() {
   const { session, logout } = useSession();
@@ -48,24 +105,40 @@ function UserBadge() {
 export function Layout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   const { session } = useSession();
+  const { data: activeCampaignData } = useQuery({ queryKey: ["active-campaign"], queryFn: api.getActiveCampaign });
   const coachRepName = session?.repName ?? "";
-  const coachHref = `https://jdb-swissknife.github.io/sales-team-training/?source=route-blitzer&api=${encodeURIComponent("https://route-erica.trustmvs.com/api")}${coachRepName ? `&repName=${encodeURIComponent(coachRepName)}` : ""}`;
+  const coachHref = buildCoachHref(coachRepName);
+  const queryCampaignId = new URLSearchParams(location.split("?")[1] ?? "").get("campaignId");
+  const pathCampaignMatch = location.match(/^\/campaigns\/(\d+)/);
+  const contextCampaignId = queryCampaignId && /^\d+$/.test(queryCampaignId)
+    ? Number(queryCampaignId)
+    : pathCampaignMatch
+      ? Number(pathCampaignMatch[1])
+      : marketConfig.app.defaultCampaignId ?? activeCampaignData?.campaign?.id ?? null;
+  const territoryHref = marketConfig.app.defaultCampaignId
+    ? "/toledo-territory"
+    : contextCampaignId
+      ? `/territory?campaignId=${contextCampaignId}`
+      : "/territory";
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
-      <header className="sticky top-0 z-50 border-b border-slate-200 bg-white/80 backdrop-blur dark:border-slate-800 dark:bg-slate-900/80">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3">
-          <Link href="/territory">
+      <header className="sticky top-0 z-50 overflow-x-hidden border-b border-slate-200 bg-white/80 backdrop-blur dark:border-slate-800 dark:bg-slate-900/80">
+        <div className="mx-auto flex max-w-7xl items-center gap-2 px-2 py-2 sm:px-4 sm:py-3">
+          <Link href={territoryHref} className="shrink-0">
             <div className="flex items-center gap-2">
               <MapPin className="h-5 w-5 text-emerald-600" />
-              <span className="text-lg font-bold text-slate-900 dark:text-white">
-                Route Blitzer
+              <span className="hidden text-lg font-bold text-slate-900 sm:inline dark:text-white">
+                {marketConfig.app.productName}
               </span>
             </div>
           </Link>
-          <nav className="flex items-center gap-1">
-            {NAV_ITEMS.filter((item) => item.path !== "/manager" || session?.role === "manager").map((item) => {
-              const isActive = location === item.path;
+          <nav className="flex min-w-0 flex-1 items-center justify-start gap-0 overflow-x-auto sm:gap-1">
+            {NAV_ITEMS.filter(
+              (item) => item.path !== "/manager" || session?.role === "manager",
+            ).map((item) => {
+              const isActive = location.split("?")[0] === item.path;
+              const href = contextCampaignId ? `${item.path}?campaignId=${contextCampaignId}` : item.path;
               const Icon = item.icon;
               const content = (
                 <div
@@ -79,9 +152,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   }`}
                 >
                   <Icon className="h-4 w-4" />
-                  <span className="hidden sm:inline">{item.label}</span>
+                  <span className={item.path === "/territory" ? "inline" : "hidden sm:inline"}>{item.label}</span>
                   {item.badge && (
-                    <Badge variant="outline" className="hidden border-amber-200 bg-amber-50 text-[10px] text-amber-700 sm:inline-flex">
+                    <Badge
+                      variant="outline"
+                      className="hidden border-amber-200 bg-amber-50 text-[10px] text-amber-700 sm:inline-flex"
+                    >
                       {item.badge}
                     </Badge>
                   )}
@@ -93,11 +169,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
               }
 
               return (
-                <Link key={item.path} href={item.path}>
+                <Link key={item.path} href={href}>
                   {content}
                 </Link>
               );
             })}
+            <CampaignContextSelector />
             <a
               href={coachHref}
               target="_blank"
@@ -113,7 +190,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </nav>
         </div>
       </header>
-      <main className="mx-auto max-w-7xl px-4 py-6">{children}</main>
+      <main className="mx-auto min-w-0 max-w-7xl px-4 py-6">{children}</main>
     </div>
   );
 }

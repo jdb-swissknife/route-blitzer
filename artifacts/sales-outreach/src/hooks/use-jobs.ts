@@ -14,6 +14,7 @@ export function useJobs(params?: {
   status?: "open" | "completed" | "all";
   stage?: "site_survey" | "installation";
   closerUserId?: number;
+  campaignId?: number;
 }) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [isLoading, setIsLoading] = useState(true);

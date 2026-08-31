@@ -63,6 +63,20 @@ export interface Neighborhood {
   lastKnockedAt: string | null;
   doorsKnocked: number;
   notes: string | null;
+  parcelContext?: CampaignParcelContext[];
+}
+
+export interface CampaignParcelContext {
+  id: number;
+  parcelId: string;
+  propertyType: string | null;
+  landUseCode: number | null;
+  situsAddress: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  boundary: number[][][];
+  isQualified: number;
+  sourceLabel: string;
 }
 
 export interface NeighborhoodAssignee {
@@ -156,7 +170,10 @@ export interface RouteStop {
   stopOrder: number;
   driveTimeFromPrevMin: number | null;
   driveDistFromPrevMiles: number | null;
-  neighborhood: Neighborhood;
+  neighborhood: Omit<Neighborhood, "knockScore" | "scoreTier"> & {
+    knockScore: number | null;
+    scoreTier: string | null;
+  };
 }
 
 export interface RoutePlan {
@@ -164,6 +181,7 @@ export interface RoutePlan {
   repName: string;
   routeDate: string;
   status: string;
+  scoresHidden?: boolean;
   stops: RouteStop[];
 }
 
@@ -171,6 +189,10 @@ export interface HomeVisit {
   id: number;
   neighborhoodId: number;
   homeId: number | null;
+  appointmentId?: number | null;
+  blitzCampaignId?: number | null;
+  clientRequestId?: string | null;
+  idempotent?: boolean;
   neighborhoodName?: string;
   repName: string | null;
   streetAddress: string | null;
@@ -180,12 +202,24 @@ export interface HomeVisit {
   contactPhone: string | null;
   hvacAge: string | null;
   hvacBrand: string | null;
+  hvacCondition: string | null;
+  roofCondition: string | null;
   hasGas: boolean | null;
   heareEligible: string | null;
   financingStatus: string | null;
+  productContext: string | null;
+  solarDisposition: string | null;
+  doorContactObservation: string | null;
+  solarPitchStatus: string | null;
+  homeownerStatus: string | null;
+  hoaStatus: string | null;
+  financingReadiness: string | null;
+  shadeConcern: string | null;
+  propertyType: string | null;
   nextActionDate: string | null;
   notes: string | null;
   noteCount?: number;
+  productInterestCount?: number;
 }
 
 export interface HomeTask {
@@ -204,9 +238,16 @@ export interface HomeTask {
 export interface HomeRecord {
   id: number;
   neighborhoodId: number;
+  blitzCampaignId?: number | null;
   displayAddress: string;
+  fullAddress: string;
   normalizedAddress: string;
   currentStatus: string;
+  derivedStatus?: string;
+  statusOverride?: string | null;
+  statusOverrideAt?: string | null;
+  statusOverrideByUserId?: number | null;
+  statusOverrideReason?: string | null;
   currentStatusUpdatedAt: string;
   lastVisitedAt: string | null;
   lastOutcome: string | null;
@@ -217,8 +258,29 @@ export interface HomeRecord {
   heareEligible: string | null;
   hasGas: boolean | null;
   hvacAge: string | null;
+  productContext: string | null;
+  solarDisposition: string | null;
+  doorContactObservation: string | null;
+  solarPitchStatus: string | null;
+  homeownerStatus: string | null;
+  hoaStatus: string | null;
+  financingReadiness: string | null;
+  shadeConcern: string | null;
+  propertyType: string | null;
   latitude: number | null;
   longitude: number | null;
+  parcelId: string | null;
+  parcelBoundary: number[][][] | null;
+  buildingBoundary: {
+    type: "Polygon" | "MultiPolygon";
+    coordinates: number[][][] | number[][][][];
+  } | null;
+  buildingSourceLabel: string | null;
+  buildingSourceVersion: string | null;
+  buildingMatchMethod: string | null;
+  buildingMatchDistanceMeters: number | null;
+  buildingMatchConfidence: number | null;
+  buildingMatchStatus: "matched" | "unmatched" | "ambiguous" | string | null;
   notesSummary: string | null;
   neighborhoodName: string;
   openTask: HomeTask | null;
@@ -249,12 +311,100 @@ export interface VisitMedia {
   caption: string | null;
   mimeType: string | null;
   sizeBytes: number | null;
+  transcript: string | null;
+  transcriptionStatus: "none" | "processing" | "done" | "error" | string;
+  transcriptionError: string | null;
+  aiStructured: {
+    summary?: string;
+    score?: number | null;
+    strengths?: string[];
+    improvements?: string[];
+    objections?: string[];
+    nextStep?: string;
+    keyInsight?: string;
+    closerHandoff?: string;
+    escalation?: string;
+  } | null;
   createdAt: string;
 }
 
 export interface VisitDetail extends Omit<HomeVisit, "notes"> {
   notes: VisitNote[];
   media: VisitMedia[];
+  productInterests: VisitProductInterest[];
+}
+
+export interface VisitProductInterest {
+  id: number;
+  homeVisitId: number;
+  productId: number;
+  productCode: string;
+  productName: string;
+  interestLevel: "high" | "medium" | "low" | "unknown" | null;
+  result: "interested" | "not_interested" | "callback" | "booked" | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VisitProductInterestInput {
+  productId: number;
+  interestLevel?: "high" | "medium" | "low" | "unknown" | null;
+  result?: "interested" | "not_interested" | "callback" | "booked" | null;
+}
+
+export interface KnowledgeCaptureRecord {
+  id: number;
+  originType: string;
+  sourceMediaId: number | null;
+  sourceVisitId: number | null;
+  recordingDate: string;
+  sourceKind: string;
+  privacyState: string;
+  privacyFindings: Record<string, boolean> | null;
+  consentState: string | null;
+  targetCorpus: string | null;
+  originalFilename: string | null;
+  rawTranscript?: string | null;
+  cleanedTranscript: string | null;
+  sanitizedTranscript: string | null;
+  structuredDraft: Record<string, unknown> | null;
+  editedDraft: Record<string, unknown> | null;
+  transcriptionStatus: string;
+  analysisStatus: string;
+  approvalState: string;
+  reviewerUserId: number | null;
+  reviewerNotes: string | null;
+  revision: number;
+  analysisModel: string | null;
+  transferStatus: string;
+  lastError: string | null;
+  sourceState: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface KnowledgeCaptureDraftPatch {
+  sourceKind?: string;
+  consentState?: string | null;
+  privacyState?: string;
+  sanitizedTranscript?: string | null;
+  editedDraft?: Record<string, unknown> | null;
+  targetCorpus?: string | null;
+  reviewerNotes?: string | null;
+}
+
+export interface KnowledgeCaptureUpload {
+  base64: string;
+  filename: string;
+  mimeType: string;
+  recordingDate?: string;
+  sourceKind?: string;
+  consentState?: string;
+  targetCorpus?: string;
+}
+
+export interface KnowledgeCaptureSubmitResult extends KnowledgeCaptureRecord {
+  transferStatus: string;
 }
 
 // --- Manager summary types ---
@@ -356,6 +506,7 @@ export interface PendingInvite {
   id: number;
   firstName: string;
   lastName: string;
+  email: string | null;
   role: "manager" | "rep";
   shortCode: string;
   expiresAt: string;
@@ -364,6 +515,279 @@ export interface PendingInvite {
 export interface TeamData {
   users: TeamUser[];
   pendingInvites: PendingInvite[];
+}
+
+// --- Canonical roster and Blitz Campaign types ---
+export type TeamMembershipStatus = "active" | "paused" | "deactivated";
+export type TeamMembershipRole = "leader" | "manager" | "rep";
+
+export interface CurrentTeam {
+  id: number;
+  workspaceId: number;
+  name: string;
+  slug: string;
+  leaderUserId: number | null;
+  status: string;
+}
+
+export interface CurrentTeamResponse {
+  team: CurrentTeam;
+  membership: {
+    id: number;
+    role: TeamMembershipRole;
+    status: TeamMembershipStatus;
+  };
+}
+
+export interface CanonicalTeamMember {
+  id: number;
+  teamId: number;
+  userId: number;
+  role: TeamMembershipRole;
+  status: TeamMembershipStatus;
+  hiredAt: string | null;
+  statusChangedAt: string | null;
+  pausedAt: string | null;
+  deactivatedAt: string | null;
+  statusReason: string | null;
+  username: string;
+  firstName: string | null;
+  lastName: string | null;
+  lastLoginAt: string | null;
+}
+
+export interface TeamMemberStatusEvent {
+  id: number;
+  fromStatus: TeamMembershipStatus | null;
+  toStatus: TeamMembershipStatus;
+  reason: string | null;
+  changedByUserId: number | null;
+  changedAt: string;
+}
+
+export interface TeamMemberUpdateResponse {
+  member: CanonicalTeamMember;
+  statusEvents: TeamMemberStatusEvent[];
+}
+
+export type CampaignStatus =
+  | "draft"
+  | "data_review"
+  | "ready"
+  | "active"
+  | "paused"
+  | "completed"
+  | "archived";
+export type CampaignProductRole = "targeting" | "offer_only";
+export type CampaignTargetingMode = "scored" | "unscored_neutral";
+
+export interface CampaignProductCatalogItem {
+  id: number;
+  code: "hvac" | "solar" | "battery";
+  name: string;
+  category: string;
+  status: string;
+  metadata: Record<string, unknown> | null;
+}
+
+export interface CampaignRegion {
+  id: number;
+  blitzCampaignId: number;
+  regionType: "zip";
+  regionValue: string;
+  stateCode: string | null;
+  countryCode: string | null;
+  createdAt: string;
+}
+
+export interface CampaignProduct {
+  id: number;
+  productId: number;
+  code: "hvac" | "solar" | "battery";
+  name: string;
+  role: CampaignProductRole;
+  weight: number;
+  scoreProfileKey: string | null;
+}
+
+export interface CampaignMember {
+  id: number;
+  teamMembershipId: number;
+  campaignRole: "manager" | "rep";
+  participationStatus: "selected" | "paused" | "removed";
+  userId: number;
+  membershipRole: TeamMembershipRole;
+  membershipStatus: TeamMembershipStatus;
+}
+
+export interface BlitzCampaign {
+  id: number;
+  workspaceId: number;
+  teamId: number;
+  marketSlug: string;
+  name: string;
+  slug: string;
+  objective: string | null;
+  status: CampaignStatus;
+  timezone: string;
+  startDate: string;
+  endDate: string;
+  targetDoorsPerRepDay: number | null;
+  settings: Record<string, unknown> | null;
+  createdByUserId: number | null;
+  activatedAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BlitzCampaignDetail {
+  campaign: BlitzCampaign;
+  regions: CampaignRegion[];
+  products: CampaignProduct[];
+  members: CampaignMember[];
+}
+
+export interface CampaignWritePayload {
+  name: string;
+  objective: string | null;
+  startDate: string;
+  endDate: string;
+  timezone: string;
+  regions: Array<{
+    type: "zip";
+    value: string;
+    stateCode?: string | null;
+    countryCode?: string | null;
+  }>;
+  products: Array<{
+    code: "hvac" | "solar" | "battery";
+    role: CampaignProductRole;
+    weight: number;
+  }>;
+  teamMembershipIds: number[];
+  targetDoorsPerRepDay: number | null;
+  qualificationProfile?: "all_residential" | "detached_residential";
+  marketCity?: string | null;
+  marketStateCode?: string | null;
+  pilotMode?: boolean;
+  targetingMode?: CampaignTargetingMode;
+}
+
+export interface CampaignProductReadiness {
+  productCode: string;
+  profileKey: string;
+  modelVersion: string;
+  approvedForTargeting: boolean;
+  status: "available" | "partial" | "unavailable";
+  sourceVeracity: string[];
+  coverage: number;
+  confidence: "high" | "medium" | "low" | "none";
+  warnings: Array<{ key: string; message: string; acknowledgementRequired: boolean }>;
+  score: number | null;
+  scoreTier: string | null;
+  scoreBreakdown: Record<string, unknown> | null;
+  matchedNeighborhoodCount: number;
+  scoredNeighborhoodCount: number;
+}
+
+export interface CampaignPreview {
+  campaign: BlitzCampaign;
+  matchedZips: string[];
+  missingZips: string[];
+  matchedNeighborhoodCount: number;
+  eligibleNeighborhoodCount: number;
+  estimatedDoors: number;
+  estimatedRepDays: number | null;
+  selectedActiveMemberCount: number;
+  selectedTeamCapacityPerDay: number;
+  perProductReadiness: CampaignProductReadiness[];
+  scoreDistribution: {
+    priority: number;
+    strong: number;
+    backup: number;
+    skip: number;
+    unavailable: number;
+  };
+  warnings: Array<{ key: string; message: string; acknowledgementRequired: boolean }>;
+  blockers: string[];
+  territorySourceState: "territory_not_loaded" | "synthetic" | "verified";
+  targetingMode: CampaignTargetingMode | null;
+  scoresHidden: boolean;
+}
+
+export interface CampaignSummaryCounts {
+  visits: number;
+  doorsVisited: number;
+  conversations: number;
+  callbacks: number;
+  appointmentsBooked: number;
+  bookRate: number;
+  closedWonCount: number;
+  soldValueCents: number;
+}
+
+export interface CampaignSummary {
+  campaign: BlitzCampaign & {
+    currentDay: {
+      today: string;
+      dayNumber: number | null;
+      totalDays: number;
+      daysRemaining: number;
+      state: "upcoming" | "active" | "completed" | "expired";
+    };
+  };
+  context: { workspaceId: number; teamId: number };
+  regions: CampaignRegion[];
+  products: Array<CampaignProduct & { productId: number }>;
+  members: Array<CampaignMember & { username: string; firstName: string | null; lastName: string | null; displayName: string; membershipRole: TeamMembershipRole; membershipStatus: TeamMembershipStatus }>;
+  progress: CampaignSummaryCounts & {
+    targetNeighborhoodCount: number;
+    builtTargetCount: number;
+    estimatedDoors: number;
+    selectedMemberCount: number;
+    attributedVisits: number;
+    bookRateDenominator: string;
+  };
+  byRep: Array<CampaignSummaryCounts & { repUserId: number | null; repName: string }>;
+  byZip: Array<CampaignSummaryCounts & { zip: string }>;
+  byProduct: Array<{
+    productId: number;
+    code: string;
+    name: string;
+    explicitInterestRows: number;
+    visits: number;
+    high: number;
+    medium: number;
+    low: number;
+    unknown: number;
+    results: Record<string, number>;
+  }>;
+  productInterest: { capturedVisitCount: number; notCapturedVisitCount: number; missingDataLabel: string; rows: number };
+  limitations: string[];
+}
+
+export interface CampaignTerritoryNeighborhood {
+  id: number;
+  name: string;
+  city: string;
+  zip: string;
+  county: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  scoreTier: string | null;
+  combinedScore: number | null;
+  targetStatus: string;
+  estimatedKnocks: number;
+  hull: number[][] | null;
+}
+
+export interface CampaignTerritory {
+  campaignId: number;
+  readiness: "ready" | "territory_not_loaded";
+  territorySourceState: "territory_not_loaded" | "synthetic" | "verified";
+  scoresHidden: boolean;
+  neighborhoods: CampaignTerritoryNeighborhood[];
 }
 
 // --- Calendar / Appointments / Availability types ---
@@ -399,6 +823,7 @@ export interface Appointment {
   id: number;
   homeVisitId: number | null;
   homeId: number | null;
+  campaignId?: number | null;
   closerUserId: number | null;
   closerName: string | null;
   closerFirstName: string | null;
@@ -425,6 +850,40 @@ export interface AppointmentConflict {
   reasons: string[];
 }
 
+export interface AppointmentAttribution {
+  setter: { id: number; username: string; firstName: string; lastName: string } | null;
+  appointmentCreator: { id: number; username: string; firstName: string; lastName: string } | null;
+  deal: {
+    id: number;
+    homeId: number | null;
+    originatingVisitId: number | null;
+    originatingAppointmentId: number;
+    status: string;
+    grossValueCents: number;
+    currency: string;
+    closedAt: string;
+  } | null;
+  participants: Array<{
+    userId: number;
+    role: string;
+    assignedAt: string;
+    endedAt: string | null;
+    source: string;
+    user: { id: number; username: string; firstName: string; lastName: string } | null;
+  }>;
+  assignmentEvents: Array<{
+    id: number;
+    fromCloserUserId: number | null;
+    toCloserUserId: number | null;
+    changedByUserId: number | null;
+    reason: string | null;
+    createdAt: string;
+    fromCloser: { username: string; firstName: string; lastName: string } | null;
+    toCloser: { username: string; firstName: string; lastName: string } | null;
+    changedBy: { username: string; firstName: string; lastName: string } | null;
+  }>;
+}
+
 export interface HandoffBrief {
   id: number;
   title: string;
@@ -437,9 +896,30 @@ export interface HandoffBrief {
   createdAt: string;
 }
 
+export type ReturnVisitOutcome =
+  | "closed_won"
+  | "closed_lost"
+  | "follow_up_required"
+  | "rescheduled"
+  | "no_show"
+  | "customer_not_ready"
+  | "not_interested";
+
+export interface ReturnVisitBrief {
+  appointment: Appointment & { sourceNeighborhoodId: number | null };
+  home: (HomeRecord & { createdAt: string; updatedAt: string }) | null;
+  neighborhood: { id: number; name: string } | null;
+  visits: HomeVisit[];
+  appointments: Appointment[];
+  tasks: HomeTask[];
+  media: VisitMedia[];
+  coaching: Array<{ id: number; title: string; body: string; data: Record<string, unknown> | null; createdAt: string }>;
+}
+
 export interface InviteResult {
   inviteId: number;
   username: string;
+  email: string;
   shortCode: string;
   token: string;
   expiresAt: string;
@@ -537,7 +1017,7 @@ export const api = {
     return fetchAPI<Neighborhood[]>(`/neighborhoods${q ? `?${q}` : ""}`);
   },
 
-  getNeighborhood: (id: number) => fetchAPI<Neighborhood & { visits: HomeVisit[]; hull: number[][] | null; zoneColor: string | null; zoneName: string | null }>(`/neighborhoods/${id}`),
+  getNeighborhood: (id: number, campaignId?: number) => fetchAPI<Neighborhood & { visits: HomeVisit[]; hull: number[][] | null; zoneColor: string | null; zoneName: string | null }>(`/neighborhoods/${id}${campaignId ? `?campaignId=${campaignId}` : ""}`),
 
   getMyZones: () => fetchAPI<{ zones: ManagerZone[] }>("/my-zones"),
 
@@ -582,16 +1062,17 @@ export const api = {
   getZips: () => fetchAPI<string[]>("/neighborhoods/meta/zips"),
 
   // Homes / board state
-  getHomes: (params?: { neighborhoodId?: number; status?: string; repName?: string }) => {
+  getHomes: (params?: { neighborhoodId?: number; status?: string; repName?: string; campaignId?: number }) => {
     const qs = new URLSearchParams();
     if (params?.neighborhoodId != null) qs.set("neighborhoodId", String(params.neighborhoodId));
     if (params?.status) qs.set("status", params.status);
     if (params?.repName) qs.set("repName", params.repName);
+    if (params?.campaignId != null) qs.set("campaignId", String(params.campaignId));
     const q = qs.toString();
     return fetchAPI<HomeRecord[]>(`/homes${q ? `?${q}` : ""}`);
   },
 
-  getHome: (id: number) => fetchAPI<HomeDetail>(`/homes/${id}`),
+  getHome: (id: number, campaignId?: number) => fetchAPI<HomeDetail>(`/homes/${id}${campaignId ? `?campaignId=${campaignId}` : ""}`),
 
   // Routes
   getRoutes: (startDate: string, endDate?: string) => {
@@ -613,22 +1094,34 @@ export const api = {
     }),
 
   // Visits
-  getVisits: (neighborhoodId?: number) => {
-    const qs = neighborhoodId ? `?neighborhoodId=${neighborhoodId}` : "";
-    return fetchAPI<HomeVisit[]>(`/visits${qs}`);
+  getVisits: (neighborhoodId?: number, campaignId?: number) => {
+    const qs = new URLSearchParams();
+    if (neighborhoodId) qs.set("neighborhoodId", String(neighborhoodId));
+    if (campaignId) qs.set("campaignId", String(campaignId));
+    const query = qs.toString();
+    return fetchAPI<HomeVisit[]>(`/visits${query ? `?${query}` : ""}`);
   },
 
   getVisitDetail: (id: number) => fetchAPI<VisitDetail>(`/visits/${id}`),
 
-  createVisit: (data: Partial<HomeVisit> & { neighborhoodId: number }) =>
+  createVisit: (data: Partial<HomeVisit> & {
+    neighborhoodId: number;
+    homeId?: number;
+    campaignId?: number;
+    appointmentId?: number;
+    outcomeNotes?: string;
+    dealValueCents?: number;
+    rescheduleTo?: string;
+    productInterests?: VisitProductInterestInput[];
+  }) =>
     fetchAPI<HomeVisit>("/visits", {
       method: "POST",
       body: JSON.stringify(data),
     }),
 
-  updateVisit: (id: number, data: Partial<HomeVisit>) =>
-    fetchAPI<HomeVisit>(`/visits/${id}`, {
-      method: "PUT",
+  updateVisit: (id: number, data: Partial<HomeVisit> & { reason?: string | null }) =>
+    fetchAPI<{ visit: HomeVisit; revised: boolean; changedFields: string[] }>(`/visits/${id}`, {
+      method: "PATCH",
       body: JSON.stringify(data),
     }),
 
@@ -666,11 +1159,19 @@ export const api = {
       body: JSON.stringify(data),
     }),
 
+  // Manager home status correction. Clearing status returns to visit-derived state.
+  setHomeStatusOverride: (id: number, data: { status: string | null; reason?: string }) =>
+    fetchAPI<{ home: { id: number; statusOverride: string | null; statusOverrideAt: string | null; statusOverrideByUserId: number | null; statusOverrideReason: string | null; derivedStatus: string } }>(`/manager/homes/${id}/status-override`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+
   // Manager summary
-  getManagerSummary: (params?: { since?: string; repName?: string }) => {
+  getManagerSummary: (params?: { since?: string; repName?: string; campaignId?: number }) => {
     const qs = new URLSearchParams();
     if (params?.since) qs.set("since", params.since);
     if (params?.repName) qs.set("repName", params.repName);
+    if (params?.campaignId != null) qs.set("campaignId", String(params.campaignId));
     const q = qs.toString();
     return fetchAPI<ManagerSummary>(`/manager/summary${q ? `?${q}` : ""}`);
   },
@@ -755,7 +1256,7 @@ export const api = {
       body: JSON.stringify(data),
     }),
 
-  createInvite: (data: { firstName: string; lastName: string; role: "manager" | "rep" }) =>
+  createInvite: (data: { firstName: string; lastName: string; email: string; role: "manager" | "rep" }) =>
     fetchAPI<InviteResult>("/manager/invites", {
       method: "POST",
       body: JSON.stringify(data),
@@ -769,6 +1270,88 @@ export const api = {
   revokeInvite: (inviteId: number) =>
     fetchAPI<void>(`/manager/invites/${inviteId}`, { method: "DELETE" }),
 
+  // --- Canonical team / Blitz Campaign Builder ---
+  getCurrentTeam: () => fetchAPI<CurrentTeamResponse>("/teams/current"),
+
+  getCanonicalTeamMembers: (teamId: number) =>
+    fetchAPI<{ members: CanonicalTeamMember[] }>(`/teams/${teamId}/members`),
+
+  updateCanonicalTeamMember: (
+    teamId: number,
+    teamMembershipId: number,
+    data: { status?: TeamMembershipStatus; role?: TeamMembershipRole; reason?: string },
+  ) =>
+    fetchAPI<TeamMemberUpdateResponse>(`/teams/${teamId}/members/${teamMembershipId}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+
+  getProducts: () =>
+    fetchAPI<{ products: CampaignProductCatalogItem[] }>("/products"),
+
+  getCampaigns: () =>
+    fetchAPI<{ campaigns: BlitzCampaign[] }>("/blitz-campaigns"),
+
+  getActiveCampaign: () =>
+    fetchAPI<{ campaigns: BlitzCampaign[]; campaign: BlitzCampaign | null }>("/blitz-campaigns/active"),
+
+  getCampaign: (id: number) =>
+    fetchAPI<{ campaign: BlitzCampaignDetail }>(`/blitz-campaigns/${id}`),
+
+  createCampaign: (data: CampaignWritePayload) =>
+    fetchAPI<{ campaign: BlitzCampaignDetail }>("/blitz-campaigns", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  updateCampaign: (id: number, data: Partial<CampaignWritePayload>) =>
+    fetchAPI<{ campaign: BlitzCampaignDetail }>(`/blitz-campaigns/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+
+  previewCampaign: (id: number) =>
+    fetchAPI<{ preview: CampaignPreview }>(`/blitz-campaigns/${id}/preview`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  buildCampaignTargets: (id: number) =>
+    fetchAPI<{ result: { campaignId: number; builtTargetCount: number } }>(`/blitz-campaigns/${id}/build-targets`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  activateCampaign: (id: number, acknowledgedWarningKeys: string[]) =>
+    fetchAPI<{ campaign: BlitzCampaign }>(`/blitz-campaigns/${id}/activate`, {
+      method: "POST",
+      body: JSON.stringify({ acknowledgedWarningKeys }),
+    }),
+
+  releasePilotCampaign: (id: number, reason: string) =>
+    fetchAPI<{ campaign: BlitzCampaign }>(`/blitz-campaigns/${id}/release-pilot`, {
+      method: "POST",
+      body: JSON.stringify({ acknowledgement: { kind: "pilot_release", accepted: true, reason } }),
+    }),
+
+  pauseCampaign: (id: number) =>
+    fetchAPI<{ campaign: BlitzCampaign }>(`/blitz-campaigns/${id}/pause`, { method: "POST", body: JSON.stringify({}) }),
+
+  completeCampaign: (id: number) =>
+    fetchAPI<{ campaign: BlitzCampaign }>(`/blitz-campaigns/${id}/complete`, { method: "POST", body: JSON.stringify({}) }),
+
+  getCampaignTerritory: (id: number) =>
+    fetchAPI<{ territory: CampaignTerritory }>(`/blitz-campaigns/${id}/territory`),
+
+  getCampaignZones: (id: number) =>
+    fetchAPI<{ zones: ManagerZone[] }>(`/blitz-campaigns/${id}/zones`),
+
+  getCampaignRoutes: (id: number) =>
+    fetchAPI<{ routes: RoutePlan[] }>(`/blitz-campaigns/${id}/routes`),
+
+  getCampaignSummary: (id: number) =>
+    fetchAPI<{ summary: CampaignSummary }>(`/blitz-campaigns/${id}/summary`),
+
   // --- Calendar: Appointments ---
   getAppointments: (params?: {
     closerUserId?: number;
@@ -776,6 +1359,7 @@ export const api = {
     from?: string;
     to?: string;
     scope?: "mine" | "team";
+    campaignId?: number;
   }) => {
     const qs = new URLSearchParams();
     if (params?.closerUserId != null) qs.set("closerUserId", String(params.closerUserId));
@@ -783,14 +1367,21 @@ export const api = {
     if (params?.from) qs.set("from", params.from);
     if (params?.to) qs.set("to", params.to);
     if (params?.scope) qs.set("scope", params.scope);
+    if (params?.campaignId != null) qs.set("campaignId", String(params.campaignId));
     const q = qs.toString();
     return fetchAPI<Appointment[]>(`/appointments${q ? `?${q}` : ""}`);
   },
 
   getAppointment: (id: number) => fetchAPI<Appointment>(`/appointments/${id}`),
 
+  getAppointmentAttribution: (id: number) =>
+    fetchAPI<AppointmentAttribution>(`/appointments/${id}/attribution`),
+
   getHandoffBrief: (appointmentId: number) =>
     fetchAPI<HandoffBrief | null>(`/appointments/${appointmentId}/handoff`),
+
+  getReturnVisitBrief: (appointmentId: number) =>
+    fetchAPI<ReturnVisitBrief>(`/appointments/${appointmentId}/brief`),
 
   createAppointment: (data: {
     homeVisitId: number;
@@ -824,6 +1415,7 @@ export const api = {
        * auto-creates a new scheduled appointment row and links it back.
        */
       rescheduleTo?: string;
+      assignmentReason?: string | null;
     },
   ) =>
     fetchAPI<{
@@ -878,11 +1470,13 @@ export const api = {
     status?: "open" | "completed" | "all";
     stage?: "site_survey" | "installation";
     closerUserId?: number;
+    campaignId?: number;
   }) => {
     const qs = new URLSearchParams();
     if (params?.status) qs.set("status", params.status);
     if (params?.stage) qs.set("stage", params.stage);
     if (params?.closerUserId != null) qs.set("closerUserId", String(params.closerUserId));
+    if (params?.campaignId != null) qs.set("campaignId", String(params.campaignId));
     const q = qs.toString();
     return fetchAPI<{ jobs: Job[] }>(`/jobs${q ? `?${q}` : ""}`);
   },
@@ -908,4 +1502,15 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(data),
     }),
+
+  listKnowledgeCaptures: () => fetchAPI<KnowledgeCaptureRecord[]>("/knowledge-captures"),
+  promoteKnowledgeCaptureFromMedia: (mediaId: number, data: { sourceKind: string; consentState?: string | null; sanitizedTranscript?: string | null; targetCorpus: string }) => fetchAPI<KnowledgeCaptureRecord>(`/knowledge-captures/from-media/${mediaId}`, { method: "POST", body: JSON.stringify(data) }),
+  getKnowledgeCapture: (id: number) => fetchAPI<KnowledgeCaptureRecord>(`/knowledge-captures/${id}`),
+  uploadKnowledgeCapture: (data: KnowledgeCaptureUpload) => fetchAPI<KnowledgeCaptureRecord>("/knowledge-captures/upload", { method: "POST", body: JSON.stringify(data) }),
+  updateKnowledgeDraft: (id: number, data: KnowledgeCaptureDraftPatch) => fetchAPI<KnowledgeCaptureRecord>(`/knowledge-captures/${id}/draft`, { method: "PATCH", body: JSON.stringify(data) }),
+  submitKnowledgeCapture: (id: number, data: KnowledgeCaptureDraftPatch = {}) => fetchAPI<KnowledgeCaptureSubmitResult>(`/knowledge-captures/${id}/submit`, { method: "POST", body: JSON.stringify(data) }),
+  approveKnowledgeCapture: (id: number, reviewerNotes?: string) => fetchAPI<KnowledgeCaptureRecord>(`/knowledge-captures/${id}/approve`, { method: "POST", body: JSON.stringify({ reviewerNotes }) }),
+  rejectKnowledgeCapture: (id: number, reviewerNotes?: string) => fetchAPI<KnowledgeCaptureRecord>(`/knowledge-captures/${id}/reject`, { method: "POST", body: JSON.stringify({ reviewerNotes }) }),
+  retryKnowledgeAnalysis: (id: number) => fetchAPI<{ id: number; status: string }>(`/knowledge-captures/${id}/retry-analysis`, { method: "POST", body: JSON.stringify({}) }),
+  retryKnowledgeTransfer: (id: number) => fetchAPI<{ id: number; transferStatus: string }>(`/knowledge-captures/${id}/retry-transfer`, { method: "POST", body: JSON.stringify({}) }),
 };

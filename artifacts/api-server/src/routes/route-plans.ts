@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, and, gte, lte, desc, notInArray, sql, isNotNull } from "drizzle-orm";
+import { eq, and, gte, lte, desc, notInArray, sql, isNotNull, isNull } from "drizzle-orm";
 import {
   db,
   neighborhoodsTable,
@@ -24,7 +24,7 @@ router.get("/routes", async (req, res): Promise<void> => {
   const endDate = req.query.endDate as string;
   const repName = req.repName ?? (req.query.repName as string) ?? "rep";
 
-  const conditions = [eq(routePlansTable.repName, repName)];
+  const conditions = [eq(routePlansTable.repName, repName), isNull(routePlansTable.blitzCampaignId)];
   if (startDate) conditions.push(gte(routePlansTable.routeDate, startDate));
 
   const plans = await db
@@ -85,7 +85,9 @@ router.post("/routes/generate", async (req, res): Promise<void> => {
   // Neighborhoods already assigned to existing route plans (dedup across calls)
   const alreadyAssigned = await db
     .selectDistinct({ id: routePlanNeighborhoodsTable.neighborhoodId })
-    .from(routePlanNeighborhoodsTable);
+    .from(routePlanNeighborhoodsTable)
+    .innerJoin(routePlansTable, eq(routePlanNeighborhoodsTable.routePlanId, routePlansTable.id))
+    .where(isNull(routePlansTable.blitzCampaignId));
 
   const assignedIds = alreadyAssigned.map((r: { id: number }) => r.id);
 
@@ -228,6 +230,7 @@ router.post("/routes/generate", async (req, res): Promise<void> => {
         and(
           eq(routePlansTable.repName, repName),
           eq(routePlansTable.routeDate, dateStr),
+          isNull(routePlansTable.blitzCampaignId),
         ),
       );
 
@@ -316,7 +319,7 @@ router.put("/routes/:id/status", async (req, res): Promise<void> => {
   const [updated] = await db
     .update(routePlansTable)
     .set({ status })
-    .where(eq(routePlansTable.id, id))
+    .where(and(eq(routePlansTable.id, id), isNull(routePlansTable.blitzCampaignId)))
     .returning();
 
   if (!updated) {

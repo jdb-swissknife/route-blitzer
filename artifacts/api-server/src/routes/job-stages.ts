@@ -53,6 +53,18 @@ export async function createJobStageForAppointment(params: {
   dealValueCents?: number;
 }): Promise<{ id: number } | null> {
   try {
+    const [existing] = await db
+      .select({ id: jobStagesTable.id })
+      .from(jobStagesTable)
+      .where(
+        and(
+          eq(jobStagesTable.appointmentId, params.appointmentId),
+          eq(jobStagesTable.stageType, params.stageType),
+        ),
+      )
+      .limit(1);
+    if (existing) return existing;
+
     const [row] = await db
       .insert(jobStagesTable)
       .values({
@@ -93,6 +105,8 @@ const ListJobsQuery = z.object({
   stage: z.enum(STAGE_TYPES).optional(),
   /** Reps always see their own; managers can pass closerUserId to filter. */
   closerUserId: z.coerce.number().int().positive().optional(),
+  /** Limit jobs to appointments attributed to a specific blitz campaign. */
+  campaignId: z.coerce.number().int().positive().optional(),
 });
 
 router.get("/jobs", async (req, res): Promise<void> => {
@@ -106,6 +120,9 @@ router.get("/jobs", async (req, res): Promise<void> => {
 
   // Base query: closed-won appointments with closer + home info.
   const conditions: SQL[] = [eq(appointmentsTable.status, "closed_won")];
+  if (parsed.data.campaignId) {
+    conditions.push(eq(homeVisitsTable.blitzCampaignId, parsed.data.campaignId));
+  }
 
   // Reps see only their own jobs; managers see all (optional closerUserId filter).
   if (!isManager && req.userId) {

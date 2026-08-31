@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { deriveVisitWorkflow, normalizeAddress } from "../src/lib/home-state";
+import { deriveVisitWorkflow, normalizeAddress, rederiveHomeState } from "../src/lib/home-state";
 
 describe("home-state workflow", () => {
   it("normalizes addresses for home identity", () => {
@@ -79,5 +79,11 @@ describe("home-state workflow", () => {
     assert.equal(result.currentStatus, "not_interested");
     assert.equal(result.bookedForAt, null);
     assert.equal(result.taskToCreate, null);
+  });
+
+  it("keeps a home neutral until a real visit outcome exists", () => {
+    const result = rederiveHomeState([]);
+    assert.equal(result.currentStatus, "unreviewed");
+    assert.equal(result.lastVisitedAt, null);
   });
 });

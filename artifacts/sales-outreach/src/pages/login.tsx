@@ -2,10 +2,17 @@ import { useState } from "react";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { MapPin, LogIn } from "lucide-react";
 import { login, useSession } from "@/lib/use-session";
+import { marketConfig } from "@workspace/market-config";
 
 export default function LoginPage() {
   const [, setLocation] = useLocation();
@@ -25,7 +32,11 @@ export default function LoginPage() {
       // Using wouter's setLocation here would NOT work -- App owns a separate
       // useSession instance and would not see this component's state update.
       // Same trick Layout.tsx uses on logout.
-      const target = session.mustReset ? "/change-password" : "/";
+      const target = session.mustReset
+        ? "/change-password"
+        : marketConfig.app.defaultCampaignId
+          ? "/toledo-territory"
+          : "/campaigns";
       window.location.assign(target);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign in failed");
@@ -39,7 +50,7 @@ export default function LoginPage() {
         <CardHeader>
           <div className="flex items-center gap-2">
             <MapPin className="h-6 w-6 text-emerald-600" />
-            <CardTitle>Route Blitzer</CardTitle>
+            <CardTitle>{marketConfig.app.productName}</CardTitle>
           </div>
           <CardDescription>Sign in to continue</CardDescription>
         </CardHeader>

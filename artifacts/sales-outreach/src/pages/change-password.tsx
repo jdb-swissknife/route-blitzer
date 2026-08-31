@@ -2,10 +2,17 @@ import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { MapPin, Lock, Loader2 } from "lucide-react";
 import { changePassword, useSession } from "@/lib/use-session";
+import { marketConfig } from "@workspace/market-config";
 
 export default function ChangePasswordPage() {
   const [, setLocation] = useLocation();
@@ -39,13 +46,16 @@ export default function ChangePasswordPage() {
 
     setSubmitting(true);
     try {
-      const currentPw = session?.mustReset === true ? undefined : currentPassword;
+      const currentPw =
+        session?.mustReset === true ? undefined : currentPassword;
       await changePassword(currentPw, newPassword);
       // Hard-navigate so App.tsx's useSession re-initializes from the cookie
       // and reflects the new mustReset=false state.
       window.location.assign("/");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to change password.");
+      setError(
+        err instanceof Error ? err.message : "Failed to change password.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -67,7 +77,7 @@ export default function ChangePasswordPage() {
         <CardHeader>
           <div className="flex items-center gap-2">
             <MapPin className="h-6 w-6 text-emerald-600" />
-            <CardTitle>Route Blitzer</CardTitle>
+            <CardTitle>{marketConfig.app.productName}</CardTitle>
           </div>
           <CardDescription>
             {mustReset

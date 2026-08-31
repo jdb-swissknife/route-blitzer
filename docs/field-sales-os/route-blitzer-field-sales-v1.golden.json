@@ -1,0 +1,178 @@
+{
+  "contract_version": "route_blitzer_field_sales.v1",
+  "source_system": "route_blitzer",
+  "source_environment": "isolated-synthetic",
+  "source_version": "synthetic-route-blitzer.s50.v1",
+  "workspace_ref": "workspace:101",
+  "team_ref": "team:202",
+  "generated_at": "2026-08-17T23:59:00Z",
+  "data_as_of": "2026-08-17T22:00:00Z",
+  "requested_window": {
+    "from": "2026-08-02T00:00:01Z",
+    "to": "2026-08-17T23:59:59Z"
+  },
+  "completeness": "complete",
+  "next_cursor": null,
+  "continuation": {
+    "supported": false,
+    "truncated_collections": [],
+    "retry_with_limit_at_most": 500
+  },
+  "members": [
+    {
+      "route_blitzer_member_ref": "membership:303",
+      "route_blitzer_user_ref": "user:403",
+      "mapped_mindvault_member_ref": null,
+      "role": "rep",
+      "status": "active",
+      "effective_from": "2026-08-01T00:00:00Z",
+      "effective_to": null,
+      "source_state": "source_observed",
+      "correction": { "identity": "membership:303:revision:1", "revision": 1, "status": "original", "observed_at": "2026-08-01T00:00:00Z" },
+      "authoritative_source": { "source_system": "route_blitzer", "source_record_id": "membership:303", "url": "http://127.0.0.1:18099/teams/202/members/303" }
+    },
+    {
+      "route_blitzer_member_ref": "membership:304",
+      "route_blitzer_user_ref": "user:404",
+      "mapped_mindvault_member_ref": null,
+      "role": "rep",
+      "status": "active",
+      "effective_from": "2026-08-01T00:00:00Z",
+      "effective_to": null,
+      "source_state": "source_observed",
+      "correction": { "identity": "membership:304:revision:1", "revision": 1, "status": "original", "observed_at": "2026-08-01T00:00:00Z" },
+      "authoritative_source": { "source_system": "route_blitzer", "source_record_id": "membership:304", "url": "http://127.0.0.1:18099/teams/202/members/304" }
+    }
+  ],
+  "campaign_facts": [
+    {
+      "campaign_ref": "campaign:501",
+      "campaign_name": "S50 synthetic field campaign",
+      "status": "active",
+      "reporting": { "start": "2026-08-03", "end": "2026-08-21", "timezone": "UTC" },
+      "approved_product_refs": [{ "code": "synthetic-service", "role": "targeting", "weight": 100 }],
+      "territory_refs": [{ "type": "synthetic_region", "value": "s50-region", "state_code": "ZZ" }],
+      "market": { "city": "Synthetic City", "state_code": "ZZ" },
+      "readiness": { "pilot_mode": true, "territory_source_state": "synthetic", "scores_hidden": true, "route_ordering": "neutral", "targeting_mode": "unscored_neutral", "built_target_count": 1 },
+      "target_doors_per_rep_day": 10,
+      "selected_member_count": 2,
+      "capacity_member_refs": ["membership:303", "membership:304"],
+      "excluded_capacity_member_refs": [],
+      "workable_dates": ["2026-08-10", "2026-08-11", "2026-08-12", "2026-08-13", "2026-08-14", "2026-08-17", "2026-08-18", "2026-08-19", "2026-08-20", "2026-08-21"],
+      "planned_units": 100,
+      "observed_units": 13,
+      "capacity_per_day": 20,
+      "source_freshness": "2026-08-17T22:00:00Z",
+      "source_state": "source_observed",
+      "correction": { "identity": "campaign:501:revision:1", "revision": 1, "status": "original", "observed_at": "2026-08-17T22:00:00Z" },
+      "authoritative_source": { "source_system": "route_blitzer", "source_record_id": "campaign:501", "url": "http://127.0.0.1:18099/blitz-campaigns/501" }
+    }
+  ],
+  "routes_summary": [
+    {
+      "route_ref": "route:601",
+      "campaign_ref": "campaign:501",
+      "territory_ref": null,
+      "member_ref": "membership:303",
+      "route_date": "2026-08-17",
+      "status": "completed",
+      "planned_stop_count": 1,
+      "completion_summary": { "planned_doors": 10 },
+      "freshness": "2026-08-17T08:00:00Z",
+      "source_state": "source_observed",
+      "correction": { "identity": "route:601:revision:1", "revision": 1, "status": "original", "observed_at": "2026-08-17T08:00:00Z" },
+      "authoritative_source": { "source_system": "route_blitzer", "source_record_id": "route:601", "url": "http://127.0.0.1:18099/blitz-campaigns/501/routes/601" }
+    }
+  ],
+  "visit_facts": [
+    {
+      "visit_ref": "visit:701",
+      "member_ref": "membership:303",
+      "campaign_ref": "campaign:501",
+      "neighborhood_ref": "neighborhood:801",
+      "observed_at": "2026-08-16T12:00:00Z",
+      "normalized_outcome": "book",
+      "callback_at": null,
+      "appointment_ref": "appointment:901",
+      "approved_product_disposition": null,
+      "source_state": "source_observed",
+      "correction": { "identity": "visit:701:revision:2", "revision": 2, "status": "corrected", "observed_at": "2026-08-17T09:00:00Z" },
+      "authoritative_source": { "source_system": "route_blitzer", "source_record_id": "visit:701", "url": "http://127.0.0.1:18099/visits/701" }
+    },
+    {
+      "visit_ref": "visit:702",
+      "member_ref": "membership:303",
+      "campaign_ref": "campaign:501",
+      "neighborhood_ref": "neighborhood:801",
+      "observed_at": "2026-08-17T10:00:00Z",
+      "normalized_outcome": "callback",
+      "callback_at": "2026-08-19T14:00:00Z",
+      "appointment_ref": null,
+      "approved_product_disposition": null,
+      "source_state": "source_observed",
+      "correction": { "identity": "visit:702:revision:1", "revision": 1, "status": "original", "observed_at": "2026-08-17T10:00:00Z" },
+      "authoritative_source": { "source_system": "route_blitzer", "source_record_id": "visit:702", "url": "http://127.0.0.1:18099/visits/702" }
+    }
+  ],
+  "appointment_facts": [
+    {
+      "appointment_ref": "appointment:901",
+      "originating_visit_ref": "visit:701",
+      "setter_member_ref": "membership:303",
+      "closer_member_ref": "membership:304",
+      "handoff_acceptance_state": "accepted",
+      "handoff_preparation_state": "complete",
+      "state": "closed_won",
+      "scheduled_at": "2026-08-17T15:00:00Z",
+      "completed_at": "2026-08-17T17:00:00Z",
+      "closed_won_value_cents": 120000,
+      "observed_at": "2026-08-17T17:00:00Z",
+      "deal_ref": "deal:1001",
+      "source_state": "source_observed",
+      "correction": { "identity": "appointment:901:revision:2", "revision": 2, "status": "corrected", "observed_at": "2026-08-17T17:00:00Z" },
+      "authoritative_source": { "source_system": "route_blitzer", "source_record_id": "appointment:901", "url": "http://127.0.0.1:18099/appointments/901" }
+    }
+  ],
+  "attribution_facts": [
+    {
+      "appointment_ref": "appointment:901",
+      "setter_member_ref": "membership:303",
+      "closer_member_ref": "membership:304",
+      "deal_ref": "deal:1001",
+      "setter_preserved_through_close": true,
+      "closer_preserved_through_close": true,
+      "source_state": "source_observed",
+      "correction": { "identity": "appointment:901:revision:2", "revision": 2, "status": "corrected", "observed_at": "2026-08-17T17:00:00Z" },
+      "authoritative_source": { "source_system": "route_blitzer", "source_record_id": "appointment:901", "url": "http://127.0.0.1:18099/appointments/901" }
+    }
+  ],
+  "deal_facts": [
+    {
+      "deal_ref": "deal:1001",
+      "appointment_ref": "appointment:901",
+      "lifecycle_state": "closed_won",
+      "gross_value_cents": 120000,
+      "closed_at": "2026-08-17T17:00:00Z",
+      "source_state": "source_observed",
+      "correction": { "identity": "deal:1001:revision:1", "revision": 1, "status": "original", "observed_at": "2026-08-17T17:00:00Z" },
+      "authoritative_source": { "source_system": "route_blitzer", "source_record_id": "deal:1001", "url": "http://127.0.0.1:18099/appointments/901/attribution" }
+    }
+  ],
+  "job_stage_facts": [
+    {
+      "job_stage_ref": "job-stage:1101",
+      "appointment_ref": "appointment:901",
+      "owner_member_ref": "membership:304",
+      "stage": "site_survey",
+      "state": "scheduled",
+      "scheduled_at": "2026-08-20T15:00:00Z",
+      "completed_at": null,
+      "outcome": null,
+      "source_state": "source_observed",
+      "correction": { "identity": "job-stage:1101:revision:1", "revision": 1, "status": "original", "observed_at": "2026-08-17T17:00:00Z" },
+      "authoritative_source": { "source_system": "route_blitzer", "source_record_id": "job-stage:1101", "url": "http://127.0.0.1:18099/jobs/901" }
+    }
+  ],
+  "authoritative_report": { "source_system": "route_blitzer", "source_record_id": "report:workspace:101:team:202", "url": "http://127.0.0.1:18099/manager" },
+  "excluded_fields": ["addresses", "credentials", "home_records", "homeowner_contact", "maps", "media", "notes", "recordings", "route_geometry", "transcripts"]
+}

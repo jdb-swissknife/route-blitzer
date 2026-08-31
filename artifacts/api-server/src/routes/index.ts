@@ -17,7 +17,11 @@ import neighborhoodAssignmentsRouter from "./neighborhood-assignments";
 import availabilityRouter from "./availability";
 import appointmentsRouter from "./appointments";
 import jobStagesRouter from "./job-stages";
-import { requireAuth } from "../middlewares/local-auth";
+import teamsRouter from "./teams";
+import blitzCampaignsRouter from "./blitz-campaigns";
+import mindVaultIntegrationRouter from "./mindvault-integration";
+import knowledgeCapturesRouter from "./knowledge-captures";
+import { requireActiveOperationalMembership, requireAuth } from "../middlewares/local-auth";
 
 const router: IRouter = Router();
 
@@ -28,11 +32,16 @@ router.use(coachRouter);
 // Agent API surface (API-key auth applied inside agent router)
 router.use(agentRouter);
 
+// Dedicated server-to-server connector. Its own middleware runs before the
+// browser session guard and never reuses rep/manager or agent credentials.
+router.use(mindVaultIntegrationRouter);
+
 // Auth routes (requireAuth applied inside for /auth/me)
 router.use(authRouter);
 
 // All app routes below require a valid session
 router.use(requireAuth);
+router.use(requireActiveOperationalMembership);
 router.use(suggestionsRouter);
 router.use(neighborhoodsRouter);
 router.use(routePlansRouter);
@@ -47,5 +56,8 @@ router.use(managerRouter);
 router.use(availabilityRouter);
 router.use(appointmentsRouter);
 router.use(jobStagesRouter);
+router.use(teamsRouter);
+router.use(blitzCampaignsRouter);
+router.use(knowledgeCapturesRouter);
 
 export default router;

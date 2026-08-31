@@ -4,12 +4,20 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "hello": "tsx ./src/hello.ts",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "geocode": "tsx ./src/geocode-businesses.ts",
-    "parcel-pilot": "tsx ./src/parcel-subdivision-pilot.ts",
+    "altoona:building-footprints": "tsx ./src/import-altoona-building-footprints.ts",
+    "altoona:detached-import": "tsx ./src/import-altoona-detached-residential.ts",
     "dekalb-hvac": "tsx ./src/dekalb-hvac/run.ts --all",
-    "seed:test-zones": "tsx ./src/seed-test-zones.ts"
+    "geocode": "tsx ./src/geocode-businesses.ts",
+    "hello": "tsx ./src/hello.ts",
+    "market:scaffold": "tsx ./src/create-market-scaffold.ts",
+    "parcel-pilot": "tsx ./src/parcel-subdivision-pilot.ts",
+    "s35:browser": "tsx ./src/s35-toledo-solar-acceptance.ts",
+    "s60:browser": "tsx ./src/s60-map-quality-acceptance.ts",
+    "s61:jank": "tsx ./src/s61-jank-hunt.ts",
+    "s62:mnmap": "tsx ./src/s62-mn-map-qa.ts",
+    "s63:fullscreen-map": "tsx ./src/s63-fullscreen-map-default-acceptance.ts",
+    "seed:test-zones": "tsx ./src/seed-test-zones.ts",
+    "typecheck": "pnpm --filter @workspace/market-config run build && tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
     "@types/node": "catalog:",
@@ -17,6 +25,7 @@
   },
   "dependencies": {
     "@workspace/db": "workspace:*",
-    "drizzle-orm": "catalog:"
+    "drizzle-orm": "catalog:",
+    "@workspace/market-config": "workspace:*"
   }
 }

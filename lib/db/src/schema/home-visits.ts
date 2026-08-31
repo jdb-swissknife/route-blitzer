@@ -1,9 +1,11 @@
-import { pgTable, text, serial, timestamp, integer, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, integer, boolean, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { neighborhoodsTable } from "./neighborhoods";
 import { homesTable } from "./homes";
 import { usersTable } from "./users";
+import { blitzCampaignsTable } from "./blitz-campaigns";
 
 export const homeVisitsTable = pgTable("home_visits", {
   id: serial("id").primaryKey(),
@@ -12,6 +14,12 @@ export const homeVisitsTable = pgTable("home_visits", {
   /** Single rep MVP: just a label, no auth */
   repName: text("rep_name"),
   repUserId: integer("rep_user_id").references(() => usersTable.id, { onDelete: "set null" }),
+  /** Nullable: only new visits with defensible server campaign context are attributed. */
+  blitzCampaignId: integer("blitz_campaign_id").references(() => blitzCampaignsTable.id, { onDelete: "set null" }),
+  /** Client-generated retry key; nullable for historical rows. */
+  clientRequestId: text("client_request_id"),
+  /** Optional appointment being completed; the original booking remains a separate row. */
+  appointmentId: integer("appointment_id"),
   streetAddress: text("street_address"),
   visitedAt: timestamp("visited_at", { withTimezone: true }).notNull().defaultNow(),
   /** not_home | callback | book | not_interested */
@@ -29,10 +37,24 @@ export const homeVisitsTable = pgTable("home_visits", {
   /** yes | no | unknown - confirmed at the door, never assumed from data */
   heareEligible: text("heare_eligible").default("unknown"),
   financingStatus: text("financing_status"),
+  productContext: text("product_context"),
+  solarDisposition: text("solar_disposition"),
+  /** Optional contact observation for a not-home visit. */
+  doorContactObservation: text("door_contact_observation"),
+  /** Optional pitch-progress detail for a not-interested visit. */
+  solarPitchStatus: text("solar_pitch_status"),
+  homeownerStatus: text("homeowner_status"),
+  hoaStatus: text("hoa_status"),
+  financingReadiness: text("financing_readiness"),
+  shadeConcern: text("shade_concern"),
+  propertyType: text("property_type"),
   nextActionDate: timestamp("next_action_date", { withTimezone: true }),
   notes: text("notes"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [
+  index("home_visits_blitz_campaign_idx").on(t.blitzCampaignId, t.visitedAt),
+  uniqueIndex("home_visits_client_request_uq").on(t.clientRequestId).where(sql`${t.clientRequestId} IS NOT NULL`),
+]);
 
 export const insertHomeVisitSchema = createInsertSchema(homeVisitsTable).omit({ id: true, createdAt: true });
 export type InsertHomeVisit = z.infer<typeof insertHomeVisitSchema>;

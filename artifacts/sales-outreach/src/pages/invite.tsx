@@ -2,10 +2,17 @@ import { useEffect, useState } from "react";
 import { useLocation, useParams } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { MapPin, UserPlus, Loader2 } from "lucide-react";
 import { getInvite, redeemInvite, useSession } from "@/lib/use-session";
+import { marketConfig } from "@workspace/market-config";
 
 export default function InvitePage() {
   const { tokenOrCode } = useParams<{ tokenOrCode: string }>();
@@ -37,7 +44,9 @@ export default function InvitePage() {
         setLoading(false);
       })
       .catch((err) => {
-        setFetchError(err instanceof Error ? err.message : "Invite invalid or expired.");
+        setFetchError(
+          err instanceof Error ? err.message : "Invite invalid or expired.",
+        );
         setLoading(false);
       });
   }, [tokenOrCode]);
@@ -62,7 +71,9 @@ export default function InvitePage() {
       // (refresh() only updates THIS component's instance; App owns another.)
       window.location.assign("/");
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : "Failed to redeem invite.");
+      setSubmitError(
+        err instanceof Error ? err.message : "Failed to redeem invite.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -81,11 +92,14 @@ export default function InvitePage() {
       <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
         <Card className="w-full max-w-md">
           <CardHeader>
-            <CardTitle className="text-red-600">Invite invalid or expired</CardTitle>
+            <CardTitle className="text-red-600">
+              Invite invalid or expired
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-sm text-slate-600">
-              {fetchError ?? "This invite link is not valid or has already been used."}
+              {fetchError ??
+                "This invite link is not valid or has already been used."}
             </p>
             <Button
               variant="outline"
@@ -106,11 +120,11 @@ export default function InvitePage() {
         <CardHeader>
           <div className="flex items-center gap-2">
             <MapPin className="h-6 w-6 text-emerald-600" />
-            <CardTitle>Route Blitzer</CardTitle>
+            <CardTitle>{marketConfig.app.productName}</CardTitle>
           </div>
           <CardDescription>
-            Welcome, {inviteData.firstName} {inviteData.lastName}. Set your password to
-            continue.
+            Welcome, {inviteData.firstName} {inviteData.lastName}. Set your
+            password to continue.
           </CardDescription>
         </CardHeader>
         <CardContent>

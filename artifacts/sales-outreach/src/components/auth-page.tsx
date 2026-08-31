@@ -1,4 +1,5 @@
 import { MapPin } from "lucide-react";
+import { marketConfig } from "@workspace/market-config";
 
 /**
  * Branded wrapper for Clerk sign-in / sign-up pages.
@@ -11,8 +12,10 @@ export function AuthPage({ children }: { children: React.ReactNode }) {
           <MapPin className="h-6 w-6" />
         </div>
         <div className="text-center">
-          <h1 className="text-xl font-bold text-slate-900">Route Blitzer</h1>
-          <p className="text-xs text-slate-500">D2D HVAC route planning</p>
+          <h1 className="text-xl font-bold text-slate-900">
+            {marketConfig.app.productName}
+          </h1>
+          <p className="text-xs text-slate-500">{marketConfig.app.tagline}</p>
         </div>
       </div>
       <div className="flex w-full justify-center">{children}</div>
