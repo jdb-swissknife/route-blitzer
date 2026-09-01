@@ -39,7 +39,7 @@ async function getDb() {
 // ---------------------------------------------------------------------------
 // Seed logic
 // ---------------------------------------------------------------------------
-const INVITE_URL_BASE = "https://route-erica.trustmvs.com/invite";
+const INVITE_URL_BASE = "https://route-blitzer.trustmvs.com/invite";
 
 async function ensureFirstManager(): Promise<void> {
   const database = await getDb();

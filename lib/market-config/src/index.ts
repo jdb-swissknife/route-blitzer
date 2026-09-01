@@ -227,7 +227,7 @@ export const routeEricaMarketConfig: MarketConfig = {
     trainingLink: true,
   },
   deploymentDefaults: {
-    hostname: "route-erica.trustmvs.com",
+    hostname: "route-blitzer.trustmvs.com",
     databaseName: "route_blitzer",
     suggestedPort: 8099,
     supervisorName: "route-blitzer-supervise",
