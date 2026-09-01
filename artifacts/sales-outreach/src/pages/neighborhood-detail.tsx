@@ -381,7 +381,7 @@ function NeighborhoodDetailMap({
       }
 
       if (buildingFeature.features.length > 0) {
-        map.addSource("building-footprints", { type: "geojson", data: buildingFeature });
+        map.addSource("building-footprints", { type: "geojson", data: buildingFeature as unknown as GeoJSON.FeatureCollection });
         map.addLayer(
           {
             id: "building-footprint-fill",

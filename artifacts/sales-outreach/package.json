@@ -73,7 +73,9 @@
   },
   "dependencies": {
     "@clerk/react": "^6.11.3",
+    "@workspace/market-config": "workspace:*",
     "maplibre-gl": "^5.24.0",
-    "@workspace/market-config": "workspace:*"
+    "terra-draw": "^1.32.3",
+    "terra-draw-maplibre-gl-adapter": "^1.4.1"
   }
 }
