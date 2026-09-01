@@ -18,7 +18,9 @@ import {
 import { zonesTable } from "../../../../lib/db/src/schema/zones";
 import { requireManager } from "../middlewares/local-auth";
 import { generateShortCode, generateToken } from "../lib/password";
-import { buildCompatibleManagerZoneRows, syncZonePrimaryAssignments } from "../lib/zones";
+import { buildCompatibleManagerZoneRows, syncZonePrimaryAssignments, parseEstimatedKnocksFromScoreBreakdown } from "../lib/zones";
+import { isValidRing, deriveMembership, type Ring } from "../lib/zone-boundary";
+import { getNeighborhoodHulls } from "../lib/parcel-hulls";
 import { getTeamMembershipForUser, transitionTeamMembershipStatus } from "../lib/team-memberships";
 
 const router: IRouter = Router();
@@ -708,6 +710,101 @@ router.patch("/manager/zones/:id/owner", requireManager, async (req: Request, re
   const [updatedZone] = await buildCompatibleManagerZoneRows({ zoneIds: [zoneId] });
   res.json({ zone: updatedZone });
 });
+
+// ---------------------------------------------------------------------------
+// PATCH /api/manager/zones/:id/boundary
+// ---------------------------------------------------------------------------
+
+router.patch("/manager/zones/:id/boundary", requireManager, async (req: Request, res: Response): Promise<void> => {
+  const zoneId = Number(req.params.id);
+  if (!Number.isInteger(zoneId) || zoneId <= 0) {
+    res.status(400).json({ error: "Valid zone id is required" });
+    return;
+  }
+
+  const rawBoundary = (req.body ?? {}).boundary;
+  // null clears the boundary; otherwise must be a valid ring.
+  const boundary = rawBoundary == null ? null : rawBoundary;
+  if (boundary !== null && !isValidRing(boundary)) {
+    res.status(400).json({ error: "boundary must be null or a ring of [lng, lat] pairs (3-2000 points)" });
+    return;
+  }
+
+  const [zone] = await db
+    .select({ id: zonesTable.id, blitzCampaignId: zonesTable.blitzCampaignId })
+    .from(zonesTable)
+    .where(eq(zonesTable.id, zoneId))
+    .limit(1);
+
+  if (!zone) {
+    res.status(404).json({ error: "Zone not found" });
+    return;
+  }
+
+  if (zone.blitzCampaignId !== null) {
+    res.status(409).json({
+      error: "Campaign-scoped zones must be changed through the campaign zone endpoint",
+      code: "CAMPAIGN_ZONE_SCOPE_REQUIRED",
+    });
+    return;
+  }
+
+  await db
+    .update(zonesTable)
+    .set({ boundary, updatedAt: new Date() })
+    .where(eq(zonesTable.id, zoneId));
+
+  const [updatedZone] = await buildCompatibleManagerZoneRows({ zoneIds: [zoneId] });
+  res.json({ zone: updatedZone });
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/manager/zones/boundary-preview
+// Derive neighborhood membership for a candidate boundary without saving.
+// Body: { boundary: [lng, lat][], planningScopeKey?: string }
+// ---------------------------------------------------------------------------
+
+router.post("/manager/zones/boundary-preview", requireManager, async (req: Request, res: Response): Promise<void> => {
+  const { boundary, planningScopeKey } = req.body ?? {};
+  if (!isValidRing(boundary)) {
+    res.status(400).json({ error: "boundary must be a ring of [lng, lat] pairs (3-2000 points)" });
+    return;
+  }
+  const ring = boundary as Ring;
+
+  const neighborhoods = await getNeighborhoodsWithHullsForScope(planningScopeKey);
+  const members = neighborhoods.filter((nb) => deriveMembership(ring, nb));
+
+  res.json({
+    neighborhoodIds: members.map((nb) => nb.id),
+    counts: {
+      neighborhoods: members.length,
+      estimatedDoors: members.reduce((sum, nb) => sum + (nb.estimatedKnocks ?? 0), 0),
+    },
+  });
+});
+
+async function getNeighborhoodsWithHullsForScope(planningScopeKey: string | undefined) {
+  const rows = await db
+    .select({
+      id: neighborhoodsTable.id,
+      name: neighborhoodsTable.name,
+      latitude: neighborhoodsTable.latitude,
+      longitude: neighborhoodsTable.longitude,
+      scoreBreakdown: neighborhoodsTable.scoreBreakdown,
+    })
+    .from(neighborhoodsTable);
+
+  const hulls = getNeighborhoodHulls(rows.map((r) => ({ id: r.id, name: r.name })));
+
+  return rows.map((r) => ({
+    id: r.id,
+    latitude: r.latitude,
+    longitude: r.longitude,
+    estimatedKnocks: parseEstimatedKnocksFromScoreBreakdown(r.scoreBreakdown),
+    hull: hulls.get(r.id) ?? null,
+  }));
+}
 
 // ---------------------------------------------------------------------------
 // POST /api/manager/neighborhoods/:id/coverage-override
