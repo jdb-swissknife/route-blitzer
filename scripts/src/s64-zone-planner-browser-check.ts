@@ -254,43 +254,27 @@ async function main(): Promise<void> {
     })()`);
     check("map canvas geometry available", canvasGeom != null);
     if (canvasGeom) {
+      // Draw with the DEFAULT tool (freehand press-drag-release): press, drag
+      // a rough circle, release — release auto-closes the ring and fires
+      // finish. This mirrors the real touch/trackpad gesture end to end.
       const cx = canvasGeom.x + canvasGeom.width / 2;
       const cy = canvasGeom.y + canvasGeom.height / 2;
-      const spread = Math.min(canvasGeom.width, canvasGeom.height) * 0.22;
-      // Stay below the top-docked control strip; three distinct corners.
-      const pts = [
-        [cx, cy - spread * 0.4],
-        [cx + spread, cy - spread * 0.2],
-        [cx + spread * 0.4, cy + spread],
-      ] as const;
+      const radius = Math.min(canvasGeom.width, canvasGeom.height) * 0.22;
 
-      const click = (x: number, y: number) =>
-        Promise.all([
-          cdp!.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 }, sessionId),
-          cdp!.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 }, sessionId),
-        ]);
-
-      // TerraDraw's polygon mode relies on pointermove between clicks (it
-      // tracks mouseMove to place provisional legs and to arm the closing
-      // point), so a real drag-less click sequence needs synthetic moves too.
-      const move = (x: number, y: number) =>
-        cdp!.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "none" }, sessionId);
-
-      await move(pts[0][0] - 40, pts[0][1] - 40);
-      await delay(150);
-      for (const [x, y] of pts) {
-        await move(x, y);
-        await delay(120);
-        await click(x, y);
-        await delay(350);
-        await move(x + 15, y + 10);
-        await delay(120);
+      await cdp!.send("Input.dispatchMouseEvent", { type: "mousePressed", x: cx - radius, y: cy, button: "left", buttons: 1, clickCount: 1 }, sessionId);
+      for (let step = 0; step <= 24; step++) {
+        const angle = Math.PI * 2 * (step / 24);
+        await cdp!.send("Input.dispatchMouseEvent", {
+          type: "mouseMoved",
+          x: cx + Math.cos(angle) * radius,
+          y: cy + Math.sin(angle) * radius * 0.9,
+          button: "left",
+          buttons: 1,
+        }, sessionId);
+        await delay(40);
       }
-
-      // Finish the ring with Enter (TerraDraw's keyboard finish; the UI
-      // synthesizes the same keyup on double-click for mouse users).
-      await cdp!.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 }, sessionId);
-      await delay(500);
+      await cdp!.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: cx + radius, y: cy, button: "left", buttons: 0, clickCount: 1 }, sessionId);
+      await delay(600);
 
       // The counter is debounced (400ms) + one API roundtrip; poll for it to
       // move off the placeholder instead of sampling once.

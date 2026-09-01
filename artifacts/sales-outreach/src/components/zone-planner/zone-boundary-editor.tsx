@@ -22,7 +22,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
-import { TerraDraw, TerraDrawPolygonMode, TerraDrawSelectMode } from "terra-draw";
+import { TerraDraw, TerraDrawPolygonMode, TerraDrawSelectMode, TerraDrawFreehandMode } from "terra-draw";
 import { TerraDrawMapLibreGLAdapter } from "terra-draw-maplibre-gl-adapter";
 import { api } from "@/lib/api";
 
@@ -46,6 +46,9 @@ interface PreviewState {
 const PREVIEW_DEBOUNCE_MS = 400;
 const CANDIDATE_FEATURE_ID = "zone-boundary-candidate";
 
+/** Editor tool modes: freehand (press-drag-release), polygon (tap points), select (edit). */
+type EditorMode = "freehand" | "polygon" | "select";
+
 /** Strip in-progress TerraDraw scaffolding; keep only finished polygons. */
 function finishedRingFrom(draw: TerraDraw): number[][] | null {
   const polygon = draw
@@ -65,8 +68,10 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
   const [ring, setRing] = useState<number[][] | null>(initialBoundary);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [activeMode, setActiveMode] = useState<"polygon" | "select">("polygon");
+  const [activeMode, setActiveMode] = useState<EditorMode>("freehand");
   const [preview, setPreview] = useState<PreviewState>({ loading: false, neighborhoods: null, estimatedDoors: null, error: null });
+
+  const modeName = (mode: EditorMode) => (mode === "select" ? "select" : mode);
 
   // Run the debounced preview for a candidate ring.
   const runPreview = useCallback((candidate: number[][] | null) => {
@@ -93,10 +98,32 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
     const draw = new TerraDraw({
       adapter: new TerraDrawMapLibreGLAdapter({ map }),
       modes: [
-        new TerraDrawPolygonMode(),
+        // Press-drag-release drawing: the natural touch gesture. Plain taps
+        // are ignored in click-drag mode (no accidental polygons); release
+        // auto-closes the ring and fires finish.
+        new TerraDrawFreehandMode({
+          drawInteraction: "click-drag",
+          minDistance: 12,
+          smoothing: 0.3,
+          autoClose: true,
+          autoCloseTimeout: 400,
+          preventPointsNearClose: true,
+        }),
+        // Classic tap-to-place: bigger closing point for easier finishing.
+        new TerraDrawPolygonMode({
+          pointerDistance: 40,
+          showCoordinatePoints: true,
+          styles: { closingPointWidth: 10, closingPointColor: "#0f172a" },
+        }),
         new TerraDrawSelectMode({
           flags: {
             polygon: {
+              feature: {
+                draggable: true,
+                coordinates: { midpoints: true, draggable: true, deletable: true },
+              },
+            },
+            freehand: {
               feature: {
                 draggable: true,
                 coordinates: { midpoints: true, draggable: true, deletable: true },
@@ -119,8 +146,9 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
     canvas.style.touchAction = "none";
 
     // TerraDraw boots in its internal "static" no-op mode; activate drawing
-    // explicitly (this was the S60 "can't draw" root cause).
-    draw.setMode("polygon");
+    // explicitly (this was the S60 "can't draw" root cause). Freehand is the
+    // default tool: press-drag-release suits touch and trackpad alike.
+    draw.setMode("freehand");
 
     if (initialBoundary && initialBoundary.length >= 3) {
       draw.addFeatures([
@@ -128,7 +156,7 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
           id: CANDIDATE_FEATURE_ID,
           type: "Feature",
           geometry: { type: "Polygon", coordinates: [[...initialBoundary, initialBoundary[0]]] },
-          properties: { mode: "polygon" },
+          properties: { mode: "freehand" },
         },
       ]);
     }
@@ -139,10 +167,11 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
       runPreview(unclosed);
     };
 
-    draw.on("finish", () => {
+    draw.on("finish", (_id, context) => {
+      if (context.mode !== "polygon" && context.mode !== "freehand") return;
       syncFromDraw();
       // A finished polygon switches to select so it is immediately editable;
-      // the buttons let the user jump back to draw a replacement.
+      // the buttons let the user jump back and draw a replacement.
       draw.setMode("select");
       setActiveMode("select");
     });
@@ -172,10 +201,10 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const activateMode = (mode: "polygon" | "select") => {
+  const activateMode = (mode: EditorMode) => {
     const draw = drawRef.current;
     if (!draw) return;
-    draw.setMode(mode);
+    draw.setMode(modeName(mode));
     setActiveMode(mode);
   };
 
@@ -202,8 +231,8 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
         .map((f) => f.id)
         .filter((id): id is string | number => id != null);
       if (ids.length) draw.removeFeatures(ids);
-      draw.setMode("polygon");
-      setActiveMode("polygon");
+      draw.setMode("freehand");
+      setActiveMode("freehand");
     }
     setRing(null);
     setPreview({ loading: false, neighborhoods: null, estimatedDoors: null, error: null });
@@ -223,7 +252,7 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
 
   const counterText = useMemo(() => {
     if (preview.error) return `Preview unavailable: ${preview.error}`;
-    if (preview.neighborhoods == null) return "Tap the map to add boundary points";
+    if (preview.neighborhoods == null) return "Press and drag on the map to trace a boundary";
     const doors = preview.estimatedDoors != null ? ` ≈${preview.estimatedDoors.toLocaleString()} doors` : "";
     return `${preview.neighborhoods.toLocaleString()} neighborhood${preview.neighborhoods === 1 ? "" : "s"}${doors}`;
   }, [preview]);
@@ -242,28 +271,45 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
         {preview.neighborhoods === 0 && !preview.loading && !preview.error && (
           <p className="text-xs text-amber-600">No neighborhoods inside — drag the shape over a colored circle (Edit) or redraw around one.</p>
         )}
+        {activeMode === "freehand" && (
+          <p className="hidden text-xs text-slate-400 sm:block">Press &amp; drag to trace · release to finish</p>
+        )}
         {activeMode === "polygon" && (
-          <p className="hidden text-xs text-slate-400 sm:block">Tap map to add points · double-tap or ⏎ to finish</p>
+          <p className="hidden text-xs text-slate-400 sm:block">Tap map to add points · tap the first point or double-tap to finish</p>
         )}
         {activeMode === "select" && (
-          <p className="hidden text-xs text-slate-400 sm:block">Drag the shape or its dots to adjust · Draw to replace</p>
+          <p className="hidden text-xs text-slate-400 sm:block">Drag the shape or its dots to adjust · Trace/Points to replace</p>
         )}
 
         <div className="ml-auto flex items-center gap-1.5">
           <button
             type="button"
+            onClick={() => activateMode("freehand")}
+            title="Press and drag to trace a boundary; release to finish"
+            className={
+              activeMode === "freehand"
+                ? "rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white"
+                : "rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            }
+          >
+            Trace
+          </button>
+          <button
+            type="button"
             onClick={() => activateMode("polygon")}
+            title="Tap to add points; tap the first point (or double-tap) to finish"
             className={
               activeMode === "polygon"
                 ? "rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white"
                 : "rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
             }
           >
-            Draw
+            Points
           </button>
           <button
             type="button"
             onClick={() => activateMode("select")}
+            title="Drag the shape or its dots to adjust"
             className={
               activeMode === "select"
                 ? "rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white"
