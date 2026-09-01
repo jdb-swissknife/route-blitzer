@@ -1,81 +1,76 @@
 # Route Blitzer — Session Handoff (post zone-planner deploy)
 
-Date: 2026-09-01
+Date: 2026-09-01 (updated night: S61 + draw-UX rounds 2 & 3 shipped)
 Repo: /root/projects/route-blitzer (branch main, all work merged + deployed)
-Live: https://route-blitzer.trustmvs.com (and route-erica.trustmvs.com — same :8099 service)
+Live: https://route-blitzer.trustmvs.com (sole public URL, :8099)
 
-## What just shipped (all on main, all deployed)
-- Slice 1: campaign territory claim ledger (PR #16)
-- Slice 2a: zone boundary column + APIs (PR #17)
-- Slice 2b: TerraDraw zone planner editor (PR #18)
-- PR #19: field map snap-back fix + locate button (user field-tested OK)
-- Fix: /territory?zones=1 planner routing + login return-to-deep-link (commits e6854a3, af90ce2)
-- 2026-09-01 PM: URL cleanup DONE (a142b8c) — see below
+## S61 + draw-UX rounds SHIPPED (5c97cc2, 00b104b, d413d74 — deployed + verified)
 
-## Where testing stands
-- jb@trustmvs is manager on live URL. Temp pw: Blitzer2026! (rotate after test)
-- Reps created + login verified: "Erica Rep 1" / EricaRep1-2026! , "Erica Rep 2" / EricaRep2-2026!
-- "Excelsior Test Zone" (id 98) exists, assigned to Erica Rep 1, scope smoke-excelsior
-- Zone 98 boundary: SAVED via API test (4-pt ring around Excelsior, captures nb 325).
-  The earlier failed save was browser-session 401s (auth cookie lost mid-test), NOT an
-  API bug. API path verified end-to-end: login -> boundary-preview -> PATCH -> DB.
-- NEXT for user: redraw in Safari. Log in FRESH on https://route-blitzer.trustmvs.com
-  (single hostname now) and complete draw + save in one logged-in session.
-- Safari location permission not yet granted for GPS dot (field map only)
+### Root cause of "can't draw" (any browser)
+TerraDraw 1.32.3 boots into an internal static no-op mode; the editor never
+called setMode(). Verified in minified terra-draw.cjs. Now activated explicitly.
 
-## URL cleanup DONE (2026-09-01 PM)
-- route-erica.trustmvs.com and route-blitzer-test.trustmvs.com REMOVED:
-  tunnel ingress entries deleted, DNS CNAMEs deleted (authoritative No-answer),
-  source refs fixed + rebuilt + redeployed (a142b8c), dists verified clean.
-- Sole public URL: https://route-blitzer.trustmvs.com (:8099)
-- Config backup: /root/.cloudflared/trustmvs-config.yml.bak-20260901
-- Note: deployed marketConfig = Erica/Atlanta HVAC, defaultCampaignId null (handoff's
-  "Toledo 191" claim was stale). Active campaign in DB: 242 MN Excelsior field test.
-- dashboard.trustmvs.com 502 is PRE-EXISTING (nothing on :3333) — not ours.
+### Draw UX, current state (round 3)
+- FREEHAND "Trace" is the default tool: TerraDrawFreehandMode with
+  drawInteraction "click-drag" — press & drag to trace, release auto-closes
+  and fires finish. Plain taps ignored (no accidental polygons).
+  minDistance 16, smoothing 0.35, autoClose on.
+- "Points" tool (tap-to-place) kept: pointerDistance 40, 10px dark closing
+  point, coordinate points shown.
+- "Edit" (select mode) works on both traced and tapped rings: drag whole
+  shape, drag vertices + midpoints, delete vertices.
+- Traced rings are Douglas-Peucker simplified before preview/save
+  (simplifyRing in zone-boundary-editor.tsx, tolerance 1.5% of ring bbox,
+  no-turf convention). 120-sample trace -> ~17 vertices. "N pts" chip live.
+- FULLSCREEN planner: map section goes fixed inset-0 when planner opens (same
+  DOM node so the canvas isn't remounted), map 100dvh + map.resize() on
+  toggle, body scroll locked, safe-area top padding on the control strip,
+  Escape closes (unless mid-stroke), strip widened to 720px.
+- Counter wired to finish + change(commit/style); amber hint when 0
+  neighborhoods; per-tool hint lines; dblclick synthesizes Enter for Points.
 
-## Known UX issues found during test (fix queue)
-1. Draw boundary button is on the card BELOW the map — page should auto-scroll
-   to the map when planner opens
-2. Counter reads doors from scoreBreakdown; Excelsior nb 325 has none (estimatedDoors 0)
-   though neighborhoodCount=1 matches. Data coverage, not a bug.
-3. GAP for Slice 2c: boundary PATCH does not write zone_neighborhoods (membership is
-   preview-only); card neighborhoodCount stays 0 after save. Campaign-zone flow has
-   an apply step; planner zones need the equivalent.
+### Slice 2c seed (in 5c97cc2)
+PATCH /api/manager/zones/:id/boundary now derives memberships and writes
+zone_neighborhoods transactionally (revoke+insert, blitzCampaignId null,
+syncs primary assignments when the zone has an owner) — card
+neighborhoodCount updates after save.
 
-## Queued next (user-approved order)
-1. User redraws boundary in Safari on route-blitzer.trustmvs.com -> report save behavior
-2. Slice 2c: claims conflict shading on planner map (+ membership apply for planner zones)
-3. Slice 3: quick-start campaign (GPS + 5mi radius)
-4. Rotate jb@trustmvs password after testing
+### s64 e2e (scripts/src/s64-zone-planner-browser-check.ts)
+Now draws with the real default gesture (CDP press + 24-step circular drag +
+release), saves, verifies DB persistence. 11/11 PASS (stable across runs).
+Test gotchas encoded: click OUR zone card's button (first card can be
+campaign-scoped -> 409), TerraDraw needs synthetic mouseMoved between events,
+wait for scroll/fitBounds settle before measuring canvas coords, counter is
+debounced 400ms (poll, don't sample).
+Rerun: pnpm exec tsx scripts/src/s64-zone-planner-browser-check.ts
 
-## Fix shipped 2026-09-01 PM #2 (3b627e8)
-- User could not see saved boundary: map defaulted to Atlanta and never framed
-  boundary-only zones (Excelsior is in MN). Fixed: initial auto-fit now includes
-  boundary rings, and clicking Edit/Draw boundary flies the camera to that zone.
-- Verified via s64 headless-browser check: all 6 PASS against rebuilt bundle.
-- LIVE: app restarted on :8099, serving new bundle.
+### User Safari verification so far
+- Round 1: "can draw — double tap then drag a dot outwards; a little fiddly
+  but works." Zone 98: user-drawn 7-pt ring saved (17:58 UTC).
+- Round 2 (freehand default): "definitely getting better" — more tuning
+  approved; fullscreen requested for many-rep drawing (shipped in round 3).
+- Counter "0 neighborhoods" during round-1 test was CORRECT: nb 325 centroid
+  (-93.5939, 44.9053) sat ~800m WEST of the drawn ring. Data note: nb 325
+  has no door estimates (doors 0 expected).
 
-## User test after 3b627e8 (Safari, evening 2026-09-01) — PARTIAL PASS
-- Camera framing now works: "finally i see the planner on excelsior mn, and i see
-  the zone you drew". Boundary visible on the territory map.
-- REMAINING FAILURES: (1) planner banner sits over the map, (2) map is small,
-  (3) cannot draw. Root causes identified in code:
-  * planMode prop is DEAD (accepted at territory.tsx:159, never used in body) —
-    map never changes size in planner mode.
-  * Map height fixed at h-80 sm:h-[28rem]; banner (zone-boundary-editor.tsx:143)
-    is absolute bottom-4 centered, w-[min(92vw,480px)] — covers the bottom half
-    of a ~320-448px map; taps hit the banner, not the canvas.
-  * TerraDraw has polygon mode only (no select mode): existing boundary cannot be
-    edited, only redrawn; injected polygon is a finished feature. Possible Safari
-    touch/pointer delivery issue on top — needs reproduction.
-- NEXT SESSION: SESSION-PROMPTS/s61-zone-planner-draw-ux-and-safari-verification.md
-  (workstreams: A plan-mode layout + banner reposition + auto-scroll, B Safari draw
-  fix + TerraDrawSelectMode, C extend s64 to actually draw via CDP, D optional
-  membership-apply for planner zones).
+## NEXT
+1. User Safari pass on round 3: fullscreen planner, trace a loop around the
+   Excelsior circle, counter -> 1 neighborhood, Save, card shows
+   Neighborhoods 1 + boundary points.
+2. Further trace tuning if needed: minDistance / smoothing / simplify
+   fraction are the knobs (zone-boundary-editor.tsx).
+3. Slice 2c remainder: claims conflict shading on planner map.
+4. Slice 3: quick-start campaign (GPS + 5mi radius).
+5. Rotate jb@trustmvs password after testing (temp: Blitzer2026!).
 
 ## Environment facts
 - Production = supervised :8099 (route-blitzer-supervise, @reboot cron), DB = route_blitzer_blitz_test
+- Login for testing: jb@trustmvs / Blitzer2026! (manager). Reps: "Erica Rep 1" /
+  EricaRep1-2026!, "Erica Rep 2" / EricaRep2-2026!
+- Zone under test: id 98 "Excelsior Test Zone", scope smoke-excelsior,
+  owner s36-erica-rep-1, 7-pt user-drawn boundary (2026-09-01 evening).
 - Migrations applied to blitz_test: campaign_territory_claims, zones.boundary
-- Cloudflared tunnels in /root/.cloudflared/trustmvs-config.yml
-- s64 (planner browser check), s65 (snapback check) in scripts/src/ — rerunnable
+- Cloudflared tunnel: /root/.cloudflared/trustmvs-config.yml (nohup'd, NOT
+  self-healing; relaunch: cloudflared tunnel --config <that file> run)
+- dashboard.trustmvs.com 502 is PRE-EXISTING (nothing on :3333) — not ours.
 - Untracked in repo: docs/research/2026-08-26-homerun-network-domain-research.md, docs/research/solar/installer-vetting/
