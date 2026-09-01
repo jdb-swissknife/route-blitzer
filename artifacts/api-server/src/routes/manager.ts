@@ -19,11 +19,16 @@ import { zonesTable, zoneNeighborhoodsTable } from "../../../../lib/db/src/schem
 import { requireManager } from "../middlewares/local-auth";
 import { generateShortCode, generateToken } from "../lib/password";
 import { buildCompatibleManagerZoneRows, syncZonePrimaryAssignments, parseEstimatedKnocksFromScoreBreakdown } from "../lib/zones";
-import { isValidRing, deriveMembership, pointInRing, type Ring } from "../lib/zone-boundary";
+import { isValidRing, deriveMembership, pointInRing, ringArea, type Ring } from "../lib/zone-boundary";
 import { getNeighborhoodHulls } from "../lib/parcel-hulls";
 import { getTeamMembershipForUser, transitionTeamMembershipStatus } from "../lib/team-memberships";
 
 const router: IRouter = Router();
+
+/** Zero-area guard shared by the boundary PATCH (degenerate freehand taps). */
+function ringHasZeroArea(ring: Ring): boolean {
+  return ringArea(ring) === 0;
+}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -727,6 +732,12 @@ router.patch("/manager/zones/:id/boundary", requireManager, async (req: Request,
   const boundary = rawBoundary == null ? null : rawBoundary;
   if (boundary !== null && !isValidRing(boundary)) {
     res.status(400).json({ error: "boundary must be null or a ring of [lng, lat] pairs (3-2000 points)" });
+    return;
+  }
+  // Degenerate rings (identical/collinear points — e.g. a collapsed freehand
+  // tap) have zero area and silently wipe a zone's membership; reject them.
+  if (boundary !== null && ringHasZeroArea(boundary as Ring)) {
+    res.status(400).json({ error: "boundary has no area — drag out a shape that covers real ground" });
     return;
   }
 

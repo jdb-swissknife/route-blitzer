@@ -100,6 +100,30 @@ export function simplifyRing(ring: number[][], fraction = 0.015): number[][] {
   return simplified.length >= 3 ? simplified : ring.map((p) => [p[0], p[1]]);
 }
 
+/** Shoelace area (degrees², planar approx) — zero for collinear/identical points. */
+function ringAreaOf(ring: number[][]): number {
+  let sum = 0;
+  const n = ring.length;
+  for (let i = 0; i < n; i++) {
+    const [xi, yi] = ring[i]!;
+    const [xj, yj] = ring[(i + 1) % n]!;
+    sum += xi * yj - xj * yi;
+  }
+  return Math.abs(sum) / 2;
+}
+
+/** Distinct coordinate count (collapsed taps produce N identical points). */
+function distinctPoints(ring: number[][]): number {
+  return new Set(ring.map((p) => `${p[0]},${p[1]}`)).size;
+}
+
+/** True when a ring has no usable area (tap-dot, sub-minDistance drag, collinear). */
+export function isDegenerateRing(ring: number[][] | null): boolean {
+  if (!ring || ring.length < 3) return true;
+  if (distinctPoints(ring) < 3) return true;
+  return ringAreaOf(ring) === 0;
+}
+
 /** Strip in-progress TerraDraw scaffolding; keep only finished polygons. */
 function finishedRingFrom(draw: TerraDraw): number[][] | null {
   const polygon = draw
@@ -108,9 +132,11 @@ function finishedRingFrom(draw: TerraDraw): number[][] | null {
   if (!polygon || polygon.geometry.type !== "Polygon") return null;
   // TerraDraw polygons are closed; repo convention stores unclosed rings.
   const closed = polygon.geometry.coordinates[0] ?? [];
-  return closed
+  const unclosed = closed
     .slice(0, -1)
     .map((point: number[]) => [Number(point[0].toFixed(6)), Number(point[1].toFixed(6))]);
+  // Degenerate rings (tap-dots from freehand) must never become the candidate.
+  return isDegenerateRing(unclosed) ? null : unclosed;
 }
 
 export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onCancel, onSaved }: ZoneBoundaryEditorProps) {
@@ -120,6 +146,7 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [activeMode, setActiveMode] = useState<EditorMode>("freehand");
+  const [flashHint, setFlashHint] = useState<string | null>(null);
   const [preview, setPreview] = useState<PreviewState>({ loading: false, neighborhoods: null, estimatedDoors: null, doorsSource: null, error: null });
 
   const modeName = (mode: EditorMode) => (mode === "select" ? "select" : mode);
@@ -229,11 +256,25 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
 
     draw.on("finish", (_id, context) => {
       if (context.mode !== "polygon" && context.mode !== "freehand") return;
+      // A degenerate finish (tap / sub-minDistance drag in freehand) creates
+      // a zero-area feature: delete it, keep drawing, tell the user why.
+      const snapshot = draw.getSnapshot();
+      const degenerate = snapshot.filter((f) =>
+        f.geometry.type === "Polygon" &&
+        !(f.properties as Record<string, unknown>).currentlyDrawing &&
+        isDegenerateRing((f.geometry.coordinates[0] ?? []).slice(0, -1) as number[][]),
+      );
+      if (degenerate.length > 0) {
+        draw.removeFeatures(degenerate.map((f) => f.id).filter((id): id is string | number => id != null));
+        setFlashHint("Hold and drag to trace — a tap won't create a zone.");
+        return;
+      }
       syncFromDraw();
       // A finished polygon switches to select so it is immediately editable;
       // the buttons let the user jump back and draw a replacement.
       draw.setMode("select");
       setActiveMode("select");
+      setFlashHint(null);
     });
 
     // Covers select-mode edits (drag vertex, drag midpoint, delete vertex)
@@ -268,7 +309,7 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
     setActiveMode(mode);
   };
 
-  const canSave = ring != null && ring.length >= 3 && !saving;
+  const canSave = ring != null && ring.length >= 3 && !saving && !isDegenerateRing(ring);
 
   const handleSave = async () => {
     if (zoneId == null || ring == null) return;
@@ -347,7 +388,10 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
             {ring.length} pts
           </span>
         )}
-        {preview.neighborhoods === 0 && !preview.loading && !preview.error && (
+        {flashHint && (
+          <p className="w-full text-xs font-medium text-amber-600" data-testid="zone-planner-flash">{flashHint}</p>
+        )}
+        {preview.neighborhoods === 0 && !preview.loading && !preview.error && !flashHint && (
           <p className="text-xs text-amber-600">No neighborhoods inside — drag the shape over a colored circle (Edit) or redraw around one.</p>
         )}
         {activeMode === "freehand" && (
