@@ -15,7 +15,7 @@ import {
   teamMembershipsTable,
   blitzCampaignsTable,
 } from "@workspace/db";
-import { zonesTable } from "../../../../lib/db/src/schema/zones";
+import { zonesTable, zoneNeighborhoodsTable } from "../../../../lib/db/src/schema/zones";
 import { requireManager } from "../middlewares/local-auth";
 import { generateShortCode, generateToken } from "../lib/password";
 import { buildCompatibleManagerZoneRows, syncZonePrimaryAssignments, parseEstimatedKnocksFromScoreBreakdown } from "../lib/zones";
@@ -749,10 +749,47 @@ router.patch("/manager/zones/:id/boundary", requireManager, async (req: Request,
     return;
   }
 
-  await db
-    .update(zonesTable)
-    .set({ boundary, updatedAt: new Date() })
-    .where(eq(zonesTable.id, zoneId));
+  // Slice 2c: derive and persist zone memberships from the boundary in the
+  // same transaction as the boundary write (planner-zone equivalent of the
+  // campaign apply step; see blitz-campaign-territory.ts). A null boundary
+  // revokes all memberships.
+  let derivedNeighborhoodIds: number[] = [];
+  if (boundary !== null) {
+    const neighborhoods = await getNeighborhoodsWithHullsForScope(undefined);
+    derivedNeighborhoodIds = neighborhoods
+      .filter((nb) => deriveMembership(boundary as Ring, nb))
+      .map((nb) => nb.id);
+  }
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(zonesTable)
+      .set({ boundary, updatedAt: new Date() })
+      .where(eq(zonesTable.id, zoneId));
+
+    const now = new Date();
+    await tx
+      .update(zoneNeighborhoodsTable)
+      .set({ revokedAt: now })
+      .where(and(eq(zoneNeighborhoodsTable.zoneId, zoneId), isNull(zoneNeighborhoodsTable.revokedAt)));
+
+    if (derivedNeighborhoodIds.length > 0) {
+      await tx.insert(zoneNeighborhoodsTable).values(derivedNeighborhoodIds.map((neighborhoodId) => ({
+        zoneId,
+        neighborhoodId,
+        blitzCampaignId: null,
+      })));
+    }
+
+    const [currentOwner] = await tx
+      .select({ ownerRepUserId: zonesTable.ownerRepUserId })
+      .from(zonesTable)
+      .where(eq(zonesTable.id, zoneId))
+      .limit(1);
+    if (currentOwner?.ownerRepUserId != null) {
+      await syncZonePrimaryAssignments(tx as unknown as typeof db, zoneId, currentOwner.ownerRepUserId, req.userId ?? null);
+    }
+  });
 
   const [updatedZone] = await buildCompatibleManagerZoneRows({ zoneIds: [zoneId] });
   res.json({ zone: updatedZone });

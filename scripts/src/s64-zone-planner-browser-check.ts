@@ -191,17 +191,37 @@ async function main(): Promise<void> {
     await waitFor("zone card", async () =>
       (await evalInPage(`document.body.innerText.includes(${JSON.stringify(zoneName)})`)) === true);
 
-    const hasDraw = await evalInPage(`!!Array.from(document.querySelectorAll("button")).find(b => b.textContent?.includes("Draw boundary"))`);
+    const hasDraw = await evalInPage(`(() => {
+      const headings = Array.from(document.querySelectorAll("h1,h2,h3"));
+      const h = headings.find(el => el.textContent?.trim() === ${JSON.stringify(zoneName)});
+      if (!h) return false;
+      let node = h;
+      while (node && !(node instanceof HTMLButtonElement ? false : Array.from(node.querySelectorAll("button")).some(b => b.textContent?.includes("Draw boundary")))) node = node.parentElement;
+      return !!node;
+    })()`);
     check("Draw boundary button present", hasDraw === true);
 
+    // Click OUR zone's Draw boundary button (the page lists every zone; the
+    // first button may belong to a campaign-scoped zone we must not touch).
     const opened = await evalInPage(`(() => {
-      const btn = Array.from(document.querySelectorAll("button")).find(b => b.textContent?.includes("Draw boundary"));
-      if (!btn) return false; btn.click(); return true;
+      const headings = Array.from(document.querySelectorAll("h1,h2,h3"));
+      const h = headings.find(el => el.textContent?.trim() === ${JSON.stringify(zoneName)});
+      if (!h) return false;
+      let node = h;
+      while (node && !Array.from(node.querySelectorAll("button")).some(b => b.textContent?.includes("Draw boundary"))) node = node.parentElement;
+      if (!node) return false;
+      const btn = Array.from(node.querySelectorAll("button")).find(b => b.textContent?.includes("Draw boundary"));
+      if (!btn) return false;
+      btn.click();
+      return true;
     })()`);
     check("planner opened", opened === true);
 
     await waitFor("editor overlay", async () =>
       (await evalInPage(`!!document.querySelector('[data-testid="zone-planner-counter"]')`)) === true);
+    // Let the planner's smooth auto-scroll and 600ms fitBounds settle before
+    // measuring canvas coordinates for synthetic clicks.
+    await delay(1500);
 
     const counterText = await evalInPage(`document.querySelector('[data-testid="zone-planner-counter"]')?.textContent ?? ""`);
     check("live counter element renders", typeof counterText === "string" && counterText.length > 0);
@@ -218,6 +238,111 @@ async function main(): Promise<void> {
       return save ? { disabled: save.disabled } : null;
     })()`);
     check("Save boundary button present (disabled until polygon drawn)", saveBtnState != null && saveBtnState.disabled === true);
+
+    // ---- S61: actually DRAW a polygon with synthesized CDP mouse events ----
+    // TerraDraw (maplibre adapter) listens for pointer events on the map
+    // canvas; Input.dispatchMouseEvent produces the same DOM events as a real
+    // user. Four clicks: three corners, fourth on the closing point to finish.
+    const canvasGeom = await evalInPage(`(() => {
+      // Prefer the planner's own map (exposed via the __zonePlanner probe);
+      // the territory page can host more than one maplibre canvas.
+      const zp = window.__zonePlanner;
+      const c = (zp && zp.map ? zp.map.getCanvas() : null) || document.querySelector(".maplibregl-canvas");
+      if (!c) return null;
+      const r = c.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    })()`);
+    check("map canvas geometry available", canvasGeom != null);
+    if (canvasGeom) {
+      const cx = canvasGeom.x + canvasGeom.width / 2;
+      const cy = canvasGeom.y + canvasGeom.height / 2;
+      const spread = Math.min(canvasGeom.width, canvasGeom.height) * 0.22;
+      // Stay below the top-docked control strip; three distinct corners.
+      const pts = [
+        [cx, cy - spread * 0.4],
+        [cx + spread, cy - spread * 0.2],
+        [cx + spread * 0.4, cy + spread],
+      ] as const;
+
+      const click = (x: number, y: number) =>
+        Promise.all([
+          cdp!.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 }, sessionId),
+          cdp!.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 }, sessionId),
+        ]);
+
+      // TerraDraw's polygon mode relies on pointermove between clicks (it
+      // tracks mouseMove to place provisional legs and to arm the closing
+      // point), so a real drag-less click sequence needs synthetic moves too.
+      const move = (x: number, y: number) =>
+        cdp!.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "none" }, sessionId);
+
+      await move(pts[0][0] - 40, pts[0][1] - 40);
+      await delay(150);
+      for (const [x, y] of pts) {
+        await move(x, y);
+        await delay(120);
+        await click(x, y);
+        await delay(350);
+        await move(x + 15, y + 10);
+        await delay(120);
+      }
+
+      // Finish the ring with Enter (TerraDraw's keyboard finish; the UI
+      // synthesizes the same keyup on double-click for mouse users).
+      await cdp!.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 }, sessionId);
+      await delay(500);
+
+      // The counter is debounced (400ms) + one API roundtrip; poll for it to
+      // move off the placeholder instead of sampling once.
+      const counterFinal = await waitFor("counter update", async () => {
+        const text = await evalInPage(`document.querySelector('[data-testid="zone-planner-counter"]')?.textContent ?? ""`);
+        return /neighborhood/.test(text ?? "");
+      }, 6_000).then(() => true).catch(() => false);
+
+      const drawDiag = await evalInPage(`(() => {
+        const save = Array.from(document.querySelectorAll("button")).find(b => b.textContent?.includes("Save boundary"));
+        const zp = window.__zonePlanner;
+        return {
+          saveDisabled: save ? save.disabled : null,
+          counter: document.querySelector('[data-testid="zone-planner-counter"]')?.textContent ?? "",
+          probe: zp ? { mode: zp.draw.getMode(), state: zp.draw.getModeState(), coords: (zp.draw.getSnapshot()[0]?.geometry?.coordinates?.[0] ?? []).length } : null,
+        };
+      })()`);
+      console.error("DRAW DIAG:", JSON.stringify(drawDiag));
+      check("Save boundary enabled after drawing polygon", drawDiag.saveDisabled === false);
+      check("live counter updated after draw", counterFinal && /neighborhood/.test(drawDiag.counter ?? ""));
+
+      // Save round-trip: PATCH succeeds and the response carries the ring.
+      const saved = await evalInPage(`(async () => {
+        const save = Array.from(document.querySelectorAll("button")).find(b => b.textContent?.includes("Save boundary"));
+        if (!save || save.disabled) return { clicked: false };
+        save.click();
+        // wait for planner to close (parent unmounts on save) or 10s
+        for (let i = 0; i < 50; i++) {
+          await new Promise(r => setTimeout(r, 200));
+          if (!document.querySelector('[data-testid="zone-planner-counter"]')) return { clicked: true, closed: true };
+        }
+        return {
+          clicked: true, closed: false,
+          saveError: document.querySelector(".text-red-600")?.textContent ?? null,
+          counter: document.querySelector('[data-testid="zone-planner-counter"]')?.textContent ?? null,
+        };
+      })()`);
+      console.error("SAVE DIAG:", JSON.stringify(saved));
+      check("Save boundary clicked and planner closed", saved?.clicked === true && saved?.closed === true);
+
+      // Confirm the ring persisted in the DB (zone row updated by PATCH).
+      const dbCheck = await (async () => {
+        const c = await pool.connect();
+        try {
+          const r = await c.query(`SELECT jsonb_array_length(boundary) AS pts FROM zones WHERE id = $1`, [zoneId]);
+          return { pts: r.rows[0]?.pts ?? null };
+        } finally {
+          c.release();
+        }
+      })();
+      check("saved boundary persisted (points >= 3)", Number(dbCheck.pts) >= 3);
+    }
 
     console.log(results.map(([n, ok]) => `${ok ? "PASS" : "FAIL"} ${n}`).join("\n"));
   } finally {

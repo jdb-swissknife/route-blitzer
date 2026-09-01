@@ -170,6 +170,8 @@ function ManagerZonesMap({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const popupRef = useRef<maplibregl.Popup | null>(null);
   const hasFitRef = useRef(false);
+  const planModeRef = useRef(planMode);
+  planModeRef.current = planMode;
 
   const geojson = useMemo<ZoneFeatureCollection>(() => ({
     type: "FeatureCollection",
@@ -440,6 +442,15 @@ function ManagerZonesMap({
     }
   }, [geojson, zoneHullGeoJson, nbHullGeoJson, boundaryGeoJson]);
 
+  // Keep double-click zoom off exactly while the planner is open (TerraDraw
+  // owns double-tap/double-click for finishing polygons).
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (planMode) map.doubleClickZoom.disable();
+    else map.doubleClickZoom.enable();
+  }, [planMode]);
+
   // Frame the zone being planned whenever the planner opens on a different zone.
   useEffect(() => {
     if (focusZoneId == null) return;
@@ -463,7 +474,16 @@ function ManagerZonesMap({
     map.fitBounds(bounds, { padding: 52, maxZoom: 15, duration: 600 });
   }, [focusZoneId, zones]);
 
-  return <div ref={mapContainer} className="h-80 w-full overflow-hidden rounded-xl border border-slate-200 sm:h-[28rem]" />;
+  return (
+    <div
+      ref={mapContainer}
+      className={
+        planMode
+          ? "h-[60vh] min-h-[26rem] w-full overflow-hidden rounded-xl border-2 border-slate-900 sm:h-[36rem]"
+          : "h-80 w-full overflow-hidden rounded-xl border border-slate-200 sm:h-[28rem]"
+      }
+    />
+  );
 }
 
 function ZonePlanningBuckets({
@@ -482,7 +502,15 @@ function ZonePlanningBuckets({
   const queryClient = useQueryClient();
   const [plannerZoneId, setPlannerZoneId] = useState<number | null>(null);
   const [mapInstance, setMapInstance] = useState<maplibregl.Map | null>(null);
+  const mapSectionRef = useRef<HTMLDivElement>(null);
   const plannerZone = zones.find((z) => z.id === plannerZoneId) ?? null;
+
+  // Auto-scroll the map into view when the planner opens (the Draw boundary
+  // button lives on a card below the map).
+  useEffect(() => {
+    if (plannerZoneId == null) return;
+    mapSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [plannerZoneId]);
 
   const handleBoundarySaved = async () => {
     setPlannerZoneId(null);
@@ -540,7 +568,7 @@ function ZonePlanningBuckets({
         </Card>
       </div>
 
-      <div className="relative">
+      <div className="relative" ref={mapSectionRef}>
         <ManagerZonesMap
           zones={sortedZones}
           planMode={plannerZoneId != null}
