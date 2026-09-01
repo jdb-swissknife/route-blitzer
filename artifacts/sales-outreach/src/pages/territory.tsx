@@ -1572,6 +1572,16 @@ export default function Territory({ forcedCampaignId }: { forcedCampaignId?: num
     }
   }, [campaignId, configuredDefaultId, defaultCampaign, defaultCampaignQuery.isLoading, setLocation]);
 
+  // Zone planner entry must win over the default-campaign redirect: managers
+  // navigating to /territory?zones=1 expect the Team Territory Map, not the
+  // market's default campaign view (e.g. Toledo defaultCampaignId 191).
+  const wantsZonePlannerEarly =
+    session?.role === "manager" &&
+    new URLSearchParams(
+      typeof window !== "undefined" ? window.location.search : location.split("?")[1] ?? "",
+    ).get("zones") === "1";
+  if (wantsZonePlannerEarly) return <ManagerTerritoryControl />;
+
   if (!campaignId && configuredDefaultId && (defaultCampaignQuery.isLoading || defaultCampaign)) {
     return <Skeleton className="h-96 w-full" />;
   }
@@ -1579,10 +1589,6 @@ export default function Territory({ forcedCampaignId }: { forcedCampaignId?: num
   if (campaignId) return <CampaignTerritoryExplorer campaignId={campaignId} />;
 
   if (session?.role === "manager") {
-    const wantsZonePlanner = new URLSearchParams(
-      typeof window !== "undefined" ? window.location.search : location.split("?")[1] ?? "",
-    ).get("zones");
-    if (wantsZonePlanner === "1") return <ManagerTerritoryControl />;
     return <CampaignSelectionRequired />;
   }
 
