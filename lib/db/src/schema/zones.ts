@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   index,
   integer,
+  jsonb,
   pgTable,
   serial,
   text,
@@ -28,6 +29,9 @@ export const zonesTable = pgTable(
     planningScopeKey: text("planning_scope_key").notNull(),
     status: text("status").notNull().default("active"),
     sortOrder: integer("sort_order").notNull(),
+    // GeoJSON-style polygon ring [lng, lat][] (unclosed, repo convention).
+    // Null for zones without a drawn boundary (legacy / campaign-derived).
+    boundary: jsonb("boundary").$type<number[][]>(),
     createdByUserId: integer("created_by_user_id").references(() => usersTable.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),

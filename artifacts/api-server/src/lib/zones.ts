@@ -39,6 +39,8 @@ export interface ManagerZoneSummary {
   estimatedKnocks: number;
   neighborhoods: ZoneNeighborhoodSummary[];
   hullPolygon: number[][] | null;
+  /** Drawn boundary ring [lng, lat][] (unclosed); null when not drawn. */
+  boundary: number[][] | null;
 }
 
 function postgresErrorCode(error: unknown): unknown {
@@ -136,6 +138,7 @@ export async function buildManagerZoneRows(options?: {
       planningScopeKey: zonesTable.planningScopeKey,
       zoneStatus: zonesTable.status,
       sortOrder: zonesTable.sortOrder,
+      zoneBoundary: zonesTable.boundary,
       ownerUserId: usersTable.id,
       ownerUsername: usersTable.username,
       neighborhoodId: neighborhoodsTable.id,
@@ -178,6 +181,7 @@ export async function buildManagerZoneRows(options?: {
       estimatedKnocks: 0,
       neighborhoods: [],
       hullPolygon: null,
+      boundary: row.zoneBoundary ?? null,
     };
 
     if (row.neighborhoodId && row.neighborhoodName) {
@@ -281,6 +285,7 @@ export async function buildLegacyCompatibleZoneRows(options?: {
       estimatedKnocks: 0,
       neighborhoods: [],
       hullPolygon: null,
+      boundary: null, // legacy-compatible reader: boundary column not guaranteed
     };
 
     if (row.neighborhoodId && row.neighborhoodName) {
