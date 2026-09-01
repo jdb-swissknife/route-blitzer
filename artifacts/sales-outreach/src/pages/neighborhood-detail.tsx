@@ -100,6 +100,10 @@ function NeighborhoodDetailMap({
   focusLocation?: { lat: number; lng: number; label: string; key: number } | null;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  // Latest known location for the locate button — a ref (not state/props in
+  // effects) so GPS fixes never re-run the map-init effect or move the camera.
+  const latestLocationRef = useRef<{ lat: number; lng: number } | null>(null);
+  latestLocationRef.current = liveUserLocation ?? userLocation ?? null;
   // Satellite toggle: switching styles wipes all sources/layers, so the map
   // must be rebuilt. We remember the current basemap and re-create the map
   // in place when it changes (same container, same camera).
@@ -630,7 +634,13 @@ function NeighborhoodDetailMap({
       clickMarkerRef.current = null;
       focusMarkerRef.current = null;
     };
-  }, [centerLat, centerLng, nb, homes, hull, zoneColor, campaignId, onMapClick, onHomeClick, userLocation, basemap]);
+  }, [centerLat, centerLng, nb, homes, hull, zoneColor, campaignId, onMapClick, onHomeClick, basemap]);
+  // NOTE: userLocation is intentionally NOT a dependency of map init. The
+  // parent passes `userLocation ?? liveLocation`, and liveLocation changes
+  // identity on every GPS fix — depending on it here recreated the whole map
+  // (recentred + zoom 17) every few seconds, discarding the user's pan/zoom.
+  // The initial centering still uses the URL-param userLocation via the
+  // latestLocationRef read below; live fixes move only the dot.
 
   useEffect(() => {
     mapRef.current?.resize();
@@ -733,6 +743,24 @@ function NeighborhoodDetailMap({
       <div style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0 }}>
         <div ref={containerRef} style={{ width: "100%", height: "100%" }} />
       </div>
+      {/* Locate control: explicit "find me" — flies to the latest GPS fix.
+          The map never re-centers itself on GPS updates (see map-init NOTE),
+          so this is the only way location changes the camera. */}
+      <button
+        type="button"
+        aria-label="Center map on my location"
+        title="Find my location"
+        onClick={() => {
+          const loc = latestLocationRef.current;
+          const map = mapRef.current;
+          if (!loc || !map) return;
+          map.flyTo({ center: [loc.lng, loc.lat], zoom: Math.max(map.getZoom(), 17), duration: 700, essential: true });
+        }}
+        className="absolute right-2 top-2 z-20 flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white/95 text-slate-700 shadow-sm transition-colors hover:bg-white hover:text-slate-900"
+        style={{ transform: "translateY(96px)" }}
+      >
+        <Crosshair className="h-4 w-4" />
+      </button>
       {/* Basemap toggle: street ↔ satellite (roof-level aerial) */}
       <div className="absolute left-2 bottom-6 z-10 flex rounded-lg overflow-hidden border border-slate-300 bg-white/95 shadow-sm text-xs font-medium">
         <button
