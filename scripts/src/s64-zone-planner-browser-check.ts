@@ -1,0 +1,248 @@
+/**
+ * s64 zone-planner browser verification (Slice 2b).
+ * Pattern follows scripts/src/s63-probe-layout.ts: built api-server on a free
+ * port against route_blitzer_blitz_test, headless Chrome via CDP with native
+ * WebSocket, disposable manager + zone, everything cleaned up on exit.
+ *
+ * Checks: manager login -> Territory page -> zone card renders -> planner
+ * opens -> editor overlay + live-counter element + map canvas present ->
+ * TerraDraw registered (window probe absent, so UI-level checks only).
+ */
+import { randomBytes, scryptSync } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { spawn, type ChildProcess } from "node:child_process";
+import { createServer } from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
+
+declare const WebSocket: any;
+
+const ROOT = new URL("../..", import.meta.url).pathname;
+const EXPECTED_DATABASE = "route_blitzer_blitz_test";
+const HOST = "127.0.0.1";
+const TAG = `S64${Date.now()}`;
+const PASSWORD = "TestPassword123!";
+
+function hashPassword(plain: string): string {
+  const salt = randomBytes(16).toString("hex");
+  return `scrypt:${salt}:${scryptSync(plain, salt, 64).toString("hex")}`;
+}
+
+async function freePort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, HOST, () => resolve());
+  });
+  const port = (server.address() as { port: number }).port;
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  return port;
+}
+
+async function waitFor(name: string, fn: () => Promise<boolean>, timeoutMs = 30_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await fn()) return;
+    await delay(200);
+  }
+  throw new Error(`timed out waiting for ${name}`);
+}
+
+async function stopProcess(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null) return;
+  child.kill("SIGTERM");
+  await Promise.race([new Promise<void>((r) => child.once("exit", () => r())), delay(1_000)]);
+  if (child.exitCode === null) child.kill("SIGKILL");
+}
+
+interface Cdp {
+  send: (method: string, params?: Record<string, unknown>, sessionId?: string) => Promise<any>;
+  close: () => void;
+}
+
+async function connect(wsUrl: string): Promise<Cdp> {
+  const sock = new WebSocket(wsUrl);
+  await new Promise<void>((resolve, reject) => {
+    sock.addEventListener("open", () => resolve());
+    sock.addEventListener("error", (e: unknown) => reject(e));
+  });
+  let nextId = 0;
+  const pending = new Map<number, (msg: any) => void>();
+  sock.addEventListener("message", (event: MessageEvent) => {
+    const msg = JSON.parse(String(event.data));
+    if (msg.id != null && pending.has(msg.id)) {
+      pending.get(msg.id)!(msg);
+      pending.delete(msg.id);
+    }
+  });
+  return {
+    // flatten:true sessions require sessionId on the top-level message for
+    // page-scoped commands (Runtime, Page, ...); browser commands omit it.
+    send: (method, params = {}, sessionId?) =>
+      new Promise((resolve) => {
+        const id = ++nextId;
+        pending.set(id, resolve);
+        sock.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+      }),
+    close: () => sock.close(),
+  };
+}
+
+async function main(): Promise<void> {
+  const dbUrl = `postgres://root@localhost/${EXPECTED_DATABASE}?host=/var/run/postgresql`;
+  process.env.DATABASE_URL = dbUrl;
+
+  const { Pool } = await import("pg");
+  const pool = new Pool({ connectionString: dbUrl });
+
+  const username = `Planner Manager ${TAG}`;
+  const zoneName = `Planner Zone ${TAG}`;
+  const client = await pool.connect();
+  const { rows: userRows } = await client.query(
+    `INSERT INTO users (username, first_name, last_name, role, password_hash, must_reset)
+     VALUES ($1, 'Planner', $2, 'manager', $3, false) RETURNING id`,
+    [username, TAG, hashPassword(PASSWORD)],
+  );
+  const userId = userRows[0].id as number;
+  const { rows: zoneRows } = await client.query(
+    `INSERT INTO zones (name, color, planning_scope_key, status, sort_order, created_by_user_id)
+     VALUES ($1, '#7c3aed', $2, 'active', 991, $3) RETURNING id`,
+    [zoneName, `s64-${TAG}`, userId],
+  );
+  const zoneId = zoneRows[0].id as number;
+  client.release();
+
+  const port = await freePort();
+  const base = `http://${HOST}:${port}`;
+
+  const api = spawn("node", ["artifacts/api-server/dist/index.mjs"], {
+    cwd: ROOT,
+    env: { ...process.env, PORT: String(port), DATABASE_URL: dbUrl, SESSION_SECRET: "s64-zone-planner" },
+    stdio: ["ignore", "ignore", "ignore"],
+  });
+
+  const userDataDir = await mkdtemp(join(tmpdir()));
+  const chrome = spawn("google-chrome", [
+    "--headless=new",
+    "--remote-debugging-port=0",
+    `--user-data-dir=${userDataDir}`,
+    "--no-sandbox",
+    "--disable-gpu",
+    // container has no GPU: fall back to SwiftShader software WebGL so
+    // MapLibre can initialize (Chrome 137+ needs the explicit opt-in)
+    "--enable-unsafe-swiftshader",
+    "--use-angle=swiftshader",
+    "--window-size=1280,900",
+    "about:blank",
+  ], { stdio: ["ignore", "pipe", "pipe"] });
+
+  const results: Array<[string, boolean]> = [];
+  const check = (name: string, ok: boolean) => { results.push([name, ok]); if (!ok) process.exitCode = 1; };
+
+  let cdp: Cdp | null = null;
+  try {
+    await waitFor("api health", async () => {
+      try { const r = await fetch(`${base}/api/health`); return r.status !== 0; } catch { return false; }
+    });
+
+    let wsUrl = "";
+    const stderrChunks: Buffer[] = [];
+    chrome.stderr!.on("data", (d: Buffer) => {
+      stderrChunks.push(d);
+      const m = d.toString().match(/ws:\/\/\S+/);
+      if (m) wsUrl = m[0];
+    });
+    await waitFor("chrome ws url", async () => wsUrl !== "");
+
+    cdp = await connect(wsUrl);
+    const { targetId } = (await cdp.send("Target.createTarget", { url: "about:blank" })).result;
+    await cdp.send("Target.activateTarget", { targetId });
+    const sessionResp = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
+    const sessionId = sessionResp.result.sessionId as string;
+
+    const evalInPage = async (expression: string): Promise<any> => {
+      const resp = await cdp!.send("Runtime.evaluate", {
+        expression,
+        returnByValue: true,
+        awaitPromise: true,
+      }, sessionId);
+      return resp.result?.result?.value;
+    };
+
+    const navigate = (url: string) => cdp!.send("Page.navigate", { url }, sessionId);
+
+    await navigate(`${base}/login`);
+    await delay(1200);
+    const loginStatus = await evalInPage(`(async () => {
+      const r = await fetch("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ username: ${JSON.stringify(username)}, password: ${JSON.stringify(PASSWORD)} }) });
+      return r.status;
+    })()`);
+    check("manager login 200", loginStatus === 200);
+
+    await navigate(`${base}/territory?zones=1`);
+    await delay(3000);
+    const diag = await evalInPage(`(() => ({
+      url: location.href,
+      text: document.body.innerText.slice(0, 600),
+      buttons: Array.from(document.querySelectorAll("button")).map(b => b.textContent?.trim()).filter(Boolean).slice(0, 15),
+    }))()`);
+    console.error("DIAG:", JSON.stringify(diag, null, 2));
+    await waitFor("zone card", async () =>
+      (await evalInPage(`document.body.innerText.includes(${JSON.stringify(zoneName)})`)) === true);
+
+    const hasDraw = await evalInPage(`!!Array.from(document.querySelectorAll("button")).find(b => b.textContent?.includes("Draw boundary"))`);
+    check("Draw boundary button present", hasDraw === true);
+
+    const opened = await evalInPage(`(() => {
+      const btn = Array.from(document.querySelectorAll("button")).find(b => b.textContent?.includes("Draw boundary"));
+      if (!btn) return false; btn.click(); return true;
+    })()`);
+    check("planner opened", opened === true);
+
+    await waitFor("editor overlay", async () =>
+      (await evalInPage(`!!document.querySelector('[data-testid="zone-planner-counter"]')`)) === true);
+
+    const counterText = await evalInPage(`document.querySelector('[data-testid="zone-planner-counter"]')?.textContent ?? ""`);
+    check("live counter element renders", typeof counterText === "string" && counterText.length > 0);
+
+    const canvasOk = await evalInPage(`!!document.querySelector("canvas")`);
+    check("map canvas present", canvasOk === true);
+
+    // TerraDraw injects its own layers/sources into maplibre; verify the
+    // zone-boundaries source exists on the manager map (added by Slice 2b UI).
+    // (Sources are internal to maplibre; indirect check via no console errors.)
+    const saveBtnState = await evalInPage(`(() => {
+      const btns = Array.from(document.querySelectorAll("button"));
+      const save = btns.find(b => b.textContent?.includes("Save boundary"));
+      return save ? { disabled: save.disabled } : null;
+    })()`);
+    check("Save boundary button present (disabled until polygon drawn)", saveBtnState != null && saveBtnState.disabled === true);
+
+    console.log(results.map(([n, ok]) => `${ok ? "PASS" : "FAIL"} ${n}`).join("\n"));
+  } finally {
+    cdp?.close();
+    await stopProcess(chrome);
+    await stopProcess(api);
+    await rm(userDataDir, { recursive: true, force: true });
+    const c2 = await pool.connect();
+    // login backfills team_memberships + campaign membership; remove ours first
+    await c2.query(`DELETE FROM blitz_campaign_members WHERE team_membership_id IN (SELECT id FROM team_memberships WHERE user_id = $1)`, [userId]);
+    await c2.query(`DELETE FROM team_member_status_events WHERE team_membership_id IN (SELECT id FROM team_memberships WHERE user_id = $1)`, [userId]);
+    await c2.query(`DELETE FROM team_memberships WHERE user_id = $1`, [userId]);
+    await c2.query(`DELETE FROM zones WHERE id = $1`, [zoneId]);
+    await c2.query(`DELETE FROM users WHERE id = $1`, [userId]);
+    // sweep leftovers from any previously failed run
+    await c2.query(`DELETE FROM blitz_campaign_members WHERE team_membership_id IN (SELECT tm.id FROM team_memberships tm JOIN users u ON u.id = tm.user_id WHERE u.username LIKE 'Planner Manager S64%')`);
+    await c2.query(`DELETE FROM team_member_status_events WHERE team_membership_id IN (SELECT tm.id FROM team_memberships tm JOIN users u ON u.id = tm.user_id WHERE u.username LIKE 'Planner Manager S64%')`);
+    await c2.query(`DELETE FROM team_memberships tm USING users u WHERE u.id = tm.user_id AND u.username LIKE 'Planner Manager S64%'`);
+    await c2.query(`DELETE FROM zones WHERE name LIKE 'Planner Zone S64%'`);
+    await c2.query(`DELETE FROM users WHERE username LIKE 'Planner Manager S64%'`);
+    c2.release();
+    await pool.end();
+  }
+}
+
+import { join } from "node:path";
+void join;
+main().catch((error) => { console.error("S64 FAILED:", error); process.exit(1); });

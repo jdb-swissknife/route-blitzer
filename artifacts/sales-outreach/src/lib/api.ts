@@ -164,6 +164,8 @@ export interface ManagerZone {
   estimatedKnocks: number;
   neighborhoods: ManagerZoneNeighborhood[];
   hullPolygon: number[][] | null;
+  /** Drawn boundary ring [lng, lat][] (unclosed); null when not drawn. */
+  boundary: number[][] | null;
 }
 
 export interface RouteStop {
@@ -1191,6 +1193,21 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify({ ownerRepUserId }),
     }),
+
+  updateZoneBoundary: (zoneId: number, boundary: number[][] | null) =>
+    fetchAPI<{ zone: ManagerZone }>(`/manager/zones/${zoneId}/boundary`, {
+      method: "PATCH",
+      body: JSON.stringify({ boundary }),
+    }),
+
+  previewZoneBoundary: (boundary: number[][]) =>
+    fetchAPI<{ neighborhoodIds: number[]; counts: { neighborhoods: number; estimatedDoors: number } }>(
+      "/manager/zones/boundary-preview",
+      {
+        method: "POST",
+        body: JSON.stringify({ boundary }),
+      },
+    ),
 
   setNeighborhoodCoverageOverride: (
     neighborhoodId: number,

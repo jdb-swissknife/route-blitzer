@@ -15,6 +15,7 @@ import {
   type TerritoryCoverage,
 } from "@/lib/api";
 import { useSession } from "@/lib/use-session";
+import { ZoneBoundaryEditor } from "@/components/zone-planner/zone-boundary-editor";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -153,7 +154,7 @@ function formatCount(value: number): string {
   return value.toLocaleString();
 }
 
-function ManagerZonesMap({ zones }: { zones: ManagerZone[] }) {
+function ManagerZonesMap({ zones, planMode = false, onMapReady }: { zones: ManagerZone[]; planMode?: boolean; onMapReady?: (map: maplibregl.Map) => void }) {
   const mapContainer = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const popupRef = useRef<maplibregl.Popup | null>(null);
@@ -216,6 +217,21 @@ function ManagerZonesMap({ zones }: { zones: ManagerZone[] }) {
     ),
   }), [zones]);
 
+  // Saved drawn boundaries (Slice 2b): solid outline + light fill, drawn wins.
+  const boundaryGeoJson = useMemo(() => ({
+    type: "FeatureCollection" as const,
+    features: zones
+      .filter((z) => z.boundary && z.boundary.length >= 3)
+      .map((z) => ({
+        type: "Feature" as const,
+        properties: { zoneName: z.name, zoneColor: z.color },
+        geometry: {
+          type: "Polygon" as const,
+          coordinates: [[...z.boundary!, z.boundary![0]]],
+        },
+      })),
+  }), [zones]);
+
   useEffect(() => {
     if (!mapContainer.current || mapRef.current) return;
 
@@ -231,6 +247,7 @@ function ManagerZonesMap({ zones }: { zones: ManagerZone[] }) {
     popupRef.current = new maplibregl.Popup({ closeButton: false, closeOnClick: true });
 
     map.on("load", () => {
+      onMapReady?.(map);
       // Zone-level hull (from centroid outline)
       map.addSource("zone-hulls", {
         type: "geojson",
@@ -289,6 +306,33 @@ function ManagerZonesMap({ zones }: { zones: ManagerZone[] }) {
       map.addSource("manager-zones", {
         type: "geojson",
         data: geojson,
+      });
+
+      // Drawn zone boundaries (Slice 2b)
+      map.addSource("zone-boundaries", {
+        type: "geojson",
+        data: boundaryGeoJson,
+      });
+
+      map.addLayer({
+        id: "zone-boundary-fill",
+        type: "fill",
+        source: "zone-boundaries",
+        paint: {
+          "fill-color": ["get", "zoneColor"],
+          "fill-opacity": 0.08,
+        },
+      });
+
+      map.addLayer({
+        id: "zone-boundary-outline",
+        type: "line",
+        source: "zone-boundaries",
+        paint: {
+          "line-color": ["get", "zoneColor"],
+          "line-width": 2.5,
+          "line-opacity": 0.9,
+        },
       });
 
       map.addLayer({
@@ -350,7 +394,7 @@ function ManagerZonesMap({ zones }: { zones: ManagerZone[] }) {
       mapRef.current = null;
       hasFitRef.current = false;
     };
-  }, [geojson, zoneHullGeoJson, nbHullGeoJson]);
+  }, [geojson, zoneHullGeoJson, nbHullGeoJson, boundaryGeoJson, onMapReady, planMode]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -364,6 +408,9 @@ function ManagerZonesMap({ zones }: { zones: ManagerZone[] }) {
 
     const nbHullSource = map.getSource("nb-hulls") as maplibregl.GeoJSONSource | undefined;
     nbHullSource?.setData(nbHullGeoJson);
+
+    const boundarySource = map.getSource("zone-boundaries") as maplibregl.GeoJSONSource | undefined;
+    boundarySource?.setData(boundaryGeoJson);
 
     if (!hasFitRef.current && geojson.features.length > 1) {
       const bounds = geojson.features.reduce((acc, feature) => {
@@ -383,12 +430,25 @@ function ZonePlanningBuckets({
   isLoading,
   reps,
   onOwnerChange,
+  onBoundarySaved,
 }: {
   zones: ManagerZone[];
   isLoading: boolean;
   reps: { id: number; name: string }[];
   onOwnerChange: (zoneId: number, repUserId: number | null) => void;
+  onBoundarySaved?: () => void;
 }) {
+  const queryClient = useQueryClient();
+  const [plannerZoneId, setPlannerZoneId] = useState<number | null>(null);
+  const [mapInstance, setMapInstance] = useState<maplibregl.Map | null>(null);
+  const plannerZone = zones.find((z) => z.id === plannerZoneId) ?? null;
+
+  const handleBoundarySaved = async () => {
+    setPlannerZoneId(null);
+    await queryClient.invalidateQueries({ queryKey: ["manager-zones"] });
+    onBoundarySaved?.();
+  };
+
   const sortedZones = useMemo(() => [...zones].sort((a, b) => a.sortOrder - b.sortOrder), [zones]);
   const summary = useMemo(() => ({
     zones: sortedZones.length,
@@ -439,7 +499,23 @@ function ZonePlanningBuckets({
         </Card>
       </div>
 
-      <ManagerZonesMap zones={sortedZones} />
+      <div className="relative">
+        <ManagerZonesMap
+          zones={sortedZones}
+          planMode={plannerZoneId != null}
+          onMapReady={setMapInstance}
+        />
+        {plannerZoneId != null && mapInstance && plannerZone && (
+          <ZoneBoundaryEditor
+            map={mapInstance}
+            zoneId={plannerZone.id}
+            zoneName={plannerZone.name}
+            initialBoundary={plannerZone.boundary}
+            onCancel={() => setPlannerZoneId(null)}
+            onSaved={handleBoundarySaved}
+          />
+        )}
+      </div>
 
       <Card className="border-sky-200 bg-sky-50/60 p-4 text-sm text-sky-900">
         Zones are manager planning buckets. Neighborhoods stay underneath for routing, access rules, and door logging.
@@ -497,6 +573,23 @@ function ZonePlanningBuckets({
                   <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Estimated knocks</p>
                   <p className="mt-1 text-lg font-semibold text-slate-900">{formatCount(zone.estimatedKnocks)}</p>
                 </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPlannerZoneId(zone.id === plannerZoneId ? null : zone.id)}
+                  className={
+                    zone.id === plannerZoneId
+                      ? "rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium text-white"
+                      : "rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  }
+                >
+                  {zone.id === plannerZoneId ? "Close planner" : zone.boundary ? "Edit boundary" : "Draw boundary"}
+                </button>
+                {zone.boundary && (
+                  <span className="text-xs text-slate-400">boundary: {zone.boundary.length} points</span>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -1486,6 +1579,10 @@ export default function Territory({ forcedCampaignId }: { forcedCampaignId?: num
   if (campaignId) return <CampaignTerritoryExplorer campaignId={campaignId} />;
 
   if (session?.role === "manager") {
+    const wantsZonePlanner = new URLSearchParams(
+      typeof window !== "undefined" ? window.location.search : location.split("?")[1] ?? "",
+    ).get("zones");
+    if (wantsZonePlanner === "1") return <ManagerTerritoryControl />;
     return <CampaignSelectionRequired />;
   }
 

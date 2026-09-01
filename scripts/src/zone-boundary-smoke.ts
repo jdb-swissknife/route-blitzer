@@ -71,8 +71,8 @@ async function main() {
     const cookie = login.headers.get("set-cookie")?.split(";")[0] ?? "";
     if (login.status !== 200 || !cookie) throw new Error(`login failed: ${login.status}`);
 
-    const json = async (res: Response) => {
-      const body = await res.json().catch(() => null);
+    const json = async (res: Response): Promise<{ status: number; body: Record<string, any> | null }> => {
+      const body = (await res.json().catch(() => null)) as Record<string, any> | null;
       return { status: res.status, body };
     };
 
