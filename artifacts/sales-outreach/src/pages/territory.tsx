@@ -154,7 +154,18 @@ function formatCount(value: number): string {
   return value.toLocaleString();
 }
 
-function ManagerZonesMap({ zones, planMode = false, onMapReady }: { zones: ManagerZone[]; planMode?: boolean; onMapReady?: (map: maplibregl.Map) => void }) {
+function ManagerZonesMap({
+  zones,
+  planMode = false,
+  focusZoneId,
+  onMapReady,
+}: {
+  zones: ManagerZone[];
+  planMode?: boolean;
+  /** Zone whose boundary/neighborhoods the camera should frame when the planner opens. */
+  focusZoneId?: number | null;
+  onMapReady?: (map: maplibregl.Map) => void;
+}) {
   const mapContainer = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const popupRef = useRef<maplibregl.Popup | null>(null);
@@ -412,15 +423,45 @@ function ManagerZonesMap({ zones, planMode = false, onMapReady }: { zones: Manag
     const boundarySource = map.getSource("zone-boundaries") as maplibregl.GeoJSONSource | undefined;
     boundarySource?.setData(boundaryGeoJson);
 
-    if (!hasFitRef.current && geojson.features.length > 1) {
-      const bounds = geojson.features.reduce((acc, feature) => {
-        acc.extend(feature.geometry.coordinates);
-        return acc;
-      }, new maplibregl.LngLatBounds(geojson.features[0]!.geometry.coordinates, geojson.features[0]!.geometry.coordinates));
-      map.fitBounds(bounds, { padding: 52, maxZoom: 12, duration: 0 });
-      hasFitRef.current = true;
+    if (!hasFitRef.current) {
+      const allCoords: [number, number][] = [
+        ...geojson.features.map((feature) => feature.geometry.coordinates as [number, number]),
+        ...boundaryGeoJson.features.flatMap((feature) => (feature.geometry.coordinates[0] ?? []) as [number, number][]),
+      ];
+      if (allCoords.length > 0) {
+        const initial = allCoords[0]!;
+        const bounds = allCoords.reduce((acc, coord) => {
+          acc.extend(coord);
+          return acc;
+        }, new maplibregl.LngLatBounds(initial, initial));
+        map.fitBounds(bounds, { padding: 52, maxZoom: 12, duration: 0 });
+        hasFitRef.current = true;
+      }
     }
-  }, [geojson, zoneHullGeoJson, nbHullGeoJson]);
+  }, [geojson, zoneHullGeoJson, nbHullGeoJson, boundaryGeoJson]);
+
+  // Frame the zone being planned whenever the planner opens on a different zone.
+  useEffect(() => {
+    if (focusZoneId == null) return;
+    const map = mapRef.current;
+    if (!map) return;
+    const zone = zones.find((z) => z.id === focusZoneId);
+    if (!zone) return;
+
+    const coords: [number, number][] = [
+      ...((zone.boundary ?? []) as [number, number][]),
+      ...zone.neighborhoods
+        .filter((nb) => nb.latitude != null && nb.longitude != null)
+        .map((nb) => [nb.longitude!, nb.latitude!] as [number, number]),
+    ];
+    if (coords.length === 0) return;
+
+    const bounds = coords.reduce((acc, coord) => {
+      acc.extend(coord);
+      return acc;
+    }, new maplibregl.LngLatBounds(coords[0]!, coords[0]!));
+    map.fitBounds(bounds, { padding: 52, maxZoom: 15, duration: 600 });
+  }, [focusZoneId, zones]);
 
   return <div ref={mapContainer} className="h-80 w-full overflow-hidden rounded-xl border border-slate-200 sm:h-[28rem]" />;
 }
@@ -503,6 +544,7 @@ function ZonePlanningBuckets({
         <ManagerZonesMap
           zones={sortedZones}
           planMode={plannerZoneId != null}
+          focusZoneId={plannerZoneId}
           onMapReady={setMapInstance}
         />
         {plannerZoneId != null && mapInstance && plannerZone && (
