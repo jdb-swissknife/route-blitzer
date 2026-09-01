@@ -1201,7 +1201,15 @@ export const api = {
     }),
 
   previewZoneBoundary: (boundary: number[][]) =>
-    fetchAPI<{ neighborhoodIds: number[]; counts: { neighborhoods: number; estimatedDoors: number } }>(
+    fetchAPI<{
+      neighborhoodIds: number[];
+      counts: {
+        neighborhoods: number;
+        estimatedDoors: number;
+        /** in_ring_homes = counted real homes inside the ring; estimate = legacy fallback; none = no data. */
+        doorsSource?: "in_ring_homes" | "estimate" | "none";
+      };
+    }>(
       "/manager/zones/boundary-preview",
       {
         method: "POST",

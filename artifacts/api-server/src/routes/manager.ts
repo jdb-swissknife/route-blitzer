@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type Response } from "express";
-import { and, asc, desc, eq, gte, isNull, ne, sql, ilike, or, exists, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, inArray, ne, sql, ilike, or, exists, type SQL } from "drizzle-orm";
 import {
   db,
   homeTasksTable,
@@ -19,7 +19,7 @@ import { zonesTable, zoneNeighborhoodsTable } from "../../../../lib/db/src/schem
 import { requireManager } from "../middlewares/local-auth";
 import { generateShortCode, generateToken } from "../lib/password";
 import { buildCompatibleManagerZoneRows, syncZonePrimaryAssignments, parseEstimatedKnocksFromScoreBreakdown } from "../lib/zones";
-import { isValidRing, deriveMembership, type Ring } from "../lib/zone-boundary";
+import { isValidRing, deriveMembership, pointInRing, type Ring } from "../lib/zone-boundary";
 import { getNeighborhoodHulls } from "../lib/parcel-hulls";
 import { getTeamMembershipForUser, transitionTeamMembershipStatus } from "../lib/team-memberships";
 
@@ -812,11 +812,34 @@ router.post("/manager/zones/boundary-preview", requireManager, async (req: Reque
   const neighborhoods = await getNeighborhoodsWithHullsForScope(planningScopeKey);
   const members = neighborhoods.filter((nb) => deriveMembership(ring, nb));
 
+  // In-ring door count (S63): count real homes whose coordinates fall inside
+  // the drawn ring, not a legacy scoreBreakdown estimate. Falls back to the
+  // parsed estimate for member neighborhoods with no home coordinates.
+  const memberIds = members.map((nb) => nb.id);
+  let homesInRing = 0;
+  let fallbackEstimate = 0;
+  if (memberIds.length > 0) {
+    const homeRows = await db
+      .select({ latitude: homesTable.latitude, longitude: homesTable.longitude })
+      .from(homesTable)
+      .where(inArray(homesTable.neighborhoodId, memberIds));
+    let withCoords = 0;
+    for (const home of homeRows) {
+      if (home.latitude == null || home.longitude == null) continue;
+      withCoords += 1;
+      if (pointInRing(home.longitude, home.latitude, ring)) homesInRing += 1;
+    }
+    if (withCoords === 0) {
+      fallbackEstimate = members.reduce((sum, nb) => sum + (nb.estimatedKnocks ?? 0), 0);
+    }
+  }
+
   res.json({
-    neighborhoodIds: members.map((nb) => nb.id),
+    neighborhoodIds: memberIds,
     counts: {
       neighborhoods: members.length,
-      estimatedDoors: members.reduce((sum, nb) => sum + (nb.estimatedKnocks ?? 0), 0),
+      estimatedDoors: homesInRing > 0 || memberIds.length === 0 ? homesInRing : fallbackEstimate,
+      doorsSource: homesInRing > 0 ? "in_ring_homes" : (memberIds.length > 0 && fallbackEstimate > 0 ? "estimate" : "none"),
     },
   });
 });

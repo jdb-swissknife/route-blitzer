@@ -107,10 +107,15 @@ export function parseEstimatedKnocksFromScoreBreakdown(scoreBreakdown: string | 
   try {
     const parsed = JSON.parse(scoreBreakdown) as {
       rows?: Array<{ key?: string; detail?: string }>;
+      parcelCount?: number;
     };
+    // Legacy synthetic format: rows[] with a doorVolume "N parcels" detail.
     const detail = parsed.rows?.find((row) => row.key === "doorVolume")?.detail ?? "";
     const match = detail.match(/(\d+)\s+parcels/i);
-    return match ? Number(match[1]) : 0;
+    if (match) return Number(match[1]);
+    // Real GIS imports (e.g. Hennepin County): top-level parcelCount.
+    if (typeof parsed.parcelCount === "number" && parsed.parcelCount > 0) return parsed.parcelCount;
+    return 0;
   } catch {
     return 0;
   }

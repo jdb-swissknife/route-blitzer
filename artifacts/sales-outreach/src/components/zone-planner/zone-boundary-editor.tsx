@@ -40,6 +40,7 @@ interface PreviewState {
   loading: boolean;
   neighborhoods: number | null;
   estimatedDoors: number | null;
+  doorsSource: "in_ring_homes" | "estimate" | "none" | null;
   error: string | null;
 }
 
@@ -119,7 +120,7 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [activeMode, setActiveMode] = useState<EditorMode>("freehand");
-  const [preview, setPreview] = useState<PreviewState>({ loading: false, neighborhoods: null, estimatedDoors: null, error: null });
+  const [preview, setPreview] = useState<PreviewState>({ loading: false, neighborhoods: null, estimatedDoors: null, doorsSource: null, error: null });
 
   const modeName = (mode: EditorMode) => (mode === "select" ? "select" : mode);
 
@@ -127,16 +128,22 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
   const runPreview = useCallback((candidate: number[][] | null) => {
     if (previewTimer.current != null) window.clearTimeout(previewTimer.current);
     if (!candidate || candidate.length < 3) {
-      setPreview({ loading: false, neighborhoods: null, estimatedDoors: null, error: null });
+      setPreview({ loading: false, neighborhoods: null, estimatedDoors: null, doorsSource: null, error: null });
       return;
     }
     previewTimer.current = window.setTimeout(async () => {
       setPreview((p) => ({ ...p, loading: true, error: null }));
       try {
         const result = await api.previewZoneBoundary(candidate);
-        setPreview({ loading: false, neighborhoods: result.counts.neighborhoods, estimatedDoors: result.counts.estimatedDoors, error: null });
+        setPreview({
+          loading: false,
+          neighborhoods: result.counts.neighborhoods,
+          estimatedDoors: result.counts.estimatedDoors,
+          doorsSource: result.counts.doorsSource ?? null,
+          error: null,
+        });
       } catch (error) {
-        setPreview({ loading: false, neighborhoods: null, estimatedDoors: null, error: error instanceof Error ? error.message : "Preview failed" });
+        setPreview({ loading: false, neighborhoods: null, estimatedDoors: null, doorsSource: null, error: error instanceof Error ? error.message : "Preview failed" });
       }
     }, PREVIEW_DEBOUNCE_MS);
   }, []);
@@ -288,7 +295,7 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
       setActiveMode("freehand");
     }
     setRing(null);
-    setPreview({ loading: false, neighborhoods: null, estimatedDoors: null, error: null });
+    setPreview({ loading: false, neighborhoods: null, estimatedDoors: null, doorsSource: null, error: null });
   };
 
   // Synthesize Enter to finish the in-progress polygon (Safari trackpads
@@ -319,7 +326,8 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
   const counterText = useMemo(() => {
     if (preview.error) return `Preview unavailable: ${preview.error}`;
     if (preview.neighborhoods == null) return "Press and drag on the map to trace a boundary";
-    const doors = preview.estimatedDoors != null ? ` ≈${preview.estimatedDoors.toLocaleString()} doors` : "";
+    const doorsLabel = preview.doorsSource === "in_ring_homes" ? "homes in zone" : "doors";
+    const doors = preview.estimatedDoors != null ? ` ≈${preview.estimatedDoors.toLocaleString()} ${doorsLabel}` : "";
     return `${preview.neighborhoods.toLocaleString()} neighborhood${preview.neighborhoods === 1 ? "" : "s"}${doors}`;
   }, [preview]);
 
