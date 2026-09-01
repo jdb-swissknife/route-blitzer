@@ -443,12 +443,15 @@ function ManagerZonesMap({
   }, [geojson, zoneHullGeoJson, nbHullGeoJson, boundaryGeoJson]);
 
   // Keep double-click zoom off exactly while the planner is open (TerraDraw
-  // owns double-tap/double-click for finishing polygons).
+  // owns double-tap/double-click for finishing polygons), and resize the
+  // canvas when the container swaps between inline and fullscreen layout.
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     if (planMode) map.doubleClickZoom.disable();
     else map.doubleClickZoom.enable();
+    // Wait a frame for the className change to paint before resizing.
+    requestAnimationFrame(() => mapRef.current?.resize());
   }, [planMode]);
 
   // Frame the zone being planned whenever the planner opens on a different zone.
@@ -479,7 +482,7 @@ function ManagerZonesMap({
       ref={mapContainer}
       className={
         planMode
-          ? "h-[60vh] min-h-[26rem] w-full overflow-hidden rounded-xl border-2 border-slate-900 sm:h-[36rem]"
+          ? "h-[100dvh] w-full overflow-hidden bg-white"
           : "h-80 w-full overflow-hidden rounded-xl border border-slate-200 sm:h-[28rem]"
       }
     />
@@ -511,6 +514,18 @@ function ZonePlanningBuckets({
     if (plannerZoneId == null) return;
     mapSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [plannerZoneId]);
+
+  const plannerOpen = plannerZoneId != null;
+
+  // Lock page scroll while the planner is fullscreen.
+  useEffect(() => {
+    if (!plannerOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [plannerOpen]);
 
   const handleBoundarySaved = async () => {
     setPlannerZoneId(null);
@@ -568,14 +583,14 @@ function ZonePlanningBuckets({
         </Card>
       </div>
 
-      <div className="relative" ref={mapSectionRef}>
+      <div ref={mapSectionRef} className={plannerOpen ? "fixed inset-0 z-40 bg-white" : "relative"}>
         <ManagerZonesMap
           zones={sortedZones}
-          planMode={plannerZoneId != null}
+          planMode={plannerOpen}
           focusZoneId={plannerZoneId}
           onMapReady={setMapInstance}
         />
-        {plannerZoneId != null && mapInstance && plannerZone && (
+        {plannerOpen && mapInstance && plannerZone && (
           <ZoneBoundaryEditor
             map={mapInstance}
             zoneId={plannerZone.id}

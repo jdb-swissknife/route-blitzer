@@ -49,6 +49,56 @@ const CANDIDATE_FEATURE_ID = "zone-boundary-candidate";
 /** Editor tool modes: freehand (press-drag-release), polygon (tap points), select (edit). */
 type EditorMode = "freehand" | "polygon" | "select";
 
+/** Perpendicular distance from point p to segment ab (degrees, planar approx). */
+function perpendicularDistance(p: number[], a: number[], b: number[]): number {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len = Math.hypot(dx, dy);
+  if (len === 0) return Math.hypot(p[0] - a[0], p[1] - a[1]);
+  return Math.abs(dy * (p[0] - a[0]) - dx * (p[1] - a[1])) / len;
+}
+
+/**
+ * Douglas-Peucker simplification for a traced ring (repo convention: no turf).
+ * Tolerance is relative to the ring's own bounding box so it scales with the
+ * size of the drawn area: a hand-drawn loop of hundreds of raw samples
+ * collapses to the handful of vertices that actually define its shape.
+ */
+export function simplifyRing(ring: number[][], fraction = 0.015): number[][] {
+  if (ring.length <= 5) return ring.map((p) => [p[0], p[1]]);
+
+  let minLng = Infinity, maxLng = -Infinity, minLat = Infinity, maxLat = -Infinity;
+  for (const [lng, lat] of ring) {
+    if (lng < minLng) minLng = lng;
+    if (lng > maxLng) maxLng = lng;
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+  }
+  const tolerance = fraction * Math.max(maxLng - minLng, maxLat - minLat);
+  if (tolerance <= 0) return ring.map((p) => [p[0], p[1]]);
+
+  const keep = new Set<number>([0, ring.length - 1]);
+  const stack: Array<[number, number]> = [[0, ring.length - 1]];
+  while (stack.length) {
+    const [start, end] = stack.pop()!;
+    let maxDistance = -1;
+    let maxIndex = -1;
+    for (let i = start + 1; i < end; i++) {
+      const distance = perpendicularDistance(ring[i]!, ring[start]!, ring[end]!);
+      if (distance > maxDistance) {
+        maxDistance = distance;
+        maxIndex = i;
+      }
+    }
+    if (maxDistance > tolerance && maxIndex > 0) {
+      keep.add(maxIndex);
+      stack.push([start, maxIndex], [maxIndex, end]);
+    }
+  }
+  const simplified = [...keep].sort((a, b) => a - b).map((i) => [ring[i]![0], ring[i]![1]]);
+  return simplified.length >= 3 ? simplified : ring.map((p) => [p[0], p[1]]);
+}
+
 /** Strip in-progress TerraDraw scaffolding; keep only finished polygons. */
 function finishedRingFrom(draw: TerraDraw): number[][] | null {
   const polygon = draw
@@ -103,8 +153,8 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
         // auto-closes the ring and fires finish.
         new TerraDrawFreehandMode({
           drawInteraction: "click-drag",
-          minDistance: 12,
-          smoothing: 0.3,
+          minDistance: 16,
+          smoothing: 0.35,
           autoClose: true,
           autoCloseTimeout: 400,
           preventPointsNearClose: true,
@@ -162,7 +212,10 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
     }
 
     const syncFromDraw = () => {
-      const unclosed = finishedRingFrom(draw);
+      const raw = finishedRingFrom(draw);
+      // Traced rings arrive as dense polylines; simplify before preview/save
+      // so the boundary is a clean polygon (fewer vertices, stable edits).
+      const unclosed = raw ? simplifyRing(raw) : null;
       setRing(unclosed);
       runPreview(unclosed);
     };
@@ -250,6 +303,19 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
     return () => document.removeEventListener("dblclick", onDoubleClick);
   }, [map]);
 
+  // Escape closes the planner when no stroke is mid-draw (Escape mid-stroke
+  // belongs to TerraDraw's cancel and must not close the overlay).
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      const snapshot = drawRef.current?.getSnapshot() ?? [];
+      const drawing = snapshot.some((f) => (f.properties as Record<string, unknown>).currentlyDrawing);
+      if (!drawing) onCancel();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onCancel]);
+
   const counterText = useMemo(() => {
     if (preview.error) return `Preview unavailable: ${preview.error}`;
     if (preview.neighborhoods == null) return "Press and drag on the map to trace a boundary";
@@ -258,8 +324,8 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
   }, [preview]);
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-0 z-30">
-      <div className="pointer-events-auto mx-auto flex w-[min(94vw,560px)] flex-wrap items-center gap-x-3 gap-y-2 rounded-b-xl border border-t-0 border-slate-200 bg-white/95 px-4 py-2.5 shadow-lg backdrop-blur">
+    <div className="pointer-events-none absolute inset-x-0 top-0 z-30 pt-[env(safe-area-inset-top)]">
+      <div className="pointer-events-auto mx-auto flex w-[min(94vw,720px)] flex-wrap items-center gap-x-3 gap-y-2 rounded-b-xl border border-t-0 border-slate-200 bg-white/95 px-4 py-2.5 shadow-lg backdrop-blur">
         <div className="min-w-0">
           <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Zone planner</p>
           <p className="max-w-[180px] truncate text-sm font-semibold text-slate-900 sm:max-w-none">{zoneName || "New boundary"}</p>
@@ -268,6 +334,11 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
         <p className="text-sm text-slate-600" data-testid="zone-planner-counter">
           {preview.loading ? "counting…" : counterText}
         </p>
+        {ring != null && ring.length >= 3 && (
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-500">
+            {ring.length} pts
+          </span>
+        )}
         {preview.neighborhoods === 0 && !preview.loading && !preview.error && (
           <p className="text-xs text-amber-600">No neighborhoods inside — drag the shape over a colored circle (Edit) or redraw around one.</p>
         )}
