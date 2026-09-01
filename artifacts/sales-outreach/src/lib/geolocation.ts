@@ -229,10 +229,21 @@ export async function getCurrentLocation(): Promise<GeolocationPosition> {
 }
 
 export function describeLocationError(error: unknown): string {
+  // Safari keeps a PER-SITE location decision that is separate from the
+  // global "Allow websites to ask" setting — and a denied decision is cached
+  // until the page is reloaded. Point users at the exact switch.
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+  const isIOS =
+    /iPhone|iPad|iPod/.test(ua) ||
+    (typeof navigator !== "undefined" && /Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+
   if (typeof error === "object" && error !== null && "code" in error) {
     const code = (error as GeolocationPositionError).code;
     if (code === GeolocationPositionError.PERMISSION_DENIED) {
-      return "Location permission was denied. Allow location access in the browser, then try again.";
+      if (isIOS) {
+        return "Safari is blocking location for this site (the per-site setting, not the global one). Fix: tap the aA / settings icon left of the address bar → Website Settings → Location → Allow. Also check Settings → Privacy & Security → Location Services → Safari is on. Then reload this page — Safari caches the denial until you do.";
+      }
+      return "The browser is blocking location for this site (a per-site decision, separate from the global setting). Fix in Safari: Settings → Websites → Location → set route-blitzer.trustmvs.com to Allow. Then reload this page — Safari remembers the denial until you do.";
     }
     if (code === GeolocationPositionError.TIMEOUT) {
       return "The location request timed out. Move outside or closer to a window and try again.";

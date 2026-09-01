@@ -1569,7 +1569,14 @@ function CampaignTerritoryExplorer({ campaignId }: { campaignId: number }) {
                 {isLocating ? "Finding you…" : "Locate me and start logging"}
               </Button>
             </div>
-            {locationError && <p className="mt-3 text-sm text-red-700" role="alert">{locationError}</p>}
+            {locationError && (
+              <div className="mt-3 space-y-1" role="alert">
+                <p className="text-sm text-red-700">{locationError}</p>
+                <p className="text-xs text-slate-500">
+                  Or skip GPS: pick a campaign area manually from the map or the list below.
+                </p>
+              </div>
+            )}
           </Card>
 
           <Card className="overflow-hidden p-4">
