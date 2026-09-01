@@ -15,6 +15,7 @@ import {
   blitzCampaignTargetsTable,
   blitzCampaignsTable,
   blitzCampaignReleaseEventsTable,
+  campaignTerritoryClaimsTable,
   db,
   homesTable,
   neighborhoodsTable,
@@ -1210,6 +1211,66 @@ function acknowledgedWarningKeys(settings: Record<string, unknown> | null): stri
   return Array.isArray(keys) ? keys.filter((key): key is string => typeof key === "string") : [];
 }
 
+// ---------------------------------------------------------------------------
+// Territory claims — the attribution ledger. A live claim records that a
+// campaign currently owns a neighborhood; released claims are history. The
+// ledger is append/release only so "which campaign treatment did this door
+// receive, and when" is answerable from data alone.
+// ---------------------------------------------------------------------------
+
+/** Find live primary claims by OTHER active campaigns on this campaign's targets. */
+async function findTerritoryClaimConflicts(
+  workspaceId: number,
+  campaignId: number,
+  targetNeighborhoodIds: number[],
+): Promise<Array<{ neighborhoodId: number; campaignId: number; campaignName: string }>> {
+  if (targetNeighborhoodIds.length === 0) return [];
+  const conflicts = await db
+    .select({
+      neighborhoodId: campaignTerritoryClaimsTable.neighborhoodId,
+      campaignId: campaignTerritoryClaimsTable.campaignId,
+      campaignName: blitzCampaignsTable.name,
+    })
+    .from(campaignTerritoryClaimsTable)
+    .innerJoin(blitzCampaignsTable, eq(blitzCampaignsTable.id, campaignTerritoryClaimsTable.campaignId))
+    .where(and(
+      eq(campaignTerritoryClaimsTable.workspaceId, workspaceId),
+      eq(campaignTerritoryClaimsTable.claimType, "primary"),
+      sql`${campaignTerritoryClaimsTable.releasedAt} IS NULL`,
+      ne(campaignTerritoryClaimsTable.campaignId, campaignId),
+      inArray(campaignTerritoryClaimsTable.neighborhoodId, targetNeighborhoodIds),
+    ));
+  return conflicts;
+}
+
+type DbExecutor = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** Claim all non-stale targets for a campaign (idempotent per campaign/neighborhood). */
+async function claimCampaignTerritory(executor: DbExecutor, workspaceId: number, campaignId: number, targetNeighborhoodIds: number[]): Promise<void> {
+  if (targetNeighborhoodIds.length === 0) return;
+  await executor.insert(campaignTerritoryClaimsTable)
+    .values(targetNeighborhoodIds.map((neighborhoodId) => ({
+      workspaceId,
+      campaignId,
+      neighborhoodId,
+      claimType: "primary" as const,
+    })))
+    .onConflictDoUpdate({
+      target: [campaignTerritoryClaimsTable.campaignId, campaignTerritoryClaimsTable.neighborhoodId],
+      set: { releasedAt: null, releaseReason: null, claimedAt: new Date() },
+    });
+}
+
+/** Release this campaign's live claims, recording why (never delete history). */
+async function releaseCampaignTerritory(campaignId: number, reason: "paused" | "completed" | "target_removed"): Promise<void> {
+  await db.update(campaignTerritoryClaimsTable)
+    .set({ releasedAt: new Date(), releaseReason: reason })
+    .where(and(
+      eq(campaignTerritoryClaimsTable.campaignId, campaignId),
+      sql`${campaignTerritoryClaimsTable.releasedAt} IS NULL`,
+    ));
+}
+
 export async function activateCampaign(context: CampaignContext, campaignId: number, acknowledgementKeys: string[]) {
   const campaign = await requireCampaignInContext(campaignId, context);
   if (!isCampaignStatus(campaign.status) || !["draft", "data_review", "ready", "paused"].includes(campaign.status)) {
@@ -1217,7 +1278,7 @@ export async function activateCampaign(context: CampaignContext, campaignId: num
   }
   const preview = await previewCampaign(context, campaignId);
   if (preview.blockers.length > 0) throw new CampaignError(preview.blockers.join(" "), 409, "CAMPAIGN_ACTIVATION_BLOCKED");
-  const targets = await db.select({ id: blitzCampaignTargetsTable.id })
+  const targets = await db.select({ id: blitzCampaignTargetsTable.id, neighborhoodId: blitzCampaignTargetsTable.neighborhoodId })
     .from(blitzCampaignTargetsTable)
     .where(and(eq(blitzCampaignTargetsTable.blitzCampaignId, campaignId), ne(blitzCampaignTargetsTable.status, "stale")));
   if (targets.length === 0) throw new CampaignError("Build campaign targets before activation", 409, "CAMPAIGN_TARGETS_REQUIRED");
@@ -1230,8 +1291,25 @@ export async function activateCampaign(context: CampaignContext, campaignId: num
   if (requiredAcknowledgements.some((key) => !provided.has(key))) {
     throw new CampaignError("Acknowledge all targeting-readiness warnings before activation", 409, "CAMPAIGN_WARNING_ACK_REQUIRED");
   }
-  try {
-    const [updated] = await db
+  // Scoped territory non-overlap (replaces the old one-active-campaign-per-
+  // workspace rule): another campaign's live claim on any of this campaign's
+  // targets blocks activation with an actionable, owner-naming error.
+  const targetNeighborhoodIds = targets.map((target) => target.neighborhoodId).filter((id): id is number => Number.isInteger(id));
+  const claimConflicts = await findTerritoryClaimConflicts(context.workspaceId, campaignId, targetNeighborhoodIds);
+  if (claimConflicts.length > 0) {
+    const byCampaign = new Map<string, number>();
+    for (const conflict of claimConflicts) {
+      byCampaign.set(conflict.campaignName, (byCampaign.get(conflict.campaignName) ?? 0) + 1);
+    }
+    const summary = [...byCampaign.entries()].map(([name, count]) => `${name} (${count} neighborhood${count === 1 ? "" : "s"})`).join(", ");
+    throw new CampaignError(
+      `Territory already claimed by an active campaign: ${summary}. Pause or complete it, remove the overlapping neighborhoods, or run an explicitly declared experiment.`,
+      409,
+      "TERRITORY_CLAIMED",
+    );
+  }
+  const [updated] = await db.transaction(async (tx) => {
+    const [campaignRow] = await tx
       .update(blitzCampaignsTable)
       .set({
         status: "active",
@@ -1241,24 +1319,10 @@ export async function activateCampaign(context: CampaignContext, campaignId: num
       })
       .where(eq(blitzCampaignsTable.id, campaignId))
       .returning();
-    return updated;
-  } catch (error) {
-    const databaseErrors = [
-      error,
-      (error as { cause?: unknown }).cause,
-      ((error as { cause?: { cause?: unknown } }).cause)?.cause,
-    ];
-    const isActiveCampaignConflict = databaseErrors.some((candidate) => {
-      const databaseError = candidate as { code?: string; constraint?: string; message?: string };
-      return databaseError.code === "23505"
-        || databaseError.constraint === "blitz_campaigns_workspace_active_uq"
-        || /blitz_campaigns_workspace_active_uq/i.test(databaseError.message ?? "");
-    });
-    if (isActiveCampaignConflict) {
-      throw new CampaignError("Only one active campaign is allowed per workspace", 409, "ACTIVE_CAMPAIGN_EXISTS");
-    }
-    throw error;
-  }
+    await claimCampaignTerritory(tx, context.workspaceId, campaignId, targetNeighborhoodIds);
+    return [campaignRow];
+  });
+  return updated;
 }
 
 export async function releasePilotCampaign(
@@ -1361,6 +1425,10 @@ export async function transitionCampaignStatus(context: CampaignContext, campaig
     })
     .where(eq(blitzCampaignsTable.id, campaignId))
     .returning();
+  // Release the campaign's live territory claims so another campaign may
+  // claim the same neighborhoods. The claim rows remain as attribution
+  // history — released, never deleted.
+  await releaseCampaignTerritory(campaignId, targetStatus === "paused" ? "paused" : "completed");
   return updated;
 }
 
@@ -1385,4 +1453,61 @@ export async function listCampaigns(context: CampaignContext, options?: { active
 export async function getCampaignDetail(context: CampaignContext, campaignId: number) {
   await requireCampaignInContext(campaignId, context);
   return campaignShape(campaignId);
+}
+
+// ---------------------------------------------------------------------------
+// Claim read models (map conflict shading + analytics provenance)
+// ---------------------------------------------------------------------------
+
+export type TerritoryClaimView = {
+  id: number;
+  campaignId: number;
+  campaignName: string;
+  campaignStatus: string;
+  neighborhoodId: number;
+  claimType: string;
+  experimentLabel: string | null;
+  claimedAt: Date;
+  releasedAt: Date | null;
+  releaseReason: string | null;
+};
+
+/** Claim timeline for one campaign (live + released history). */
+export async function listCampaignClaims(context: CampaignContext, campaignId: number): Promise<TerritoryClaimView[]> {
+  await requireCampaignInContext(campaignId, context);
+  return claimsQuery().where(
+    and(
+      eq(campaignTerritoryClaimsTable.workspaceId, context.workspaceId),
+      eq(campaignTerritoryClaimsTable.campaignId, campaignId),
+    ),
+  );
+}
+
+/** Claim timeline for one neighborhood across the workspace. */
+export async function listNeighborhoodClaims(context: CampaignContext, neighborhoodId: number): Promise<TerritoryClaimView[]> {
+  return claimsQuery().where(
+    and(
+      eq(campaignTerritoryClaimsTable.workspaceId, context.workspaceId),
+      eq(campaignTerritoryClaimsTable.neighborhoodId, neighborhoodId),
+    ),
+  );
+}
+
+function claimsQuery() {
+  return db
+    .select({
+      id: campaignTerritoryClaimsTable.id,
+      campaignId: campaignTerritoryClaimsTable.campaignId,
+      campaignName: blitzCampaignsTable.name,
+      campaignStatus: blitzCampaignsTable.status,
+      neighborhoodId: campaignTerritoryClaimsTable.neighborhoodId,
+      claimType: campaignTerritoryClaimsTable.claimType,
+      experimentLabel: campaignTerritoryClaimsTable.experimentLabel,
+      claimedAt: campaignTerritoryClaimsTable.claimedAt,
+      releasedAt: campaignTerritoryClaimsTable.releasedAt,
+      releaseReason: campaignTerritoryClaimsTable.releaseReason,
+    })
+    .from(campaignTerritoryClaimsTable)
+    .innerJoin(blitzCampaignsTable, eq(blitzCampaignsTable.id, campaignTerritoryClaimsTable.campaignId))
+    .orderBy(desc(campaignTerritoryClaimsTable.claimedAt));
 }

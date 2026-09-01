@@ -70,11 +70,12 @@ d("blitz campaign foundation", () => {
     return { status: response.status, body: json as Record<string, any> | null };
   }
 
+  const campaignEndDate = new Date(Date.now() + 9 * 86400_000).toISOString().slice(0, 10);
   const campaignBody = (teamMembershipIds: number[], name = `Atlanta HVAC + Solar ${TAG}`) => ({
     name,
     objective: "Book qualified HVAC inspections and identify solar opportunities",
-    startDate: "2026-08-17",
-    endDate: "2026-08-26",
+    startDate: new Date().toISOString().slice(0, 10),
+    endDate: campaignEndDate,
     timezone: "America/New_York",
     regions: [
       { type: "zip", value: "30084", stateCode: "GA" },
@@ -203,7 +204,7 @@ d("blitz campaign foundation", () => {
     assert.equal(created.status, 201);
     campaignId = Number(created.body?.campaign?.campaign?.id ?? created.body?.campaign?.id);
     assert.ok(campaignId > 0);
-    assert.equal(created.body?.campaign?.campaign?.endDate ?? created.body?.campaign?.endDate, "2026-08-26");
+    assert.equal(created.body?.campaign?.campaign?.endDate ?? created.body?.campaign?.endDate, campaignEndDate);
     const repeatedCreate = await requestJson("/api/blitz-campaigns", "POST", manager.cookie!, campaignBody([activeMembershipId]));
     assert.equal(repeatedCreate.status, 200);
     assert.equal(repeatedCreate.body?.idempotent, true);
@@ -375,12 +376,13 @@ d("blitz campaign foundation", () => {
     assert.equal((audit.rows[0].acknowledgement as { targetingMode: string }).targetingMode, "unscored_neutral");
   });
 
-  it("enforces one active campaign per workspace", async () => {
+  it("enforces scoped territory non-overlap instead of one active campaign per workspace", async () => {
     const manager = await login(`Campaign Manager ${TAG}`);
     assert.ok(manager.cookie);
     const activeBefore = await requestJson("/api/blitz-campaigns/active", "GET", manager.cookie!);
     assert.equal(activeBefore.status, 200);
     const first = await requestJson("/api/blitz-campaigns", "POST", manager.cookie!, campaignBody([activeMembershipId], `Active One ${TAG}`));
+    // Second campaign targets the SAME zip (30084) → overlapping territory.
     const second = await requestJson("/api/blitz-campaigns", "POST", manager.cookie!, campaignBody([activeMembershipId], `Active Two ${TAG}`));
     assert.equal(first.status, 201);
     assert.equal(second.status, 201);
@@ -391,23 +393,52 @@ d("blitz campaign foundation", () => {
       assert.equal(built.status, 200);
     }
     const activationBody = { acknowledgedWarningKeys: ["solar:targeting-model-unavailable"] };
+
+    // If a legacy active campaign (from a prior run) still holds claims on the
+    // shared test territory, activation must fail with the new scoped error.
     const firstActivated = await requestJson(`/api/blitz-campaigns/${firstId}/activate`, "POST", manager.cookie!, activationBody);
     if (activeBefore.body?.campaign) {
       assert.equal(firstActivated.status, 409);
-      assert.equal(firstActivated.body?.code, "ACTIVE_CAMPAIGN_EXISTS");
+      assert.equal(firstActivated.body?.code, "TERRITORY_CLAIMED");
       const secondBlocked = await requestJson(`/api/blitz-campaigns/${secondCampaignId}/activate`, "POST", manager.cookie!, activationBody);
       assert.equal(secondBlocked.status, 409);
-      assert.equal(secondBlocked.body?.code, "ACTIVE_CAMPAIGN_EXISTS");
+      assert.equal(secondBlocked.body?.code, "TERRITORY_CLAIMED");
       return;
     }
-    assert.equal(firstActivated.status, 200);
+    assert.equal(firstActivated.status, 200, JSON.stringify(firstActivated.body));
+    // Same territory → blocked with the owning campaign named in the error.
     const secondBlocked = await requestJson(`/api/blitz-campaigns/${secondCampaignId}/activate`, "POST", manager.cookie!, activationBody);
     assert.equal(secondBlocked.status, 409, JSON.stringify(secondBlocked.body));
-    assert.equal(secondBlocked.body?.code, "ACTIVE_CAMPAIGN_EXISTS");
+    assert.equal(secondBlocked.body?.code, "TERRITORY_CLAIMED");
+    assert.ok(/Active One/.test(secondBlocked.body?.error ?? ""), "error must name the owning campaign");
+
+    // Claim ledger: first campaign holds live claims on its targets.
+    const firstClaims = await requestJson(`/api/blitz-campaigns/${firstId}/claims`, "GET", manager.cookie!);
+    assert.equal(firstClaims.status, 200);
+    assert.ok((firstClaims.body?.claims ?? []).length > 0);
+    assert.ok(firstClaims.body!.claims.every((claim: { releasedAt: string | null }) => claim.releasedAt === null));
+
+    // Completing releases claims; the second campaign may now claim the same territory.
     const completed = await requestJson(`/api/blitz-campaigns/${firstId}/complete`, "POST", manager.cookie!);
     assert.equal(completed.status, 200);
+    const releasedClaims = await requestJson(`/api/blitz-campaigns/${firstId}/claims`, "GET", manager.cookie!);
+    assert.ok((releasedClaims.body?.claims ?? []).every((claim: { releasedAt: string | null }) => claim.releasedAt !== null));
+    assert.ok((releasedClaims.body?.claims ?? []).every((claim: { releaseReason: string | null }) => claim.releaseReason === "completed"));
     const secondActivated = await requestJson(`/api/blitz-campaigns/${secondCampaignId}/activate`, "POST", manager.cookie!, activationBody);
-    assert.equal(secondActivated.status, 200);
+    assert.equal(secondActivated.status, 200, JSON.stringify(secondActivated.body));
     assert.equal(secondActivated.body?.campaign?.status, "active");
+
+    // The workspace now holds active AND completed campaigns simultaneously —
+    // the old one-active rule would have forbidden this sequence.
+    const activeList = await requestJson("/api/blitz-campaigns/active", "GET", manager.cookie!);
+    assert.equal(activeList.status, 200);
+    assert.equal((activeList.body?.campaigns ?? []).length, 1, "exactly the second campaign remains active");
+    assert.equal(Number(activeList.body?.campaign?.id), secondCampaignId);
+    const firstTarget = (firstClaims.body?.claims ?? [])[0] as { neighborhoodId: number } | undefined;
+    if (firstTarget) {
+      const timeline = await requestJson(`/api/territory-claims?neighborhoodId=${firstTarget.neighborhoodId}`, "GET", manager.cookie!);
+      assert.equal(timeline.status, 200);
+      assert.ok((timeline.body?.claims ?? []).length >= 1);
+    }
   });
 });

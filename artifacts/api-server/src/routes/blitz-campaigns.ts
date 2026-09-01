@@ -9,7 +9,9 @@ import {
   CampaignError,
   createCampaign,
   getCampaignDetail,
+  listCampaignClaims,
   listCampaigns,
+  listNeighborhoodClaims,
   previewCampaign,
   releasePilotCampaign,
   transitionCampaignStatus,
@@ -378,6 +380,34 @@ router.post("/blitz-campaigns/:id/build-targets", requireTeamManager, async (req
   }
   try {
     res.json({ result: await buildCampaignTargets(contextFromRequest(req), parsed.data.id) });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.get("/blitz-campaigns/:id/claims", requireTeamMember, async (req: Request, res: Response): Promise<void> => {
+  const parsed = IdParams.safeParse(req.params);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Valid campaign id is required" });
+    return;
+  }
+  try {
+    const claims = await listCampaignClaims(contextFromRequest(req), parsed.data.id);
+    res.json({ claims });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.get("/territory-claims", requireTeamMember, async (req: Request, res: Response): Promise<void> => {
+  const query = z.object({ neighborhoodId: z.coerce.number().int().positive() }).safeParse(req.query);
+  if (!query.success) {
+    res.status(400).json({ error: "neighborhoodId must be a positive integer" });
+    return;
+  }
+  try {
+    const claims = await listNeighborhoodClaims(contextFromRequest(req), query.data.neighborhoodId);
+    res.json({ claims });
   } catch (error) {
     sendError(res, error);
   }

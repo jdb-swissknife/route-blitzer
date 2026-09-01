@@ -45,9 +45,11 @@ export const blitzCampaignsTable = pgTable(
   },
   (t) => [
     uniqueIndex("blitz_campaigns_workspace_slug_uq").on(t.workspaceId, t.slug),
-    uniqueIndex("blitz_campaigns_workspace_active_uq")
-      .on(t.workspaceId)
-      .where(sql`${t.status} = 'active'`),
+    // NOTE: the former one-active-campaign-per-workspace partial unique index
+    // (blitz_campaigns_workspace_active_uq) was replaced by scoped territory
+    // non-overlap: see campaign-territory-claims.ts and
+    // migrate-campaign-claims.ts. Multiple active campaigns per workspace are
+    // allowed; two active campaigns may not share a neighborhood.
     index("blitz_campaigns_team_status_idx").on(t.teamId, t.status),
     index("blitz_campaigns_workspace_status_idx").on(t.workspaceId, t.status),
     check("blitz_campaigns_status_ck", sql`${t.status} IN ('draft', 'data_review', 'ready', 'active', 'paused', 'completed', 'archived')`),
