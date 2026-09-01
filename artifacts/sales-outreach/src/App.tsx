@@ -111,6 +111,16 @@ function App() {
   }
 
   if (!session) {
+    // Remember the deep link that triggered the auth bounce so the login page
+    // can return to it after signing in (e.g. /territory?zones=1).
+    try {
+      const path = window.location.pathname + window.location.search;
+      if (!path.startsWith("/login") && !path.startsWith("/invite")) {
+        window.sessionStorage.setItem("rb_return_to", path);
+      }
+    } catch {
+      // sessionStorage unavailable (private mode etc.) — plain bounce instead
+    }
     return (
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>

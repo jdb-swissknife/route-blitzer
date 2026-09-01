@@ -32,11 +32,27 @@ export default function LoginPage() {
       // Using wouter's setLocation here would NOT work -- App owns a separate
       // useSession instance and would not see this component's state update.
       // Same trick Layout.tsx uses on logout.
+      //
+      // Return-to-page: if the user opened a deep link (e.g. /territory?zones=1)
+      // and was bounced to /login, honor it after signing in. The login page
+      // preserves the original path in sessionStorage at module load.
+      const returnTo = (() => {
+        try {
+          const raw = window.sessionStorage.getItem("rb_return_to");
+          return raw && raw.startsWith("/") ? raw : null;
+        } catch {
+          return null;
+        }
+      })();
+
       const target = session.mustReset
         ? "/change-password"
-        : marketConfig.app.defaultCampaignId
-          ? "/toledo-territory"
-          : "/campaigns";
+        : returnTo
+          ? returnTo
+          : marketConfig.app.defaultCampaignId
+            ? "/toledo-territory"
+            : "/campaigns";
+      window.sessionStorage.removeItem("rb_return_to");
       window.location.assign(target);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign in failed");
