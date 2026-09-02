@@ -55,6 +55,19 @@ app.post("/api/client-errors", (req, res): void => {
 
 app.use("/api", router);
 
+// Service-worker kill switch (S67): legacy PWA workers precache the app and
+// keep long-lived tabs on stale bundles. Serve the self-destructing worker
+// for every SW-related path BEFORE static, with hard no-store headers, so
+// every browser picks it up within its update check and cleans itself.
+const killSwitchSw = path.resolve(__dirname, "../../sales-outreach/public/sw.js");
+app.get(["/sw.js", "/registerSW.js", "/service-worker.js"], (_req, res): void => {
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+  res.setHeader("CDN-Cache-Control", "no-store");
+  res.setHeader("Cloudflare-CDN-Cache-Control", "no-store");
+  res.setHeader("Content-Type", "application/javascript; charset=UTF-8");
+  res.sendFile(killSwitchSw);
+});
+
 // Serve frontend static files in production
 const publicDir = path.resolve(__dirname, "../../sales-outreach/dist/public");
 if (fs.existsSync(publicDir)) {
