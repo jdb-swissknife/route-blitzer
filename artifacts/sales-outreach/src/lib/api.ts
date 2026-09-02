@@ -166,6 +166,25 @@ export interface ManagerZone {
   hullPolygon: number[][] | null;
   /** Drawn boundary ring [lng, lat][] (unclosed); null when not drawn. */
   boundary: number[][] | null;
+  /** Campaign this zone belongs to; null for legacy (pre-campaign) zones. */
+  blitzCampaignId?: number | null;
+}
+
+/** S67: campaign zone with home-sliced membership (zone_homes). */
+export interface CampaignZone extends ManagerZone {
+  blitzCampaignId: number;
+  /** Active zone_homes count — operational door count when sliced. */
+  homeCount: number;
+}
+
+export interface CampaignBoundaryPreview {
+  homesInRing: number;
+  homesWithCoordinates: number;
+  totalCampaignHomes: number;
+  overlap: {
+    homeCount: number;
+    zones: Array<{ zoneId: number; zoneName: string; homeCount: number }>;
+  };
 }
 
 export interface RouteStop {
@@ -1369,7 +1388,39 @@ export const api = {
     fetchAPI<{ territory: CampaignTerritory }>(`/blitz-campaigns/${id}/territory`),
 
   getCampaignZones: (id: number) =>
-    fetchAPI<{ zones: ManagerZone[] }>(`/blitz-campaigns/${id}/zones`),
+    fetchAPI<{ zones: CampaignZone[] }>(`/blitz-campaigns/${id}/zones`),
+
+  // S67 campaign zone planner (draw-to-create with home slicing)
+  setCampaignZoneOwner: (campaignId: number, zoneId: number, ownerRepUserId: number | null) =>
+    fetchAPI<{ zone: CampaignZone }>(`/blitz-campaigns/${campaignId}/zones/${zoneId}/owner`, {
+      method: "PATCH",
+      body: JSON.stringify({ ownerRepUserId }),
+    }),
+
+  createCampaignZone: (campaignId: number, body: {
+    name: string;
+    color: string;
+    sortOrder: number;
+    ownerRepUserId?: number | null;
+    neighborhoodIds?: number[];
+    boundary?: number[][] | null;
+  }) =>
+    fetchAPI<{ zone: CampaignZone }>(`/blitz-campaigns/${campaignId}/zones`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  updateCampaignZoneBoundary: (campaignId: number, zoneId: number, boundary: number[][] | null) =>
+    fetchAPI<{ zone: CampaignZone }>(`/blitz-campaigns/${campaignId}/zones/${zoneId}/boundary`, {
+      method: "POST",
+      body: JSON.stringify({ boundary }),
+    }),
+
+  previewCampaignZoneBoundary: (campaignId: number, boundary: number[][]) =>
+    fetchAPI<{ preview: CampaignBoundaryPreview }>(`/blitz-campaigns/${campaignId}/zones/boundary-preview`, {
+      method: "POST",
+      body: JSON.stringify({ boundary }),
+    }),
 
   getCampaignRoutes: (id: number) =>
     fetchAPI<{ routes: RoutePlan[] }>(`/blitz-campaigns/${id}/routes`),

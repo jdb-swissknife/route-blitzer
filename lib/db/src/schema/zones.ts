@@ -14,6 +14,7 @@ import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { neighborhoodsTable } from "./neighborhoods";
 import { blitzCampaignsTable } from "./blitz-campaigns";
+import { homesTable } from "./homes";
 import { usersTable } from "./users";
 
 export const zonesTable = pgTable(
@@ -94,3 +95,41 @@ export function isActiveZoneStatus(value: string | null | undefined): boolean {
 export function buildActiveZoneStatusSql() {
   return sql`${zonesTable.status} <> 'archived'`;
 }
+
+/**
+ * S67 campaign zone home slicing (Design B). Operational home membership for
+ * drawn campaign zones: a zone with active zone_homes rows scopes its owner
+ * rep to exactly those homes (rep map, home lists, visit attribution). Zones
+ * without zone_homes rows keep whole-neighborhood behavior.
+ *
+ * Overlap rule: a home belongs to at most one ACTIVE campaign zone at a time
+ * (enforced at draw time by campaign-zone-territory conflict checks; see
+ * .hermes/campaign-zone-planner-2026-09-03.md).
+ */
+export const zoneHomesTable = pgTable(
+  "zone_homes",
+  {
+    id: serial("id").primaryKey(),
+    zoneId: integer("zone_id")
+      .notNull()
+      .references(() => zonesTable.id, { onDelete: "cascade" }),
+    homeId: integer("home_id")
+      .notNull()
+      .references(() => homesTable.id, { onDelete: "cascade" }),
+    blitzCampaignId: integer("blitz_campaign_id")
+      .notNull()
+      .references(() => blitzCampaignsTable.id, { onDelete: "restrict" }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("zone_homes_zone_home_uq")
+      .on(t.zoneId, t.homeId)
+      .where(sql`${t.revokedAt} IS NULL`),
+    index("zone_homes_home_active_idx").on(t.homeId).where(sql`${t.revokedAt} IS NULL`),
+    index("zone_homes_campaign_idx").on(t.blitzCampaignId, t.revokedAt),
+  ],
+);
+
+export type InsertZoneHome = typeof zoneHomesTable.$inferInsert;
+export type ZoneHome = typeof zoneHomesTable.$inferSelect;

@@ -34,6 +34,10 @@ export interface ZoneBoundaryEditorProps {
   initialBoundary: number[][] | null;
   onCancel: () => void;
   onSaved: (boundary: number[][] | null) => void;
+  /** S67 campaign mode: campaign-scoped preview + campaign endpoints. */
+  campaignId?: number;
+  /** S67 create mode: called instead of PATCH when no zone exists yet. */
+  onSaveCreate?: (boundary: number[][]) => Promise<void>;
 }
 
 interface PreviewState {
@@ -41,6 +45,16 @@ interface PreviewState {
   neighborhoods: number | null;
   estimatedDoors: number | null;
   doorsSource: "in_ring_homes" | "estimate" | "none" | null;
+  error: string | null;
+}
+
+/** S67 campaign preview shape. */
+interface CampaignPreviewState {
+  loading: boolean;
+  homesInRing: number | null;
+  totalCampaignHomes: number | null;
+  overlapHomeCount: number;
+  overlapZoneNames: string[];
   error: string | null;
 }
 
@@ -146,7 +160,7 @@ function finishedRingFrom(draw: TerraDraw): number[][] | null {
   return isDegenerateRing(unclosed) ? null : unclosed;
 }
 
-export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onCancel, onSaved }: ZoneBoundaryEditorProps) {
+export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onCancel, onSaved, campaignId, onSaveCreate }: ZoneBoundaryEditorProps) {
   const drawRef = useRef<TerraDraw | null>(null);
   const previewTimer = useRef<number | null>(null);
   const [ring, setRing] = useState<number[][] | null>(initialBoundary);
@@ -155,17 +169,37 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
   const [activeMode, setActiveMode] = useState<EditorMode>("freehand");
   const [flashHint, setFlashHint] = useState<string | null>(null);
   const [preview, setPreview] = useState<PreviewState>({ loading: false, neighborhoods: null, estimatedDoors: null, doorsSource: null, error: null });
+  const [campaignPreview, setCampaignPreview] = useState<CampaignPreviewState>({ loading: false, homesInRing: null, totalCampaignHomes: null, overlapHomeCount: 0, overlapZoneNames: [], error: null });
 
   const modeName = (mode: EditorMode) => (mode === "select" ? "select" : mode);
 
-  // Run the debounced preview for a candidate ring.
+  // Run the debounced preview for a candidate ring (campaign-scoped when a
+  // campaignId is present — counts real in-ring campaign homes + overlap).
   const runPreview = useCallback((candidate: number[][] | null) => {
     if (previewTimer.current != null) window.clearTimeout(previewTimer.current);
     if (!candidate || candidate.length < 3) {
       setPreview({ loading: false, neighborhoods: null, estimatedDoors: null, doorsSource: null, error: null });
+      setCampaignPreview({ loading: false, homesInRing: null, totalCampaignHomes: null, overlapHomeCount: 0, overlapZoneNames: [], error: null });
       return;
     }
     previewTimer.current = window.setTimeout(async () => {
+      if (campaignId != null) {
+        setCampaignPreview((p) => ({ ...p, loading: true, error: null }));
+        try {
+          const result = await api.previewCampaignZoneBoundary(campaignId, candidate);
+          setCampaignPreview({
+            loading: false,
+            homesInRing: result.preview.homesInRing,
+            totalCampaignHomes: result.preview.totalCampaignHomes,
+            overlapHomeCount: result.preview.overlap.homeCount,
+            overlapZoneNames: result.preview.overlap.zones.map((z) => z.zoneName),
+            error: null,
+          });
+        } catch (error) {
+          setCampaignPreview({ loading: false, homesInRing: null, totalCampaignHomes: null, overlapHomeCount: 0, overlapZoneNames: [], error: error instanceof Error ? error.message : "Preview failed" });
+        }
+        return;
+      }
       setPreview((p) => ({ ...p, loading: true, error: null }));
       try {
         const result = await api.previewZoneBoundary(candidate);
@@ -180,7 +214,7 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
         setPreview({ loading: false, neighborhoods: null, estimatedDoors: null, doorsSource: null, error: error instanceof Error ? error.message : "Preview failed" });
       }
     }, PREVIEW_DEBOUNCE_MS);
-  }, []);
+  }, [campaignId]);
 
   // ---- TerraDraw lifecycle (once per planner session) ----
   useEffect(() => {
@@ -330,11 +364,29 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
   const canSave = ring != null && ring.length >= 3 && !saving && !isDegenerateRing(ring);
 
   const handleSave = async () => {
-    if (zoneId == null || ring == null) return;
+    if (ring == null) return;
+    if (zoneId == null) {
+      // Create mode (S67): the parent creates the zone from the drawn ring.
+      if (!onSaveCreate) return;
+      setSaving(true);
+      setSaveError(null);
+      try {
+        await onSaveCreate(ring);
+        onSaved(ring);
+      } catch (error) {
+        setSaveError(error instanceof Error ? error.message : "Save failed");
+        setSaving(false);
+      }
+      return;
+    }
     setSaving(true);
     setSaveError(null);
     try {
-      await api.updateZoneBoundary(zoneId, ring);
+      if (campaignId != null) {
+        await api.updateCampaignZoneBoundary(campaignId, zoneId, ring);
+      } else {
+        await api.updateZoneBoundary(zoneId, ring);
+      }
       onSaved(ring);
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "Save failed");
@@ -386,12 +438,20 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
   }, [onCancel]);
 
   const counterText = useMemo(() => {
+    if (campaignId != null) {
+      if (campaignPreview.error) return `Preview unavailable: ${campaignPreview.error}`;
+      if (campaignPreview.homesInRing == null) return "Press and drag on the map to trace a zone boundary";
+      const overlap = campaignPreview.overlapHomeCount > 0
+        ? ` · ⚠ ${campaignPreview.overlapHomeCount} already in ${campaignPreview.overlapZoneNames.join(", ")}`
+        : "";
+      return `${campaignPreview.homesInRing.toLocaleString()} campaign home${campaignPreview.homesInRing === 1 ? "" : "s"} in zone${overlap}`;
+    }
     if (preview.error) return `Preview unavailable: ${preview.error}`;
     if (preview.neighborhoods == null) return "Press and drag on the map to trace a boundary";
     const doorsLabel = preview.doorsSource === "in_ring_homes" ? "homes in zone" : "doors";
     const doors = preview.estimatedDoors != null ? ` ≈${preview.estimatedDoors.toLocaleString()} ${doorsLabel}` : "";
     return `${preview.neighborhoods.toLocaleString()} neighborhood${preview.neighborhoods === 1 ? "" : "s"}${doors}`;
-  }, [preview]);
+  }, [campaignId, campaignPreview, preview]);
 
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-30 pt-[env(safe-area-inset-top)]">
@@ -402,7 +462,11 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
         </div>
 
         <p className="text-sm text-slate-600" data-testid="zone-planner-counter">
-          {preview.loading ? "counting…" : counterText}
+          {campaignId != null && campaignPreview.loading
+            ? "counting…"
+            : campaignId == null && preview.loading
+              ? "counting…"
+              : counterText}
         </p>
         {ring != null && ring.length >= 3 && (
           <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-500">
@@ -412,8 +476,16 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
         {flashHint && (
           <p className="w-full text-xs font-medium text-amber-600" data-testid="zone-planner-flash">{flashHint}</p>
         )}
-        {preview.neighborhoods === 0 && !preview.loading && !preview.error && !flashHint && (
+        {campaignId == null && preview.neighborhoods === 0 && !preview.loading && !preview.error && !flashHint && (
           <p className="text-xs text-amber-600">No neighborhoods inside — drag the shape over a colored circle (Edit) or redraw around one.</p>
+        )}
+        {campaignId != null && campaignPreview.homesInRing === 0 && !campaignPreview.loading && !campaignPreview.error && !flashHint && (
+          <p className="text-xs text-amber-600">No campaign homes inside — drag the shape over imported home pins.</p>
+        )}
+        {campaignId != null && campaignPreview.overlapHomeCount > 0 && !campaignPreview.loading && (
+          <p className="text-xs text-red-600" data-testid="zone-planner-overlap">
+            Overlaps {campaignPreview.overlapHomeCount} home(s) already sliced into {campaignPreview.overlapZoneNames.join(", ")} — saving will be rejected until adjusted.
+          </p>
         )}
         {activeMode === "freehand" && (
           <p className="hidden text-xs text-slate-400 sm:block">Press &amp; drag to trace · release to finish</p>

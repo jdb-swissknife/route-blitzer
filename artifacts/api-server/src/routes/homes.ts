@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, desc, eq, exists, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, exists, isNull, or, sql, type SQL } from "drizzle-orm";
 import {
   db,
   homeTasksTable,
@@ -51,24 +51,48 @@ router.get("/homes", async (req, res): Promise<void> => {
   // assigned to, including homes nobody has visited yet. The previous
   // lastRepUserId filter hid new/unvisited doors from an assigned rep.
   // Managers see all. Explicit ?repName= overrides for managers.
-  const homeScopeCondition = canSeeAllReps(req.userRole)
-    ? repName
-      ? eq(homesTable.lastRepName, repName)
-      : undefined
-    : req.userId
-      ? exists(
-          db
-            .select({ id: neighborhoodAssignmentsTable.id })
-            .from(neighborhoodAssignmentsTable)
-            .where(
-              and(
-                eq(neighborhoodAssignmentsTable.neighborhoodId, homesTable.neighborhoodId),
-                eq(neighborhoodAssignmentsTable.repUserId, req.userId),
-                isNull(neighborhoodAssignmentsTable.revokedAt),
-              ),
-            ),
+  //
+  // S67 zone slicing: inside a neighborhood carved into drawn campaign zones,
+  // a rep only sees homes sliced into a zone they OWN (zones.owner_rep_user_id
+  // via active zone_homes). Homes not sliced into any active zone keep the
+  // whole-neighborhood rule (legacy markets unchanged).
+  const zoneSliceVisibility = req.userId
+    ? sql`(
+        NOT EXISTS (
+          SELECT 1 FROM zone_homes zh_slicing
+          JOIN zones z_slicing ON z_slicing.id = zh_slicing.zone_id
+          WHERE zh_slicing.home_id = ${homesTable.id}
+            AND zh_slicing.revoked_at IS NULL
+            AND z_slicing.status = 'active'
+        ) OR EXISTS (
+          SELECT 1 FROM zone_homes zh_owned
+          JOIN zones z_owned ON z_owned.id = zh_owned.zone_id
+          WHERE zh_owned.home_id = ${homesTable.id}
+            AND zh_owned.revoked_at IS NULL
+            AND z_owned.status = 'active'
+            AND z_owned.owner_rep_user_id = ${req.userId}
         )
-      : undefined;
+      )`
+    : undefined;
+
+  let homeScopeCondition: SQL | undefined;
+  if (canSeeAllReps(req.userRole)) {
+    homeScopeCondition = repName ? eq(homesTable.lastRepName, repName) : undefined;
+  } else if (req.userId) {
+    const assigned = exists(
+      db
+        .select({ id: neighborhoodAssignmentsTable.id })
+        .from(neighborhoodAssignmentsTable)
+        .where(
+          and(
+            eq(neighborhoodAssignmentsTable.neighborhoodId, homesTable.neighborhoodId),
+            eq(neighborhoodAssignmentsTable.repUserId, req.userId),
+            isNull(neighborhoodAssignmentsTable.revokedAt),
+          ),
+        ),
+    );
+    homeScopeCondition = zoneSliceVisibility ? and(assigned, zoneSliceVisibility) : assigned;
+  }
 
   const conditions = [];
 

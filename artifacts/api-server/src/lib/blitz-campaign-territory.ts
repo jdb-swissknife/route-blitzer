@@ -5,14 +5,16 @@ import {
   blitzCampaignsTable,
   db,
   homesTable,
+  neighborhoodAssignmentsTable,
   neighborhoodsTable,
   teamMembershipsTable,
   usersTable,
 } from "@workspace/db";
-import { zoneNeighborhoodsTable, zonesTable } from "../../../../lib/db/src/schema/zones";
+import { zoneHomesTable, zoneNeighborhoodsTable, zonesTable } from "../../../../lib/db/src/schema/zones";
 import { getNeighborhoodHulls } from "./parcel-hulls";
 import { parseEstimatedKnocksFromScoreBreakdown, syncZonePrimaryAssignments } from "./zones";
 import { CampaignError, type CampaignContext } from "./blitz-campaigns";
+import { isValidRing, pointInRing, ringArea, type Ring } from "./zone-boundary";
 
 const ACTIVE_TARGET_STATUSES = ["eligible", "selected", "completed"] as const;
 
@@ -50,6 +52,10 @@ export type CampaignZoneSummary = {
   estimatedKnocks: number;
   neighborhoods: Array<CampaignTerritoryRow & { zoneMembershipId: number }>;
   hullPolygon: number[][] | null;
+  /** Drawn boundary ring [lng, lat][] (unclosed); null when not drawn. */
+  boundary: number[][] | null;
+  /** Active zone_homes count — the zone's operational door count when sliced. */
+  homeCount: number;
 };
 
 function getCampaignPlanningScopeKey(campaignId: number): string {
@@ -284,6 +290,22 @@ export async function buildCampaignZones(context: CampaignContext, campaignId: n
     .where(and(eq(zonesTable.blitzCampaignId, campaignId), ne(zonesTable.status, "archived")))
     .orderBy(asc(zonesTable.sortOrder), desc(blitzCampaignTargetsTable.combinedScore), neighborhoodsTable.name);
 
+  // S67: per-zone drawn boundary + active zone_homes counts (sliced door
+  // counts). One grouped query each; zones without slicing report 0/null.
+  const [boundaryRows, homeCountRows] = await Promise.all([
+    db
+      .select({ zoneId: zonesTable.id, boundary: zonesTable.boundary })
+      .from(zonesTable)
+      .where(and(eq(zonesTable.blitzCampaignId, campaignId), ne(zonesTable.status, "archived"))),
+    db
+      .select({ zoneId: zoneHomesTable.zoneId, homeCount: sql<number>`count(*)::int` })
+      .from(zoneHomesTable)
+      .where(and(eq(zoneHomesTable.blitzCampaignId, campaignId), isNull(zoneHomesTable.revokedAt)))
+      .groupBy(zoneHomesTable.zoneId),
+  ]);
+  const boundaryByZone = new Map(boundaryRows.map((row) => [row.zoneId, row.boundary ?? null]));
+  const homeCountByZone = new Map(homeCountRows.map((row) => [row.zoneId, Number(row.homeCount)]));
+
   const zones = new Map<number, CampaignZoneSummary>();
   for (const row of rows) {
     const zone = zones.get(row.zoneId) ?? {
@@ -305,6 +327,8 @@ export async function buildCampaignZones(context: CampaignContext, campaignId: n
       estimatedKnocks: 0,
       neighborhoods: [],
       hullPolygon: null,
+      boundary: boundaryByZone.get(row.zoneId) ?? null,
+      homeCount: homeCountByZone.get(row.zoneId) ?? 0,
     };
 
     if (row.membershipId && row.neighborhoodId && row.neighborhoodName && row.targetStatus) {
@@ -391,7 +415,7 @@ async function validateCampaignTargetIds(campaignId: number, neighborhoodIds: nu
 export async function createCampaignZone(
   context: CampaignContext,
   campaignId: number,
-  input: { name: string; color: string; sortOrder: number; ownerRepUserId: number | null; neighborhoodIds: number[] },
+  input: { name: string; color: string; sortOrder: number; ownerRepUserId: number | null; neighborhoodIds: number[]; boundary?: unknown },
 ) {
   const campaign = await requireCampaignInContext(campaignId, context);
   const name = input.name.trim();
@@ -401,6 +425,26 @@ export async function createCampaignZone(
   if (!Number.isInteger(input.sortOrder) || input.sortOrder < 0) throw new CampaignError("sortOrder must be a non-negative integer");
   const neighborhoodIds = await validateCampaignTargetIds(campaignId, input.neighborhoodIds);
   const owner = await resolveEligibleOwner(campaign.teamId, input.ownerRepUserId);
+
+  // S67 draw-driven create: derive sliced membership from the boundary up
+  // front so the zone row + zone_homes land in one transaction.
+  let ring: Ring | null = null;
+  if (input.boundary != null) ring = validateCampaignBoundary(input.boundary);
+  let homeIds: number[] = [];
+  if (ring) {
+    const homes = await getCampaignHomesForSlicing(campaignId);
+    homeIds = homes
+      .filter((home) => home.latitude != null && home.longitude != null && pointInRing(home.longitude, home.latitude, ring!))
+      .map((home) => home.id);
+    const overlap = await findZoneHomeOverlaps(campaignId, homeIds, null);
+    if (overlap.homeCount > 0) {
+      throw new CampaignError(
+        `Boundary overlaps ${overlap.homeCount} home${overlap.homeCount === 1 ? "" : "s"} already sliced into ${overlap.zones.map((z) => z.zoneName).join(", ")}. Redraw the other zone first or adjust this boundary.`,
+        409,
+        "ZONE_HOME_OVERLAP",
+      );
+    }
+  }
 
   try {
     const [zone] = await db.transaction(async (tx) => {
@@ -414,6 +458,7 @@ export async function createCampaignZone(
           planningScopeKey: getCampaignPlanningScopeKey(campaignId),
           status: "active",
           sortOrder: input.sortOrder,
+          boundary: ring,
           createdByUserId: context.userId,
         })
         .returning();
@@ -425,8 +470,14 @@ export async function createCampaignZone(
           blitzCampaignId: campaignId,
         })));
       }
+      if (homeIds.length > 0) {
+        await replaceZoneHomesInTransaction(tx as unknown as DbLike, campaignId, created.id, homeIds);
+      }
       if (owner) {
         await syncZonePrimaryAssignments(tx as unknown as DbLike, created.id, owner.userId, context.userId);
+        if (homeIds.length > 0) {
+          await ensureSlicedZoneAssignments(tx as unknown as DbLike, campaignId, created.id, owner.userId, context.userId);
+        }
       }
       return [created];
     });
@@ -450,6 +501,9 @@ export async function changeCampaignZoneOwner(
   await db.transaction(async (tx) => {
     await tx.update(zonesTable).set({ ownerRepUserId: owner?.userId ?? null, updatedAt: new Date() }).where(eq(zonesTable.id, zoneId));
     await syncZonePrimaryAssignments(tx as unknown as DbLike, zoneId, owner?.userId ?? null, context.userId);
+    // S67: home-sliced zones need zone_homes-derived neighborhood access for
+    // the new owner (syncZonePrimaryAssignments only covers zone_neighborhoods).
+    await ensureSlicedZoneAssignments(tx as unknown as DbLike, campaignId, zoneId, owner?.userId ?? null, context.userId);
   });
   return (await buildCampaignZones(context, campaignId)).find((row) => row.id === zoneId) ?? null;
 }
@@ -498,3 +552,296 @@ function isUniqueViolation(error: unknown): boolean {
 }
 
 export { getCampaignPlanningScopeKey };
+
+// ---------------------------------------------------------------------------
+// S67: campaign zone home slicing (Design B — zone_homes)
+// ---------------------------------------------------------------------------
+
+/** Validate a drawn ring for a campaign zone boundary (shared by preview/apply). */
+export function validateCampaignBoundary(boundary: unknown): Ring {
+  if (!isValidRing(boundary)) {
+    throw new CampaignError("boundary must be a ring of [lng, lat] pairs (3-2000 points)", 400, "ZONE_BOUNDARY_INVALID");
+  }
+  const ring = boundary as Ring;
+  if (ringArea(ring) <= 0) {
+    throw new CampaignError("boundary has no area — drag out a shape that covers real ground", 400, "ZONE_BOUNDARY_INVALID");
+  }
+  return ring;
+}
+
+/** All campaign homes with usable coordinates (imported homes carry lat/lng). */
+async function getCampaignHomesForSlicing(campaignId: number) {
+  return db
+    .select({ id: homesTable.id, latitude: homesTable.latitude, longitude: homesTable.longitude })
+    .from(homesTable)
+    .where(eq(homesTable.blitzCampaignId, campaignId));
+}
+
+export type CampaignBoundaryPreview = {
+  homesInRing: number;
+  homesWithCoordinates: number;
+  totalCampaignHomes: number;
+  overlap: {
+    homeCount: number;
+    zones: Array<{ zoneId: number; zoneName: string; homeCount: number }>;
+  };
+};
+
+/**
+ * Campaign-scoped boundary preview (S66 audit residual #3: team-scoped from
+ * day one — the caller has already resolved a readable campaign context).
+ * Counts real in-ring campaign homes and reports overlap against OTHER
+ * campaign zones' active zone_homes.
+ */
+export async function previewCampaignZoneBoundary(
+  context: CampaignContext,
+  campaignId: number,
+  boundary: unknown,
+): Promise<CampaignBoundaryPreview> {
+  await requireReadableCampaign(context, campaignId);
+  const ring = validateCampaignBoundary(boundary);
+
+  const homes = await getCampaignHomesForSlicing(campaignId);
+  const inRingIds: number[] = [];
+  let withCoordinates = 0;
+  for (const home of homes) {
+    if (home.latitude == null || home.longitude == null) continue;
+    withCoordinates += 1;
+    if (pointInRing(home.longitude, home.latitude, ring)) inRingIds.push(home.id);
+  }
+
+  const overlap = inRingIds.length > 0
+    ? await findZoneHomeOverlaps(campaignId, inRingIds, null)
+    : { homeCount: 0, zones: [] };
+
+  return {
+    homesInRing: inRingIds.length,
+    homesWithCoordinates: withCoordinates,
+    totalCampaignHomes: homes.length,
+    overlap,
+  };
+}
+
+/** Active zone_homes rows in OTHER campaign zones for the given home ids. */
+async function findZoneHomeOverlaps(
+  campaignId: number,
+  homeIds: number[],
+  excludeZoneId: number | null,
+) {
+  if (homeIds.length === 0) return { homeCount: 0, zones: [] as Array<{ zoneId: number; zoneName: string; homeCount: number }> };
+  const rows = await db
+    .select({
+      zoneId: zoneHomesTable.zoneId,
+      zoneName: zonesTable.name,
+      homeId: zoneHomesTable.homeId,
+    })
+    .from(zoneHomesTable)
+    .innerJoin(zonesTable, eq(zoneHomesTable.zoneId, zonesTable.id))
+    .where(and(
+      eq(zoneHomesTable.blitzCampaignId, campaignId),
+      isNull(zoneHomesTable.revokedAt),
+      inArray(zoneHomesTable.homeId, homeIds),
+      excludeZoneId != null ? ne(zoneHomesTable.zoneId, excludeZoneId) : undefined,
+    ));
+  if (rows.length === 0) return { homeCount: 0, zones: [] as Array<{ zoneId: number; zoneName: string; homeCount: number }> };
+  const byZone = new Map<number, { zoneId: number; zoneName: string; homeCount: number }>();
+  const distinctHomes = new Set<number>();
+  for (const row of rows) {
+    const entry = byZone.get(row.zoneId) ?? { zoneId: row.zoneId, zoneName: row.zoneName, homeCount: 0 };
+    entry.homeCount += 1;
+    byZone.set(row.zoneId, entry);
+    distinctHomes.add(row.homeId);
+  }
+  return { homeCount: distinctHomes.size, zones: [...byZone.values()] };
+}
+
+async function replaceZoneHomesInTransaction(
+  tx: DbLike,
+  campaignId: number,
+  zoneId: number,
+  homeIds: number[],
+) {
+  const now = new Date();
+  await tx
+    .update(zoneHomesTable)
+    .set({ revokedAt: now })
+    .where(and(eq(zoneHomesTable.zoneId, zoneId), isNull(zoneHomesTable.revokedAt)));
+  if (homeIds.length > 0) {
+    // Chunked insert: Tampa-scale rings can slice thousands of homes and
+    // node-postgres parameter limits bite around 65k bind values.
+    const CHUNK = 1000;
+    for (let i = 0; i < homeIds.length; i += CHUNK) {
+      await tx.insert(zoneHomesTable).values(
+        homeIds.slice(i, i + CHUNK).map((homeId) => ({
+          zoneId,
+          homeId,
+          blitzCampaignId: campaignId,
+        })),
+      );
+    }
+  }
+}
+
+/**
+ * Ensure a rep who OWNS a home-sliced campaign zone holds an active primary
+ * neighborhood assignment for every neighborhood their sliced homes live in.
+ * Drawn zones carry no zone_neighborhoods rows, so the legacy
+ * syncZonePrimaryAssignments (zone_neighborhoods-driven) is a no-op for them;
+ * this derives the same primary-assignment contract from zone_homes instead.
+ * Idempotent: skips neighborhoods where the rep already holds an active
+ * assignment of any type.
+ */
+export async function ensureSlicedZoneAssignments(
+  tx: DbLike,
+  campaignId: number,
+  zoneId: number,
+  ownerRepUserId: number | null,
+  assignedByUserId: number | null,
+): Promise<number[]> {
+  if (ownerRepUserId == null) return [];
+  const rows = await tx
+    .select({ neighborhoodId: homesTable.neighborhoodId })
+    .from(zoneHomesTable)
+    .innerJoin(homesTable, eq(zoneHomesTable.homeId, homesTable.id))
+    .where(and(
+      eq(zoneHomesTable.zoneId, zoneId),
+      eq(zoneHomesTable.blitzCampaignId, campaignId),
+      isNull(zoneHomesTable.revokedAt),
+    ))
+    .groupBy(homesTable.neighborhoodId);
+
+  const neighborhoodIds = rows.map((row) => row.neighborhoodId);
+  if (neighborhoodIds.length === 0) return [];
+
+  // Several sliced zones can share one neighborhood (the whole point of
+  // slicing), but neighborhood_assignments allows a single active PRIMARY
+  // per neighborhood. Reconcile per neighborhood: if the owner already holds
+  // an active assignment, keep it; else take 'primary' when free, 'shared'
+  // when another rep holds it. Assignments here grant neighborhood ACCESS —
+  // per-home scoping is enforced by zone_homes ownership.
+  const existing = await tx
+    .select({
+      neighborhoodId: neighborhoodAssignmentsTable.neighborhoodId,
+      repUserId: neighborhoodAssignmentsTable.repUserId,
+      assignmentType: neighborhoodAssignmentsTable.assignmentType,
+    })
+    .from(neighborhoodAssignmentsTable)
+    .where(and(
+      inArray(neighborhoodAssignmentsTable.neighborhoodId, neighborhoodIds),
+      isNull(neighborhoodAssignmentsTable.revokedAt),
+    ));
+
+  const toInsert: Array<{ neighborhoodId: number; repUserId: number; assignmentType: string; assignedByUserId: number | null }> = [];
+  for (const neighborhoodId of neighborhoodIds) {
+    const mine = existing.find((row) => row.neighborhoodId === neighborhoodId && row.repUserId === ownerRepUserId);
+    if (mine) continue;
+    const primaryTaken = existing.some((row) => row.neighborhoodId === neighborhoodId && row.assignmentType === "primary");
+    toInsert.push({
+      neighborhoodId,
+      repUserId: ownerRepUserId,
+      assignmentType: primaryTaken ? "shared" : "primary",
+      assignedByUserId,
+    });
+  }
+  if (toInsert.length > 0) {
+    await tx.insert(neighborhoodAssignmentsTable).values(toInsert).onConflictDoNothing();
+  }
+  return neighborhoodIds;
+}
+
+/**
+ * Draw/redraw a campaign zone boundary and derive zone_homes membership in
+ * the same transaction (mirrors the legacy PATCH boundary transaction).
+ * A null boundary clears the drawing and revokes all sliced membership.
+ */
+export async function applyCampaignZoneBoundary(
+  context: CampaignContext,
+  campaignId: number,
+  zoneId: number,
+  boundary: unknown,
+) {
+  const { campaign } = await requireCampaignZone(context, campaignId, zoneId);
+
+  let ring: Ring | null = null;
+  if (boundary != null) ring = validateCampaignBoundary(boundary);
+
+  let homeIds: number[] = [];
+  if (ring) {
+    const homes = await getCampaignHomesForSlicing(campaignId);
+    homeIds = homes
+      .filter((home) => home.latitude != null && home.longitude != null && pointInRing(home.longitude, home.latitude, ring!))
+      .map((home) => home.id);
+    const overlap = await findZoneHomeOverlaps(campaignId, homeIds, zoneId);
+    if (overlap.homeCount > 0) {
+      throw new CampaignError(
+        `Boundary overlaps ${overlap.homeCount} home${overlap.homeCount === 1 ? "" : "s"} already sliced into ${overlap.zones.map((z) => z.zoneName).join(", ")}. Redraw the other zone first or adjust this boundary.`,
+        409,
+        "ZONE_HOME_OVERLAP",
+      );
+    }
+  }
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(zonesTable)
+      .set({ boundary: ring, updatedAt: new Date() })
+      .where(eq(zonesTable.id, zoneId));
+    await replaceZoneHomesInTransaction(tx as unknown as DbLike, campaignId, zoneId, homeIds);
+    const [currentOwner] = await tx
+      .select({ ownerRepUserId: zonesTable.ownerRepUserId })
+      .from(zonesTable)
+      .where(eq(zonesTable.id, zoneId))
+      .limit(1);
+    if (currentOwner?.ownerRepUserId != null) {
+      await syncZonePrimaryAssignments(tx as unknown as DbLike, zoneId, currentOwner.ownerRepUserId, context.userId);
+      // Drawn zones have no zone_neighborhoods rows — derive the owner's
+      // neighborhood access from zone_homes instead (S67).
+      await ensureSlicedZoneAssignments(tx as unknown as DbLike, campaignId, zoneId, currentOwner.ownerRepUserId, context.userId);
+    }
+  });
+
+  return (await buildCampaignZones(context, campaignId)).find((row) => row.id === zoneId) ?? null;
+}
+
+/** Resolve which home ids a rep may operate on inside a sliced neighborhood (empty = not sliced). */
+export async function getRepZoneHomeIds(campaignId: number, repUserId: number, neighborhoodId: number): Promise<number[]> {
+  const rows = await db
+    .select({ homeId: zoneHomesTable.homeId })
+    .from(zoneHomesTable)
+    .innerJoin(zonesTable, eq(zoneHomesTable.zoneId, zonesTable.id))
+    .innerJoin(homesTable, eq(zoneHomesTable.homeId, homesTable.id))
+    .where(and(
+      eq(zoneHomesTable.blitzCampaignId, campaignId),
+      isNull(zoneHomesTable.revokedAt),
+      eq(zonesTable.status, "active"),
+      eq(zonesTable.ownerRepUserId, repUserId),
+      eq(homesTable.neighborhoodId, neighborhoodId),
+    ));
+  return rows.map((row) => row.homeId);
+}
+
+/** True when the home is actively sliced into any campaign zone (any owner). */
+export async function isHomeZoneSliced(homeId: number): Promise<boolean> {
+  const [row] = await db
+    .select({ id: zoneHomesTable.id })
+    .from(zoneHomesTable)
+    .where(and(eq(zoneHomesTable.homeId, homeId), isNull(zoneHomesTable.revokedAt)))
+    .limit(1);
+  return row != null;
+}
+
+/** True when repUserId owns an active zone holding an active zone_homes row for the home. */
+export async function repOwnsHomeZone(homeId: number, repUserId: number): Promise<boolean> {
+  const [row] = await db
+    .select({ id: zoneHomesTable.id })
+    .from(zoneHomesTable)
+    .innerJoin(zonesTable, eq(zoneHomesTable.zoneId, zonesTable.id))
+    .where(and(
+      eq(zoneHomesTable.homeId, homeId),
+      isNull(zoneHomesTable.revokedAt),
+      eq(zonesTable.status, "active"),
+      eq(zonesTable.ownerRepUserId, repUserId),
+    ))
+    .limit(1);
+  return row != null;
+}

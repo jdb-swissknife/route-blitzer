@@ -23,7 +23,7 @@ import { campaignIdsForTeam, visibleNeighborhoodIdsForTeam } from "../lib/team-s
 import { ensureNeighborhoodAccess } from "./neighborhood-assignments";
 import { runCoachingForVisit } from "../lib/coaching-runner";
 import { resolveActiveCampaignForVisit, resolveCampaignForVisit, type CampaignContext } from "../lib/blitz-campaigns";
-import { requireReadableCampaign } from "../lib/blitz-campaign-territory";
+import { requireReadableCampaign, isHomeZoneSliced, repOwnsHomeZone } from "../lib/blitz-campaign-territory";
 import { canAccessVisit } from "../lib/visit-access";
 import { createJobStageForAppointment, defaultStageScheduledAt } from "./job-stages";
 import { ensureDealForClosedWon } from "../lib/deal-attribution";
@@ -577,6 +577,15 @@ router.post("/visits", async (req, res): Promise<void> => {
     if (requestedAddress && normalizeAddress(requestedAddress) !== selectedHome.normalizedAddress && normalizeAddress(requestedAddress) !== normalizeAddress(selectedHome.fullAddress)) {
       res.status(409).json({ error: "Selected home identity and address do not match" });
       return;
+    }
+    // S67 zone slicing: a home carved into drawn campaign zones can only be
+    // knocked by the owner of one of its active zones (managers bypass — the
+    // manager-level neighborhood access check above already passed).
+    if (!canSeeAllReps(req.userRole) && req.userId) {
+      if (await isHomeZoneSliced(selectedHome.id) && !(await repOwnsHomeZone(selectedHome.id, req.userId))) {
+        res.status(403).json({ error: "This home is assigned to another rep's zone." });
+        return;
+      }
     }
   }
 

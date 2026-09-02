@@ -7,6 +7,7 @@ import { POSITRON_STYLE_URL, positronAttributionControl } from "@/lib/basemap";
 import {
   api,
   type CampaignTerritoryNeighborhood,
+  type CampaignZone,
   type HomeRecord,
   type ManagerTerritoryNeighborhood,
   type ManagerZone,
@@ -889,6 +890,278 @@ function CoverageOverrideSelect({
   );
 }
 
+const ZONE_COLORS = ["#2563eb", "#16a34a", "#dc2626", "#7c3aed", "#ea580c", "#0891b2", "#be185d", "#65a30d"];
+
+/**
+ * S67 campaign zone planner: draw-to-create zones with home slicing.
+ * Campaign-scoped map + zone cards; the draw editor runs fullscreen over the
+ * campaign map (ZoneBoundaryEditor in campaign mode).
+ */
+function CampaignZonePlanner({
+  campaignId,
+  campaigns,
+  selectedCampaignId,
+  onSelectCampaign,
+  zones,
+  isLoading,
+  reps,
+  onOwnerChange,
+}: {
+  campaignId: number;
+  campaigns: Array<{ id: number; name: string; status: string }>;
+  selectedCampaignId: number;
+  onSelectCampaign: (id: number) => void;
+  zones: CampaignZone[];
+  isLoading: boolean;
+  reps: { id: number; name: string }[];
+  onOwnerChange: (zoneId: number, repUserId: number | null) => void;
+}) {
+  const queryClient = useQueryClient();
+  const [plannerZoneId, setPlannerZoneId] = useState<number | "new" | null>(null);
+  const [mapInstance, setMapInstance] = useState<maplibregl.Map | null>(null);
+  const [newZoneName, setNewZoneName] = useState("");
+  const [newZoneOwner, setNewZoneOwner] = useState<string>("__unassigned__");
+  const [createError, setCreateError] = useState<string | null>(null);
+  const mapSectionRef = useRef<HTMLDivElement>(null);
+
+  const plannerZone = plannerZoneId != null && plannerZoneId !== "new"
+    ? zones.find((z) => z.id === plannerZoneId) ?? null
+    : null;
+  const isCreateMode = plannerZoneId === "new";
+  const plannerOpen = plannerZoneId != null;
+
+  useEffect(() => {
+    if (plannerZoneId == null) return;
+    mapSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [plannerZoneId]);
+
+  useEffect(() => {
+    if (!plannerOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [plannerOpen]);
+
+  const handleSaved = async () => {
+    setPlannerZoneId(null);
+    setNewZoneName("");
+    setNewZoneOwner("__unassigned__");
+    setCreateError(null);
+    await queryClient.invalidateQueries({ queryKey: ["campaign-zones"] });
+    await queryClient.invalidateQueries({ queryKey: ["manager-zones"] });
+  };
+
+  const handleSaveCreate = async (boundary: number[][]) => {
+    const name = newZoneName.trim();
+    if (!name) {
+      throw new Error("Enter a zone name below before saving.");
+    }
+    const nextSortOrder = zones.reduce((max, z) => Math.max(max, z.sortOrder), 0) + 1;
+    const color = ZONE_COLORS[zones.length % ZONE_COLORS.length]!;
+    try {
+      await api.createCampaignZone(campaignId, {
+        name,
+        color,
+        sortOrder: nextSortOrder,
+        ownerRepUserId: newZoneOwner === "__unassigned__" ? null : Number(newZoneOwner),
+        neighborhoodIds: [],
+        boundary,
+      });
+    } catch (error) {
+      setCreateError(error instanceof Error ? error.message : "Create failed");
+      throw error;
+    }
+  };
+
+  const sortedZones = useMemo(() => [...zones].sort((a, b) => a.sortOrder - b.sortOrder), [zones]);
+  const summary = useMemo(() => ({
+    zones: sortedZones.length,
+    assigned: sortedZones.filter((z) => z.ownerRep).length,
+    slicedHomes: sortedZones.reduce((sum, z) => sum + z.homeCount, 0),
+  }), [sortedZones]);
+
+  return (
+    <div className="space-y-5" data-testid="campaign-zone-planner">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <span className="text-sm font-medium text-slate-700">Campaign</span>
+          <select
+            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-800"
+            value={String(selectedCampaignId)}
+            onChange={(event) => onSelectCampaign(Number(event.target.value))}
+            aria-label="Campaign selector"
+          >
+            {campaigns.map((campaign) => (
+              <option key={campaign.id} value={campaign.id}>
+                {campaign.name} ({campaign.status.replace(/_/g, " ")})
+              </option>
+            ))}
+          </select>
+        </div>
+        <button
+          type="button"
+          onClick={() => { setPlannerZoneId("new"); setCreateError(null); }}
+          className="rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800"
+          data-testid="new-zone-button"
+        >
+          New zone — draw on map
+        </button>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Card className="p-4">
+          <div className="flex items-center gap-2 text-sm text-slate-500">
+            <MapPin className="h-4 w-4" /> Campaign zones
+          </div>
+          <p className="mt-2 text-2xl font-semibold text-slate-900">{summary.zones}</p>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center gap-2 text-sm text-slate-500">
+            <Users className="h-4 w-4" /> Assigned owners
+          </div>
+          <p className="mt-2 text-2xl font-semibold text-slate-900">{summary.assigned}</p>
+        </Card>
+        <Card className="p-4">
+          <div className="flex items-center gap-2 text-sm text-slate-500">
+            <ClipboardList className="h-4 w-4" /> Homes in zones
+          </div>
+          <p className="mt-2 text-2xl font-semibold text-slate-900">{formatCount(summary.slicedHomes)}</p>
+        </Card>
+      </div>
+
+      <div ref={mapSectionRef} className={plannerOpen ? "fixed inset-0 z-40 bg-white" : "relative"}>
+        <ManagerZonesMap
+          zones={sortedZones}
+          planMode={plannerOpen}
+          focusZoneId={plannerZoneId != null && plannerZoneId !== "new" ? plannerZoneId : null}
+          onMapReady={setMapInstance}
+        />
+        {plannerOpen && mapInstance && (plannerZone || isCreateMode) && (
+          <>
+            <ZoneBoundaryEditor
+              map={mapInstance}
+              zoneId={plannerZone ? plannerZone.id : null}
+              zoneName={plannerZone ? plannerZone.name : newZoneName || "New campaign zone"}
+              initialBoundary={plannerZone ? plannerZone.boundary : null}
+              onCancel={() => { setPlannerZoneId(null); setCreateError(null); }}
+              onSaved={handleSaved}
+              campaignId={campaignId}
+              onSaveCreate={isCreateMode ? handleSaveCreate : undefined}
+            />
+            {isCreateMode && (
+              <div className="pointer-events-auto absolute inset-x-0 bottom-0 z-30 flex flex-wrap items-center gap-3 border-t border-slate-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur">
+                <label className="text-sm font-medium text-slate-700" htmlFor="new-zone-name">Zone name</label>
+                <input
+                  id="new-zone-name"
+                  className="w-64 rounded-lg border border-slate-200 px-3 py-1.5 text-sm"
+                  value={newZoneName}
+                  onChange={(event) => setNewZoneName(event.target.value)}
+                  placeholder="e.g. Tampa 33647 — North"
+                />
+                <select
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm"
+                  value={newZoneOwner}
+                  onChange={(event) => setNewZoneOwner(event.target.value)}
+                  aria-label="Zone owner"
+                >
+                  <option value="__unassigned__">Unassigned</option>
+                  {reps.map((rep) => (
+                    <option key={rep.id} value={String(rep.id)}>{rep.name}</option>
+                  ))}
+                </select>
+                {createError && <p className="text-sm text-red-600">{createError}</p>}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      <Card className="border-sky-200 bg-sky-50/60 p-4 text-sm text-sky-900">
+        Draw a zone over imported home pins to slice the campaign into rep-sized territories. A home belongs to one active zone at a time; reps see and knock only their own zone's homes.
+      </Card>
+
+      {isLoading ? (
+        <Skeleton className="h-40 w-full" />
+      ) : sortedZones.length === 0 ? (
+        <Card className="border-dashed p-8 text-center text-slate-400">
+          <MapPin className="mx-auto mb-3 h-10 w-10 text-slate-300" />
+          <p className="font-medium text-slate-500">No campaign zones yet — draw the first one</p>
+        </Card>
+      ) : (
+        <div className="grid gap-4 xl:grid-cols-2">
+          {sortedZones.map((zone) => (
+            <Card key={zone.id} className="overflow-hidden border-slate-200">
+              <div className="h-2" style={{ backgroundColor: zone.color }} />
+              <div className="space-y-4 p-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="h-3 w-3 rounded-full" style={{ backgroundColor: zone.color }} />
+                      <h2 className="text-lg font-semibold text-slate-900">{zone.name}</h2>
+                      <Badge variant="outline" className="border-slate-200 bg-slate-50 text-slate-700">{zone.status}</Badge>
+                      {zone.homeCount > 0 && (
+                        <Badge variant="outline" className="border-sky-200 bg-sky-50 text-sky-800">
+                          sliced · {formatCount(zone.homeCount)} homes
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="mt-1 text-sm text-slate-500">
+                      {zone.neighborhoodCount > 0
+                        ? `${zone.neighborhoodCount} neighborhood${zone.neighborhoodCount === 1 ? "" : "s"} · ~${formatCount(zone.estimatedKnocks)} estimated knocks`
+                        : "Drawn zone (home-sliced)"}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+                    <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Zone owner</p>
+                    <Select
+                      value={zone.ownerRep ? String(zone.ownerRep.userId) : "__unassigned__"}
+                      onValueChange={(val) => {
+                        if (val === "__unassigned__") onOwnerChange(zone.id, null);
+                        else onOwnerChange(zone.id, Number(val));
+                      }}
+                    >
+                      <SelectTrigger className="mt-0.5 h-8 w-44 border-slate-200 bg-white px-2 text-sm font-medium">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__unassigned__" className="text-slate-400">Unassigned</SelectItem>
+                        {reps.map((rep) => (
+                          <SelectItem key={rep.id} value={String(rep.id)}>
+                            {rep.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPlannerZoneId(zone.id === plannerZoneId ? null : zone.id)}
+                    className={
+                      zone.id === plannerZoneId
+                        ? "rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium text-white"
+                        : "rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                    }
+                  >
+                    {zone.id === plannerZoneId ? "Close planner" : zone.boundary ? "Edit boundary" : "Draw boundary"}
+                  </button>
+                  {zone.boundary && (
+                    <span className="text-xs text-slate-400">boundary: {zone.boundary.length} points</span>
+                  )}
+                </div>
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ManagerTerritoryControl() {
   const queryClient = useQueryClient();
   const { data, isLoading } = useQuery({
@@ -905,31 +1178,58 @@ function ManagerTerritoryControl() {
   });
   const { data: activeCampaignData } = useQuery({
     queryKey: ["active-campaign"],
-    queryFn: () => api.getActiveCampaign(),
+    queryFn: api.getActiveCampaign,
+  });
+  const { data: campaignsData } = useQuery({
+    queryKey: ["campaigns"],
+    queryFn: api.getCampaigns,
   });
 
-  // Market identity is data-first (rollout-ready): the active campaign's
-  // settings carry marketCity/marketStateCode; ZIPs derive from the zones'
-  // neighborhoods. The compile-time market config is only a last resort.
+  // S67: the zone planner is campaign-scoped. Default to the team's ACTIVE
+  // campaign; the manager can switch among the team's campaigns.
+  const campaigns = campaignsData?.campaigns ?? [];
+  const activeCampaignId = activeCampaignData?.campaign?.id ?? null;
+  const [selectedCampaignId, setSelectedCampaignId] = useState<number | null>(null);
+  const campaignId = selectedCampaignId ?? activeCampaignId ?? campaigns[0]?.id ?? null;
+
+  const { data: campaignZonesData, isLoading: campaignZonesLoading } = useQuery({
+    queryKey: ["campaign-zones", campaignId],
+    queryFn: () => api.getCampaignZones(campaignId!),
+    enabled: campaignId != null,
+  });
+  const { data: campaignTerritoryData } = useQuery({
+    queryKey: ["campaign-territory", campaignId],
+    queryFn: () => api.getCampaignTerritory(campaignId!),
+    enabled: campaignId != null,
+  });
+
+  const selectedCampaign = campaigns.find((c) => c.id === campaignId) ?? activeCampaignData?.campaign ?? null;
+
+  // Market identity from the SELECTED campaign only (fixes the S66
+  // "Tampa • 55331" mashup where city came from the active campaign but ZIPs
+  // leaked from legacy zones).
   const marketLabel = useMemo(() => {
-    const settings = (activeCampaignData?.campaign?.settings ?? {}) as { marketCity?: string | null; marketStateCode?: string | null };
+    const settings = (selectedCampaign?.settings ?? {}) as { marketCity?: string | null; marketStateCode?: string | null };
     if (settings.marketCity && settings.marketStateCode) return `${settings.marketCity}, ${settings.marketStateCode}`;
     if (settings.marketStateCode) return settings.marketStateCode;
     return `${marketConfig.geography.city}, ${marketConfig.geography.state}`;
-  }, [activeCampaignData]);
+  }, [selectedCampaign]);
 
   const marketZips = useMemo(() => {
     const zips = new Set<string>();
-    for (const zone of zonesData?.zones ?? []) {
-      for (const nb of zone.neighborhoods) if (nb.zip) zips.add(nb.zip);
+    for (const nb of campaignTerritoryData?.territory?.neighborhoods ?? []) {
+      if (nb.zip) zips.add(nb.zip);
     }
-    return zips.size > 0 ? [...zips].sort() : MARKET_ZIPS;
-  }, [zonesData]);
+    return zips.size > 0 ? [...zips].sort() : [];
+  }, [campaignTerritoryData]);
 
   const zoneOwnerMutation = useMutation({
     mutationFn: ({ zoneId, repUserId }: { zoneId: number; repUserId: number | null }) =>
-      api.setZoneOwner(zoneId, repUserId),
+      campaignId != null
+        ? api.setCampaignZoneOwner(campaignId, zoneId, repUserId)
+        : api.setZoneOwner(zoneId, repUserId),
     onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["campaign-zones"] });
       await queryClient.invalidateQueries({ queryKey: ["manager-zones"] });
     },
   });
@@ -954,7 +1254,7 @@ function ManagerTerritoryControl() {
   });
 
   const neighborhoods = data?.neighborhoods ?? [];
-  const zones = zonesData?.zones ?? [];
+  const legacyZones = (zonesData?.zones ?? []).filter((z) => z.blitzCampaignId == null);
 
   const summary = useMemo(() => ({
     total: neighborhoods.length,
@@ -991,16 +1291,39 @@ function ManagerTerritoryControl() {
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Team Territory Map</h1>
         <p className="mt-1 text-sm text-slate-500">
-          {marketLabel}{marketZips.length > 0 ? ` • ${marketZips.join(", ")}` : ""} • Assign one owner per zone first. Neighborhood controls stay underneath for coverage and access rules.
+          {marketLabel}{marketZips.length > 0 ? ` • ${marketZips.join(", ")}` : ""} • Draw rep-sized zones on the campaign map, then assign owners.
         </p>
       </div>
 
-      <ZonePlanningBuckets
-        zones={zones}
-        isLoading={zonesLoading}
-        reps={reps}
-        onOwnerChange={handleOwnerChange}
-      />
+      {campaignId != null && (
+        <CampaignZonePlanner
+          campaignId={campaignId}
+          campaigns={campaigns}
+          selectedCampaignId={campaignId}
+          onSelectCampaign={setSelectedCampaignId}
+          zones={campaignZonesData?.zones ?? []}
+          isLoading={campaignZonesLoading}
+          reps={reps}
+          onOwnerChange={handleOwnerChange}
+        />
+      )}
+
+      {legacyZones.length > 0 && (
+        <div className="space-y-4 border-t border-slate-200 pt-6">
+          <div>
+            <h2 className="text-lg font-semibold text-slate-900">Legacy planning zones</h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Whole-neighborhood zones from before campaign scoping. Kept for backward compatibility — plan new zones on the campaign map above.
+            </p>
+          </div>
+          <ZonePlanningBuckets
+            zones={legacyZones}
+            isLoading={zonesLoading}
+            reps={reps}
+            onOwnerChange={handleOwnerChange}
+          />
+        </div>
+      )}
 
       <div>
         <h2 className="text-lg font-semibold text-slate-900">Neighborhood controls</h2>

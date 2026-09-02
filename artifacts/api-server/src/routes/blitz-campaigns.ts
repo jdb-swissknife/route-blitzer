@@ -19,10 +19,12 @@ import {
   type CampaignContext,
 } from "../lib/blitz-campaigns";
 import {
+  applyCampaignZoneBoundary,
   buildCampaignTerritory,
   buildCampaignZones,
   changeCampaignZoneOwner,
   createCampaignZone,
+  previewCampaignZoneBoundary,
   replaceCampaignZoneNeighborhoods,
 } from "../lib/blitz-campaign-territory";
 import {
@@ -80,9 +82,12 @@ const ZoneCreateBody = z.object({
   sortOrder: z.number().int().nonnegative(),
   ownerRepUserId: z.number().int().positive().nullable().optional(),
   neighborhoodIds: z.array(z.number().int().positive()).default([]),
+  // S67 draw-driven create: optional polygon ring; derives zone_homes.
+  boundary: z.array(z.array(z.number())).nullable().optional(),
 });
 const ZoneOwnerBody = z.object({ ownerRepUserId: z.number().int().positive().nullable() });
 const ZoneNeighborhoodsBody = z.object({ neighborhoodIds: z.array(z.number().int().positive()) });
+const ZoneBoundaryBody = z.object({ boundary: z.array(z.array(z.number())).nullable() });
 const CampaignRouteParams = z.object({ id: z.coerce.number().int().positive() });
 const CampaignRouteDetailParams = z.object({ id: z.coerce.number().int().positive(), routePlanId: z.coerce.number().int().positive() });
 const GenerateRouteBody = z.object({
@@ -249,6 +254,40 @@ router.put("/blitz-campaigns/:id/zones/:zoneId/neighborhoods", requireTeamManage
   try {
     const zone = await replaceCampaignZoneNeighborhoods(contextFromRequest(req), params.data.id, params.data.zoneId, body.data.neighborhoodIds);
     res.json({ zone });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+// S67: draw/redraw a campaign zone boundary; derives zone_homes membership in
+// the same transaction. Null boundary clears the drawing + sliced membership.
+router.post("/blitz-campaigns/:id/zones/:zoneId/boundary", requireTeamManager, async (req: Request, res: Response): Promise<void> => {
+  const params = ZoneParams.safeParse(req.params);
+  const body = ZoneBoundaryBody.safeParse(req.body);
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: "boundary must be null or a ring of [lng, lat] pairs", code: "ZONE_VALIDATION_FAILED" });
+    return;
+  }
+  try {
+    const zone = await applyCampaignZoneBoundary(contextFromRequest(req), params.data.id, params.data.zoneId, body.data.boundary);
+    res.json({ zone });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+// S67: campaign-scoped boundary preview (team-scoped from day one — closes the
+// S66 legacy boundary-preview cross-team leak for the campaign surface).
+router.post("/blitz-campaigns/:id/zones/boundary-preview", requireTeamManager, async (req: Request, res: Response): Promise<void> => {
+  const params = IdParams.safeParse(req.params);
+  const body = z.object({ boundary: z.array(z.array(z.number())) }).safeParse(req.body);
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: "boundary must be a ring of [lng, lat] pairs", code: "ZONE_VALIDATION_FAILED" });
+    return;
+  }
+  try {
+    const preview = await previewCampaignZoneBoundary(contextFromRequest(req), params.data.id, body.data.boundary);
+    res.json({ preview });
   } catch (error) {
     sendError(res, error);
   }
