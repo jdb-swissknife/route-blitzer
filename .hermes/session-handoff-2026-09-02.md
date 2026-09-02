@@ -1,0 +1,81 @@
+# Session Handoff — 2026-09-02 (S62 + S66)
+
+## What shipped today
+
+### S62 Phase 1 — county adapter registry + import-market engine
+- scripts/src/market-adapters.ts + scripts/src/import-market.ts
+  (`pnpm import:market`): Hennepin/Blair/Hillsborough seeded.
+- Hennepin 55331 dry run reproduced campaign 242 exactly
+  (matched=6640/6640, stale=0, would-insert=73 = real new construction
+  since 202608).
+- Hillsborough 33647 dry run: 17,442 SFR homes with real situs addresses
+  via SWFWMD/FDOR layer 71 (PARUSECODE='001' AND DORUSECODE=1 AND
+  NO_RES_UNITS=1). NO --apply was run.
+- Commit: efb97e7.
+
+### Password rotation (all 6 users)
+- ALL passwords rotated 2026-09-02; new creds live ONLY in
+  /root/.route-blitzer-credentials-2026-09-02.txt (root, 0600).
+- Old documented passwords (incl. jb@trustmvs / Blitzer2026!) are
+  401-dead, verified local + prod.
+- jb@trustmvs and Erica Torres have must_reset=true (set their own at next
+  login). NEVER write credentials into any committed file.
+- S66 e2e note: during deploy verification I set jb@trustmvs's password to
+  a session value (recorded in the creds file, same line) and restored
+  must_reset=true afterward. Owner should set their own at next login.
+
+### S66 — Multi-team isolation Phase 2 (Workstream D fixes)
+- Commit 0528cd1 (includes S62's uncommitted team-scoping work).
+- All P0/P1 audit fixes landed: zones/territory/homes/visits/neighborhoods
+  scoping, homes?campaignId guard, neighborhood write guards + allowlist,
+  invite resend/delete team check, backfill guard comment.
+- New regression suite tests/multi-team-isolation.test.ts 10/10; full
+  api-server suite 75 -> 85 pass, zero new failures.
+- Root typecheck clean; s64 zone-planner browser gate 11/11 PASS.
+- DEPLOYED: pnpm -r build, killed :8099 pid, supervisor revived
+  (log-confirmed), local + prod 200, manager login + territory/zones
+  verified via curl. Production now runs S62+S66 code (was pre-S62).
+- Full audit + residual risks: .hermes/multi-team-audit-2026-09-02.md.
+
+## Open items / next session
+
+1. OWNER DECISION — Tampa: which ZIP(s), campaign name, and whether to
+   `pnpm import:market --apply` now or leave the dry run as the
+   deliverable. Campaign shape when approved: clone template 242 (HVAC
+   offer_only + solar targeting), marketCity=Tampa, marketStateCode=FL,
+   timezone America/New_York, region rows state_code=FL.
+2. backfillRouteEricaTeam redesign: sweeps ALL users into team 1 on every
+   boot (index.ts). MUST NOT run once team #2 exists. Real multi-team
+   onboarding backfill is the blocker for team #2.
+3. Legacy pool migration: campaign-NULL homes/visits/neighborhoods/zones
+   are shared across teams; migrate into a team campaign before team #2
+   onboarding or accept as shared.
+4. boundary-preview team guard (P1, unfixed): preview leaks counts for
+   rings over another team's neighborhoods (read-only).
+5. Pre-existing test failures on main (17, NOT from S66): callback-cron
+   test imports nonexistent src/lib/callback-cron; coaching admin CRUD,
+   agent events repId scoping, campaign-scoped route generation, return
+   visit authorization, team-foundation invite test all fail. Baseline
+   captured in /tmp/s66-baseline-run.log; worth a dedicated fix session.
+6. Phase 3 UX seam (from rollout plan): empty-territory copy +
+   marketCity wizard field.
+
+## Adapter registry state
+- Hennepin (MN), Blair (NE?), Hillsborough (FL) seeded in
+  scripts/src/market-adapters.ts. import-market.ts supersedes
+  mn55331-zip-campaign.ts and import-altoona-detached-residential.ts
+  (both remain in tree as historical provenance).
+- Rollout phases: P1 FL GA PA MD IL OH; P2 VA CO CA NY NJ; P3 TX SC NC AL.
+  MN is dev/test only.
+- Campaign 312 (Route Erica Atlanta Prototype, completed, 0 targets) is
+  the owner's own wizard test from 2026-09-01; inert, leave it.
+
+## Environment notes
+- Prod: https://route-blitzer.trustmvs.com (:8099 supervised via
+  /usr/local/bin/route-blitzer-supervise; restart = kill node pid, revives
+  ~2s). Logs: /var/log/route-blitzer.log (client errors = level 50
+  "Route Blitzer client error").
+- DB: route_blitzer_blitz_test via unix socket (root).
+- Tests: cd artifacts/api-server && ../../node_modules/.bin/tsx --test
+  tests/*.test.ts with DATABASE_URL + SESSION_SECRET exported.
+- Disk was 91% — /root/.cache and pnpm store are the safe wins.
