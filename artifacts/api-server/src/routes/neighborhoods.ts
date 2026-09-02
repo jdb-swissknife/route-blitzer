@@ -13,6 +13,8 @@ import { zonesTable, zoneNeighborhoodsTable } from "../../../../lib/db/src/schem
 import { buildCompatibleManagerZoneRows, type ManagerZoneSummary } from "../lib/zones";
 import { getNeighborhoodHull } from "../lib/parcel-hulls";
 import { requireReadableCampaign } from "../lib/blitz-campaign-territory";
+import { visibleNeighborhoodIdsForTeam } from "../lib/team-scoping";
+import { requireAuth, requireManager } from "../middlewares/local-auth";
 
 const router: IRouter = Router();
 
@@ -46,6 +48,14 @@ router.get("/neighborhoods", async (req, res): Promise<void> => {
       return;
     }
     conditions.push(inArray(neighborhoodsTable.id, assignedIds));
+  } else if (req.userRole === "manager" && req.teamId) {
+    // Multi-team scoping (S66): managers no longer see neighborhoods claimed
+    // exclusively by another team's campaign. Team targets + untargeted
+    // legacy pool stay visible.
+    const scope = await visibleNeighborhoodIdsForTeam(req.teamId);
+    if (scope.scoped && scope.excludeIds?.length) {
+      conditions.push(sql`${neighborhoodsTable.id} <> ALL(${sql.raw(`ARRAY[${scope.excludeIds.join(",")}]::int[]`)})`);
+    }
   }
 
   const neighborhoods = await db
@@ -208,21 +218,60 @@ router.get("/neighborhoods/:id", async (req, res): Promise<void> => {
   });
 });
 
-// Create neighborhood
-router.post("/neighborhoods", async (req, res): Promise<void> => {
+// Field allowlist for neighborhood writes (S66): prevents mass-assignment of
+// arbitrary body fields (e.g. coverageOverrideByUserId, doorsKnocked) through
+// the legacy create/update endpoints.
+const NEIGHBORHOOD_WRITABLE_FIELDS = new Set([
+  "name",
+  "city",
+  "zip",
+  "county",
+  "startAddress",
+  "notes",
+  "latitude",
+  "longitude",
+  "knockScore",
+  "scoreTier",
+  "scoreBreakdown",
+]);
+
+function pickNeighborhoodWritableFields(body: Record<string, unknown>): Record<string, unknown> {
+  const picked: Record<string, unknown> = {};
+  for (const field of NEIGHBORHOOD_WRITABLE_FIELDS) {
+    if (body[field] !== undefined) picked[field] = body[field];
+  }
+  return picked;
+}
+
+// Create neighborhood (manager-only, allowlisted fields)
+router.post("/neighborhoods", requireManager, requireAuth, async (req, res): Promise<void> => {
+  const values = pickNeighborhoodWritableFields((req.body ?? {}) as Record<string, unknown>);
+  if (!values.name || !values.city || !values.zip) {
+    res.status(400).json({ error: "name, city, and zip are required" });
+    return;
+  }
   const [created] = await db
     .insert(neighborhoodsTable)
-    .values(req.body)
+    .values(values as typeof neighborhoodsTable.$inferInsert)
     .returning();
   res.status(201).json(created);
 });
 
-// Update neighborhood
-router.put("/neighborhoods/:id", async (req, res): Promise<void> => {
-  const id = parseInt(req.params.id);
+// Update neighborhood (manager-only, allowlisted fields)
+router.put("/neighborhoods/:id", requireManager, requireAuth, async (req, res): Promise<void> => {
+  const id = Number.parseInt(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  const values = pickNeighborhoodWritableFields((req.body ?? {}) as Record<string, unknown>);
+  if (Object.keys(values).length === 0) {
+    res.status(400).json({ error: "No writable fields supplied" });
+    return;
+  }
   const [updated] = await db
     .update(neighborhoodsTable)
-    .set({ ...req.body, updatedAt: new Date() })
+    .set({ ...values, updatedAt: new Date() })
     .where(eq(neighborhoodsTable.id, id))
     .returning();
   if (!updated) {
@@ -263,6 +312,7 @@ router.get("/my-zones", async (req, res): Promise<void> => {
   const zones: ManagerZoneSummary[] = await buildCompatibleManagerZoneRows({
     zoneIds,
     ownerRepUserId: req.userId,
+    teamId: req.teamId,
   });
   res.json({ zones });
 });

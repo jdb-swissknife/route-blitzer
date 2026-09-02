@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request } from "express";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
   db,
@@ -19,6 +19,7 @@ import { computeConditionScore, calcTier } from "../lib/scoring";
 import { matchParcel } from "../lib/parcel-match";
 import { forwardGeocode } from "../lib/geocode";
 import { canSeeAllReps } from "../middlewares/local-auth";
+import { campaignIdsForTeam, visibleNeighborhoodIdsForTeam } from "../lib/team-scoping";
 import { ensureNeighborhoodAccess } from "./neighborhood-assignments";
 import { runCoachingForVisit } from "../lib/coaching-runner";
 import { resolveActiveCampaignForVisit, resolveCampaignForVisit, type CampaignContext } from "../lib/blitz-campaigns";
@@ -101,6 +102,26 @@ router.get("/visits", async (req, res): Promise<void> => {
     }
   }
 
+  // Multi-team scoping overlay (S66): managers with a canonical team no
+  // longer see ALL visits. They see visits attributed to their own team's
+  // campaigns, plus legacy (campaign-null) visits whose neighborhood is not
+  // claimed exclusively by another team's campaign. Explicit campaignId
+  // filtering above is untouched. Legacy-auth managers (no team) are
+  // unchanged.
+  let teamScopeCondition: SQL | undefined;
+  if (canSeeAllReps(req.userRole) && req.teamId && requestedCampaignId === undefined) {
+    const teamCampaignIds = await campaignIdsForTeam(req.teamId);
+    const neighborhoodScope = await visibleNeighborhoodIdsForTeam(req.teamId);
+    const legacyParts: SQL[] = [isNull(homeVisitsTable.blitzCampaignId)];
+    if (neighborhoodScope.scoped && neighborhoodScope.excludeIds?.length) {
+      legacyParts.push(sql`${homeVisitsTable.neighborhoodId} <> ALL(${sql.raw(`ARRAY[${neighborhoodScope.excludeIds.join(",")}]::int[]`)})`);
+    }
+    const campaignPart = teamCampaignIds.length
+      ? inArray(homeVisitsTable.blitzCampaignId, teamCampaignIds)
+      : sql`false`;
+    teamScopeCondition = or(campaignPart, and(...legacyParts)) as SQL;
+  }
+
   const visits = await db
     .select({
       id: homeVisitsTable.id,
@@ -155,6 +176,9 @@ router.get("/visits", async (req, res): Promise<void> => {
             : repName
               ? eq(homeVisitsTable.repName, repName)
               : undefined,
+        // Multi-team overlay (S66): restrict managers to their team's
+        // campaign visits + unclaimed legacy visits (see above).
+        teamScopeCondition,
         requestedCampaignId !== undefined
           ? eq(homeVisitsTable.blitzCampaignId, requestedCampaignId)
           : undefined,

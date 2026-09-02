@@ -238,6 +238,13 @@ export async function updateTeamMembershipRole(input: {
   });
 }
 
+// MULTI-TEAM GUARD (S66, 2026-09-02): this backfill sweeps EVERY user in the
+// database into team 1 (route-erica-sales) and runs from index.ts on every
+// boot. It must NOT run once a second team exists — any user belonging to
+// team 2 would be silently re-enrolled into team 1 on the next restart.
+// A real multi-team onboarding backfill is next-session work; until then
+// this function is single-team-only by design. Tracked in
+// .hermes/multi-team-audit-2026-09-02.md.
 export async function backfillRouteEricaTeam() {
   return db.transaction(async (tx) => {
     const workspaceSlug = "route-erica";

@@ -16,7 +16,35 @@ import {
   blitzCampaignsTable,
 } from "@workspace/db";
 import { zonesTable, zoneNeighborhoodsTable } from "../../../../lib/db/src/schema/zones";
-import { requireManager } from "../middlewares/local-auth";
+import { canSeeAllReps, requireManager } from "../middlewares/local-auth";
+import { campaignBelongsToTeam, visibleNeighborhoodIdsForTeam } from "../lib/team-scoping";
+
+// Guards a legacy (campaign-null) zone write: the zone must exist AND, when it
+// is campaign-scoped, belong to the session team's campaign. Campaign-scoped
+// writes are rejected outright (they must go through campaign endpoints).
+async function requireTeamWritableLegacyZone(
+  zoneId: number,
+  teamId: number | undefined,
+): Promise<{ ok: true; blitzCampaignId: number | null } | { ok: false; status: number; error: string; code?: string }> {
+  const [zone] = await db
+    .select({ id: zonesTable.id, blitzCampaignId: zonesTable.blitzCampaignId })
+    .from(zonesTable)
+    .where(eq(zonesTable.id, zoneId))
+    .limit(1);
+  if (!zone) return { ok: false, status: 404, error: "Zone not found" };
+  if (zone.blitzCampaignId !== null) {
+    if (!(await campaignBelongsToTeam(zone.blitzCampaignId, teamId))) {
+      return { ok: false, status: 404, error: "Zone not found" };
+    }
+    return {
+      ok: false,
+      status: 409,
+      error: "Campaign-scoped zones must be changed through the campaign zone endpoint",
+      code: "CAMPAIGN_ZONE_SCOPE_REQUIRED",
+    };
+  }
+  return { ok: true, blitzCampaignId: null };
+}
 import { generateShortCode, generateToken } from "../lib/password";
 import { buildCompatibleManagerZoneRows, syncZonePrimaryAssignments, parseEstimatedKnocksFromScoreBreakdown } from "../lib/zones";
 import { isValidRing, deriveMembership, pointInRing, ringArea, type Ring } from "../lib/zone-boundary";
@@ -87,9 +115,14 @@ function isTerritoryStatus(value: unknown): value is TerritoryStatus {
   return typeof value === "string" && COVERAGE_OVERRIDE_STATUSES.has(value as TerritoryStatus);
 }
 
-async function buildManagerTerritoryRows(neighborhoodIds?: number[]) {
-  const neighborhoodFilter = neighborhoodIds?.length
-    ? sql`${neighborhoodsTable.id} = ANY(${sql.raw(`ARRAY[${neighborhoodIds.map((id) => Number(id)).join(",")} ]::int[]`)})`
+async function buildManagerTerritoryRows(neighborhoodIds?: number[], mode: "include" | "exclude" = "include") {
+  const idList = neighborhoodIds?.length
+    ? sql.raw(`ARRAY[${neighborhoodIds.map((id) => Number(id)).join(",")}]::int[]`)
+    : undefined;
+  const neighborhoodFilter = idList
+    ? mode === "exclude"
+      ? sql`NOT (${neighborhoodsTable.id} = ANY(${idList}))`
+      : sql`${neighborhoodsTable.id} = ANY(${idList})`
     : undefined;
 
   const neighborhoods = await db
@@ -118,7 +151,7 @@ async function buildManagerTerritoryRows(neighborhoodIds?: number[]) {
   }
 
   const ids = neighborhoods.map((row) => row.id);
-  const idList = sql.raw(`ARRAY[${ids.join(",")}]::int[]`);
+  const selectedIdList = sql.raw(`ARRAY[${ids.join(",")}]::int[]`);
 
   const [assignments, pendingRequests, coverageCounts, overrideUsers] = await Promise.all([
     db
@@ -132,7 +165,7 @@ async function buildManagerTerritoryRows(neighborhoodIds?: number[]) {
       .innerJoin(usersTable, eq(neighborhoodAssignmentsTable.repUserId, usersTable.id))
       .where(
         and(
-          sql`${neighborhoodAssignmentsTable.neighborhoodId} = ANY(${idList})`,
+          sql`${neighborhoodAssignmentsTable.neighborhoodId} = ANY(${selectedIdList})`,
           isNull(neighborhoodAssignmentsTable.revokedAt),
           isNull(usersTable.deactivatedAt),
         ),
@@ -146,7 +179,7 @@ async function buildManagerTerritoryRows(neighborhoodIds?: number[]) {
       .from(neighborhoodAccessRequestsTable)
       .where(
         and(
-          sql`${neighborhoodAccessRequestsTable.neighborhoodId} = ANY(${idList})`,
+          sql`${neighborhoodAccessRequestsTable.neighborhoodId} = ANY(${selectedIdList})`,
           eq(neighborhoodAccessRequestsTable.status, "pending"),
         ),
       )
@@ -159,7 +192,7 @@ async function buildManagerTerritoryRows(neighborhoodIds?: number[]) {
         lastVisitAt: sql<Date>`max(${homesTable.lastVisitedAt})`,
       })
       .from(homesTable)
-      .where(sql`${homesTable.neighborhoodId} = ANY(${idList})`)
+      .where(sql`${homesTable.neighborhoodId} = ANY(${selectedIdList})`)
       .groupBy(homesTable.neighborhoodId),
     db
       .select({
@@ -396,10 +429,11 @@ router.post("/manager/invites/:id/resend", requireManager, async (req: Request, 
     return;
   }
 
+  // Team isolation: an invite can only be managed by its own team's managers.
   const [invite] = await db
     .select()
     .from(invitesTable)
-    .where(eq(invitesTable.id, inviteId))
+    .where(req.teamId ? and(eq(invitesTable.id, inviteId), eq(invitesTable.teamId, req.teamId)) : eq(invitesTable.id, inviteId))
     .limit(1);
 
   if (!invite) {
@@ -441,10 +475,11 @@ router.delete("/manager/invites/:id", requireManager, async (req: Request, res: 
     return;
   }
 
+  // Team isolation: an invite can only be managed by its own team's managers.
   const [existing] = await db
     .select({ id: invitesTable.id })
     .from(invitesTable)
-    .where(eq(invitesTable.id, inviteId))
+    .where(req.teamId ? and(eq(invitesTable.id, inviteId), eq(invitesTable.teamId, req.teamId)) : eq(invitesTable.id, inviteId))
     .limit(1);
 
   if (!existing) {
@@ -639,8 +674,14 @@ router.delete("/manager/users/:id", requireManager, async (req: Request, res: Re
 // GET /api/manager/territory
 // ---------------------------------------------------------------------------
 
-router.get("/manager/territory", requireManager, async (_req: Request, res: Response): Promise<void> => {
-  const neighborhoods = await buildManagerTerritoryRows();
+router.get("/manager/territory", requireManager, async (req: Request, res: Response): Promise<void> => {
+  // Multi-team scoping: exclude neighborhoods claimed exclusively by another
+  // team's campaign (team's own targets + untargeted legacy pool stay visible).
+  const scope = await visibleNeighborhoodIdsForTeam(req.teamId);
+  const neighborhoods = await buildManagerTerritoryRows(
+    scope.scoped && scope.excludeIds?.length ? scope.excludeIds : undefined,
+    scope.scoped ? "exclude" : undefined,
+  );
   res.json({ neighborhoods });
 });
 
@@ -650,7 +691,7 @@ router.get("/manager/territory", requireManager, async (_req: Request, res: Resp
 
 router.get("/manager/zones", requireManager, async (req: Request, res: Response): Promise<void> => {
   const planningScopeKey = typeof req.query.planningScopeKey === "string" ? req.query.planningScopeKey : undefined;
-  const zones = await buildCompatibleManagerZoneRows({ planningScopeKey });
+  const zones = await buildCompatibleManagerZoneRows({ planningScopeKey, teamId: req.teamId });
   res.json({ zones });
 });
 
@@ -672,22 +713,9 @@ router.patch("/manager/zones/:id/owner", requireManager, async (req: Request, re
     return;
   }
 
-  const [zone] = await db
-    .select({ id: zonesTable.id, blitzCampaignId: zonesTable.blitzCampaignId })
-    .from(zonesTable)
-    .where(eq(zonesTable.id, zoneId))
-    .limit(1);
-
-  if (!zone) {
-    res.status(404).json({ error: "Zone not found" });
-    return;
-  }
-
-  if (zone.blitzCampaignId !== null) {
-    res.status(409).json({
-      error: "Campaign-scoped zones must be changed through the campaign zone endpoint",
-      code: "CAMPAIGN_ZONE_SCOPE_REQUIRED",
-    });
+  const zoneGuard = await requireTeamWritableLegacyZone(zoneId, req.teamId);
+  if (!zoneGuard.ok) {
+    res.status(zoneGuard.status).json({ error: zoneGuard.error, ...(zoneGuard.code ? { code: zoneGuard.code } : {}) });
     return;
   }
 
@@ -742,22 +770,9 @@ router.patch("/manager/zones/:id/boundary", requireManager, async (req: Request,
     return;
   }
 
-  const [zone] = await db
-    .select({ id: zonesTable.id, blitzCampaignId: zonesTable.blitzCampaignId })
-    .from(zonesTable)
-    .where(eq(zonesTable.id, zoneId))
-    .limit(1);
-
-  if (!zone) {
-    res.status(404).json({ error: "Zone not found" });
-    return;
-  }
-
-  if (zone.blitzCampaignId !== null) {
-    res.status(409).json({
-      error: "Campaign-scoped zones must be changed through the campaign zone endpoint",
-      code: "CAMPAIGN_ZONE_SCOPE_REQUIRED",
-    });
+  const zoneGuard = await requireTeamWritableLegacyZone(zoneId, req.teamId);
+  if (!zoneGuard.ok) {
+    res.status(zoneGuard.status).json({ error: zoneGuard.error, ...(zoneGuard.code ? { code: zoneGuard.code } : {}) });
     return;
   }
 

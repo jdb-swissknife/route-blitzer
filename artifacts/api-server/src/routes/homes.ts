@@ -10,8 +10,21 @@ import {
   blitzCampaignsTable,
 } from "@workspace/db";
 import { canSeeAllReps } from "../middlewares/local-auth";
+import { campaignBelongsToTeam, campaignIdsForTeam, campaignScopeCondition } from "../lib/team-scoping";
+import { requireReadableCampaign } from "../lib/blitz-campaign-territory";
 
 const router: IRouter = Router();
+
+function campaignContextFromRequest(req: import("express").Request) {
+  if (!req.workspaceId || !req.teamId || !req.userId || !req.teamMembershipId || !req.teamMembershipRole) return null;
+  return {
+    workspaceId: req.workspaceId,
+    teamId: req.teamId,
+    userId: req.userId,
+    teamMembershipId: req.teamMembershipId,
+    teamMembershipRole: req.teamMembershipRole,
+  };
+}
 
 const STATUS_ORDER: Record<string, number> = {
   callback_due: 0,
@@ -58,10 +71,33 @@ router.get("/homes", async (req, res): Promise<void> => {
       : undefined;
 
   const conditions = [];
+
+  // Multi-team scoping (S66): managers with a canonical team see campaign
+  // homes only for their own team's campaigns; legacy (campaign-null) homes
+  // remain visible. Reps are already scoped by assignment above.
+  if (canSeeAllReps(req.userRole) && req.teamId) {
+    const teamCampaignIds = await campaignIdsForTeam(req.teamId);
+    const scopeCondition = campaignScopeCondition(homesTable.blitzCampaignId, teamCampaignIds, true);
+    if (scopeCondition) conditions.push(scopeCondition);
+  }
+
   if (neighborhoodId != null) conditions.push(eq(homesTable.neighborhoodId, neighborhoodId));
   if (status) conditions.push(sql`coalesce(${homesTable.statusOverride}, ${homesTable.currentStatus}) = ${status}`);
   if (homeScopeCondition) conditions.push(homeScopeCondition);
   if (campaignId !== undefined) {
+    // Validate the campaign is readable from this session's context before
+    // trusting the query param (S66: same guard visits + neighborhoods use).
+    const context = campaignContextFromRequest(req);
+    if (!context) {
+      res.status(403).json({ error: "Canonical campaign context is required" });
+      return;
+    }
+    try {
+      await requireReadableCampaign(context, campaignId);
+    } catch {
+      res.status(404).json({ error: "Campaign not found" });
+      return;
+    }
     conditions.push(or(
       eq(homesTable.blitzCampaignId, campaignId),
       exists(
@@ -259,6 +295,15 @@ router.get("/homes/:id", async (req, res): Promise<void> => {
   if (!home) {
     res.status(404).json({ error: "Home not found" });
     return;
+  }
+
+  // Multi-team scoping (S66): a home linked to a campaign belongs to that
+  // campaign's team; managers outside the team get a plain 404.
+  if (home.blitzCampaignId != null && req.teamId) {
+    if (!(await campaignBelongsToTeam(home.blitzCampaignId, req.teamId))) {
+      res.status(404).json({ error: "Home not found" });
+      return;
+    }
   }
 
   if (campaignId !== undefined && home.blitzCampaignId !== campaignId) {

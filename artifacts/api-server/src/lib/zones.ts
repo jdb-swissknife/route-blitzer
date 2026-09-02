@@ -6,6 +6,7 @@ import {
   usersTable,
 } from "@workspace/db";
 import { zoneNeighborhoodsTable, zonesTable } from "../../../../lib/db/src/schema/zones";
+import { campaignIdsForTeam, campaignScopeCondition } from "./team-scoping";
 import { getNeighborhoodHulls } from "./parcel-hulls";
 
 export interface ZoneOwnerSummary {
@@ -124,6 +125,8 @@ export function parseEstimatedKnocksFromScoreBreakdown(scoreBreakdown: string | 
 export async function buildManagerZoneRows(options?: {
   zoneIds?: number[];
   planningScopeKey?: string;
+  /** Session team: campaign zones outside this team are filtered out. */
+  teamId?: number;
 }): Promise<ManagerZoneSummary[]> {
   const filters = [eq(zonesTable.status, "active")];
 
@@ -132,6 +135,14 @@ export async function buildManagerZoneRows(options?: {
   }
   if (options?.planningScopeKey) {
     filters.push(eq(zonesTable.planningScopeKey, options.planningScopeKey));
+  }
+  // Multi-team scoping (S62/S66): zones linked to a campaign are visible
+  // only to the owning campaign's team; legacy (campaign-null) zones remain
+  // visible to everyone. No teamId (legacy auth) leaves behavior unchanged.
+  if (options?.teamId) {
+    const teamCampaignIds = await campaignIdsForTeam(options.teamId);
+    const scopeCondition = campaignScopeCondition(zonesTable.blitzCampaignId, teamCampaignIds, true);
+    if (scopeCondition) filters.push(scopeCondition);
   }
 
   const rows = await db
@@ -329,11 +340,14 @@ export async function buildCompatibleManagerZoneRows(options?: {
   zoneIds?: number[];
   planningScopeKey?: string;
   ownerRepUserId?: number;
+  teamId?: number;
 }): Promise<ManagerZoneSummary[]> {
   try {
     return await buildManagerZoneRows(options);
   } catch (error) {
     if (!isMissingZoneSchemaCapability(error)) throw error;
+    // Legacy-schema fallback: a database without campaign columns has no
+    // campaign-scoped zones, so team filtering has nothing to exclude.
     return buildLegacyCompatibleZoneRows(options);
   }
 }
