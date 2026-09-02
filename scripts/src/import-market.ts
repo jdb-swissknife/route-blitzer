@@ -503,11 +503,15 @@ async function main(): Promise<void> {
       };
       // NB: no unused leading parameter — PostgreSQL cannot infer a type for
       // a bound parameter that never appears in the SQL text (42P18).
+      // Status 'ready' (not 'paused'): imported campaigns land in the normal
+      // manager flow — the campaign detail page links "Edit draft" and the
+      // builder's Review step offers Build targets + Activate. ('paused' had
+      // no Resume path from the detail page before S66.)
       const inserted = await client.query<{ id: number }>(
         `insert into blitz_campaigns (workspace_id, team_id, market_slug, name, slug, objective, status, timezone, start_date, end_date, settings, created_by_user_id)
          select workspace_id, team_id, $2::text, $3::text, $4::text,
                 'Territory loading for field team onboarding; owner-driven visit logging.',
-                'paused', $5::text, CURRENT_DATE, CURRENT_DATE + interval '30 days', $6::jsonb, created_by_user_id
+                'ready', $5::text, CURRENT_DATE, CURRENT_DATE + interval '30 days', $6::jsonb, created_by_user_id
          from blitz_campaigns where id=$1 returning id`,
         [TEMPLATE_CAMPAIGN_ID, `market-${adapter.state.toLowerCase()}-${args.zips[0]}`, args.newCampaignName, slug, adapter.timezone, JSON.stringify(settings)],
       );
@@ -517,6 +521,17 @@ async function main(): Promise<void> {
          select $1, product_id, role, weight, score_profile_key from blitz_campaign_products where blitz_campaign_id=$2`,
         [campaignId, TEMPLATE_CAMPAIGN_ID],
       );
+      // Region rows are required for activation (preview blocks with
+      // CAMPAIGN_ACTIVATION_BLOCKED without at least one ZIP region) and for
+      // the builder's Region step to show the market. One row per imported
+      // ZIP; state from the adapter.
+      for (const zip of args.zips) {
+        await client.query(
+          `insert into blitz_campaign_regions (blitz_campaign_id, region_type, region_value, state_code, country_code)
+           values ($1, 'zip', $2, $3, 'US')`,
+          [campaignId, zip, adapter.state],
+        );
+      }
       await client.query(
         `insert into blitz_campaign_members (blitz_campaign_id, team_membership_id, campaign_role, participation_status)
          select $1, team_membership_id, campaign_role, participation_status from blitz_campaign_members where blitz_campaign_id=$2 and removed_at is null
@@ -545,6 +560,20 @@ async function main(): Promise<void> {
           parcelCount: entry.parcels.length,
           medianBuildYear: median(buildYears),
           medianMarketValue: median(values),
+          // Verified-territory classification (blitz-campaigns
+          // classifyTerritorySource): campaign activation blocks with
+          // "territory_not_loaded" unless the neighborhood breakdown carries
+          // a model + rows whose sources are veracity-checked. The parcel
+          // count IS the verified door-volume row for an official-source
+          // import, so record it as such.
+          model: "official-parcel-import",
+          rows: [
+            {
+              key: "doorVolume",
+              source: "parcel",
+              detail: `${entry.parcels.length} single-family parcels from ${adapter.sourceLabel}`,
+            },
+          ],
         });
         const insertedNbhd = await client.query<{ id: number }>(
           `insert into neighborhoods (name, city, zip, county, start_address, latitude, longitude, knock_score, score_tier, score_breakdown, notes)
