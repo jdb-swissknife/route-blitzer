@@ -25,9 +25,10 @@ import { getTeamMembershipForUser, transitionTeamMembershipStatus } from "../lib
 
 const router: IRouter = Router();
 
-/** Zero-area guard shared by the boundary PATCH (degenerate freehand taps). */
+/** Zero-area / too-small guard shared by the boundary PATCH (degenerate freehand strokes). */
+const MIN_RING_AREA_DEG2 = 1e-6; // ~1 hectare: below this a "ring" is a sliver, not a zone
 function ringHasZeroArea(ring: Ring): boolean {
-  return ringArea(ring) === 0;
+  return ringArea(ring) < MIN_RING_AREA_DEG2;
 }
 
 // ---------------------------------------------------------------------------
