@@ -154,6 +154,22 @@ function formatCount(value: number): string {
   return value.toLocaleString();
 }
 
+/**
+ * Data-first map center (rollout-ready): prefer the first real coordinate
+ * from the data a map is about to render — saved boundaries, then
+ * neighborhood centroids, then home pins — falling back to the compile-time
+ * market default only when there is no data at all.
+ */
+function dataFirstCenter(...coordinateGroups: number[][][]): [number, number] {
+  for (const group of coordinateGroups) {
+    const first = group[0];
+    if (first && Number.isFinite(first[0]) && Number.isFinite(first[1])) {
+      return [first[0], first[1]];
+    }
+  }
+  return [-84.15, 33.85];
+}
+
 function ManagerZonesMap({
   zones,
   planMode = false,
@@ -252,7 +268,12 @@ function ManagerZonesMap({
       container: mapContainer.current,
       style: POSITRON_STYLE_URL,
       attributionControl: positronAttributionControl,
-      center: [-84.15, 33.85],
+      // Data-first center (rollout-ready): first real boundary/neighborhood
+      // coordinate beats the compile-time market default.
+      center: dataFirstCenter(
+        zones.flatMap((z) => z.boundary ?? []),
+        zones.flatMap((z) => z.neighborhoods.filter((nb) => nb.longitude != null).map((nb) => [nb.longitude!, nb.latitude!])),
+      ),
       zoom: 10,
     });
 
@@ -746,7 +767,7 @@ function ManagerTerritoryMap({ neighborhoods }: { neighborhoods: ManagerTerritor
       container: mapContainer.current,
       style: POSITRON_STYLE_URL,
       attributionControl: positronAttributionControl,
-      center: [-84.15, 33.85],
+      center: dataFirstCenter(geojson.features.map((f) => f.geometry.coordinates)),
       zoom: 10,
     });
 
@@ -882,6 +903,28 @@ function ManagerTerritoryControl() {
     queryKey: ["team-data"],
     queryFn: () => api.getTeamData(),
   });
+  const { data: activeCampaignData } = useQuery({
+    queryKey: ["active-campaign"],
+    queryFn: () => api.getActiveCampaign(),
+  });
+
+  // Market identity is data-first (rollout-ready): the active campaign's
+  // settings carry marketCity/marketStateCode; ZIPs derive from the zones'
+  // neighborhoods. The compile-time market config is only a last resort.
+  const marketLabel = useMemo(() => {
+    const settings = (activeCampaignData?.campaign?.settings ?? {}) as { marketCity?: string | null; marketStateCode?: string | null };
+    if (settings.marketCity && settings.marketStateCode) return `${settings.marketCity}, ${settings.marketStateCode}`;
+    if (settings.marketStateCode) return settings.marketStateCode;
+    return `${marketConfig.geography.city}, ${marketConfig.geography.state}`;
+  }, [activeCampaignData]);
+
+  const marketZips = useMemo(() => {
+    const zips = new Set<string>();
+    for (const zone of zonesData?.zones ?? []) {
+      for (const nb of zone.neighborhoods) if (nb.zip) zips.add(nb.zip);
+    }
+    return zips.size > 0 ? [...zips].sort() : MARKET_ZIPS;
+  }, [zonesData]);
 
   const zoneOwnerMutation = useMutation({
     mutationFn: ({ zoneId, repUserId }: { zoneId: number; repUserId: number | null }) =>
@@ -948,7 +991,7 @@ function ManagerTerritoryControl() {
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Team Territory Map</h1>
         <p className="mt-1 text-sm text-slate-500">
-          {marketConfig.geography.city}, {marketConfig.geography.state} • {MARKET_ZIPS.join(", ")} • Assign one owner per zone first. Neighborhood controls stay underneath for coverage and access rules.
+          {marketLabel}{marketZips.length > 0 ? ` • ${marketZips.join(", ")}` : ""} • Assign one owner per zone first. Neighborhood controls stay underneath for coverage and access rules.
         </p>
       </div>
 
@@ -1139,7 +1182,7 @@ function RepTerritoryMap({ neighborhoods }: { neighborhoods: Neighborhood[] }) {
       container: mapContainer.current,
       style: POSITRON_STYLE_URL,
       attributionControl: positronAttributionControl,
-      center: [-84.15, 33.85],
+      center: dataFirstCenter(geojson.features.map((f) => f.geometry.coordinates)),
       zoom: 10,
     });
 
@@ -1650,23 +1693,26 @@ export default function Territory({ forcedCampaignId }: { forcedCampaignId?: num
   ).get("campaignId");
   const configuredDefaultId = marketConfig.app.defaultCampaignId;
   const parsedCampaignId = queryCampaignId && /^\d+$/.test(queryCampaignId) ? Number(queryCampaignId) : null;
-  const campaignId = forcedCampaignId ?? parsedCampaignId ?? configuredDefaultId;
-  const defaultCampaignQuery = useQuery({
-    queryKey: ["default-campaign-context", configuredDefaultId],
+  const campaignId = forcedCampaignId ?? parsedCampaignId;
+  // Rollout-ready default-campaign resolution: the team's ACTIVE campaign in
+  // the DB wins; the compile-time config is only consulted when the team has
+  // no active campaign (fresh installs keep their configured default).
+  const activeCampaignQuery = useQuery({
+    queryKey: ["default-campaign-context", "active"],
     queryFn: api.getActiveCampaign,
-    enabled: Boolean(session && !campaignId && configuredDefaultId),
+    enabled: Boolean(session && !campaignId),
   });
-  const defaultCampaign = defaultCampaignQuery.data?.campaigns.find((campaign) => campaign.id === configuredDefaultId) ?? null;
+  const activeCampaign = activeCampaignQuery.data?.campaign ?? null;
+  const resolvedDefaultId = activeCampaign?.id ?? configuredDefaultId;
 
   useEffect(() => {
-    if (!campaignId && configuredDefaultId && !defaultCampaignQuery.isLoading && defaultCampaign) {
-      setLocation(`/territory?campaignId=${defaultCampaign.id}`);
+    if (!campaignId && resolvedDefaultId && !activeCampaignQuery.isLoading && (activeCampaign || configuredDefaultId)) {
+      setLocation(`/territory?campaignId=${resolvedDefaultId}`);
     }
-  }, [campaignId, configuredDefaultId, defaultCampaign, defaultCampaignQuery.isLoading, setLocation]);
+  }, [campaignId, resolvedDefaultId, activeCampaign, configuredDefaultId, activeCampaignQuery.isLoading, setLocation]);
 
   // Zone planner entry must win over the default-campaign redirect: managers
-  // navigating to /territory?zones=1 expect the Team Territory Map, not the
-  // market's default campaign view (e.g. Toledo defaultCampaignId 191).
+  // navigating to /territory?zones=1 expect the Team Territory Map.
   const wantsZonePlannerEarly =
     session?.role === "manager" &&
     new URLSearchParams(
@@ -1674,7 +1720,7 @@ export default function Territory({ forcedCampaignId }: { forcedCampaignId?: num
     ).get("zones") === "1";
   if (wantsZonePlannerEarly) return <ManagerTerritoryControl />;
 
-  if (!campaignId && configuredDefaultId && (defaultCampaignQuery.isLoading || defaultCampaign)) {
+  if (!campaignId && resolvedDefaultId && (activeCampaignQuery.isLoading || activeCampaign)) {
     return <Skeleton className="h-96 w-full" />;
   }
 
