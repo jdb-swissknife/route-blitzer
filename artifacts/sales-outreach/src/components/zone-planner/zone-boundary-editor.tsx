@@ -100,6 +100,13 @@ export function simplifyRing(ring: number[][], fraction = 0.015): number[][] {
   return simplified.length >= 3 ? simplified : ring.map((p) => [p[0], p[1]]);
 }
 
+/**
+ * Minimum ring area in degrees² (~1 hectare / 100m × 100m). Freehand strokes
+ * that are mostly straight collapse (after simplification) into slivers with
+ * tiny-but-nonzero area; anything smaller than this is not a usable zone.
+ */
+const MIN_RING_AREA_DEG2 = 1e-6;
+
 /** Shoelace area (degrees², planar approx) — zero for collinear/identical points. */
 function ringAreaOf(ring: number[][]): number {
   let sum = 0;
@@ -117,11 +124,11 @@ function distinctPoints(ring: number[][]): number {
   return new Set(ring.map((p) => `${p[0]},${p[1]}`)).size;
 }
 
-/** True when a ring has no usable area (tap-dot, sub-minDistance drag, collinear). */
+/** True when a ring cannot be a real zone (tap-dot, sliver, or too small). */
 export function isDegenerateRing(ring: number[][] | null): boolean {
   if (!ring || ring.length < 3) return true;
   if (distinctPoints(ring) < 3) return true;
-  return ringAreaOf(ring) === 0;
+  return ringAreaOf(ring) < MIN_RING_AREA_DEG2;
 }
 
 /** Strip in-progress TerraDraw scaffolding; keep only finished polygons. */
@@ -259,13 +266,24 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
       // A degenerate finish (tap / sub-minDistance drag in freehand) creates
       // a zero-area feature: delete it, keep drawing, tell the user why.
       const snapshot = draw.getSnapshot();
+      const known = new Set(snapshot.map((f) => String(f.id)));
       const degenerate = snapshot.filter((f) =>
         f.geometry.type === "Polygon" &&
         !(f.properties as Record<string, unknown>).currentlyDrawing &&
         isDegenerateRing((f.geometry.coordinates[0] ?? []).slice(0, -1) as number[][]),
       );
-      if (degenerate.length > 0) {
-        draw.removeFeatures(degenerate.map((f) => f.id).filter((id): id is string | number => id != null));
+      const junkIds = degenerate
+        .map((f) => f.id)
+        .filter((id): id is string | number => id != null && known.has(String(id)));
+      if (junkIds.length > 0) {
+        // Guard against a double-finish race deleting the same id twice.
+        for (const id of junkIds) {
+          try {
+            draw.removeFeatures([id]);
+          } catch {
+            // already gone — nothing to clean
+          }
+        }
         setFlashHint("Hold and drag to trace — a tap won't create a zone.");
         return;
       }
@@ -327,11 +345,14 @@ export function ZoneBoundaryEditor({ map, zoneId, zoneName, initialBoundary, onC
   const handleClear = () => {
     const draw = drawRef.current;
     if (draw) {
-      const ids = draw
-        .getSnapshot()
-        .map((f) => f.id)
-        .filter((id): id is string | number => id != null);
-      if (ids.length) draw.removeFeatures(ids);
+      for (const f of draw.getSnapshot()) {
+        if (f.id == null) continue;
+        try {
+          draw.removeFeatures([f.id]);
+        } catch {
+          // already removed (double-finish race) — skip
+        }
+      }
       draw.setMode("freehand");
       setActiveMode("freehand");
     }
