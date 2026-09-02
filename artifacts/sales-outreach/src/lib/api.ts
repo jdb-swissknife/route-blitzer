@@ -1422,6 +1422,10 @@ export const api = {
       body: JSON.stringify({ boundary }),
     }),
 
+  /** Compact [lng, lat][] home coordinates for the campaign draw planner. */
+  getCampaignHomePoints: (campaignId: number) =>
+    fetchAPI<{ points: number[][] }>(`/blitz-campaigns/${campaignId}/homes-points`),
+
   getCampaignRoutes: (id: number) =>
     fetchAPI<{ routes: RoutePlan[] }>(`/blitz-campaigns/${id}/routes`),
 

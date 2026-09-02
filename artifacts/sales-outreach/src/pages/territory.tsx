@@ -176,12 +176,15 @@ function ManagerZonesMap({
   planMode = false,
   focusZoneId,
   onMapReady,
+  homePoints,
 }: {
   zones: ManagerZone[];
   planMode?: boolean;
   /** Zone whose boundary/neighborhoods the camera should frame when the planner opens. */
   focusZoneId?: number | null;
   onMapReady?: (map: maplibregl.Map) => void;
+  /** Optional campaign home dots [lng, lat][] — the draw planner's carving reference. */
+  homePoints?: number[][];
 }) {
   const mapContainer = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -262,6 +265,20 @@ function ManagerZonesMap({
       })),
   }), [zones]);
 
+  // Campaign home dots (S67): the planner's carving reference — imported
+  // homes are what a drawn zone slices, not neighborhood centroids.
+  const homeDotsGeoJson = useMemo(() => ({
+    type: "FeatureCollection" as const,
+    features: (homePoints ?? []).map((point) => ({
+      type: "Feature" as const,
+      properties: {},
+      geometry: {
+        type: "Point" as const,
+        coordinates: [point[0], point[1]],
+      },
+    })),
+  }), [homePoints]);
+
   useEffect(() => {
     if (!mapContainer.current || mapRef.current) return;
 
@@ -273,9 +290,10 @@ function ManagerZonesMap({
       // coordinate beats the compile-time market default.
       center: dataFirstCenter(
         zones.flatMap((z) => z.boundary ?? []),
+        homePoints ?? [],
         zones.flatMap((z) => z.neighborhoods.filter((nb) => nb.longitude != null).map((nb) => [nb.longitude!, nb.latitude!])),
       ),
-      zoom: 10,
+      zoom: homePoints && homePoints.length > 0 ? 12 : 10,
     });
 
     mapRef.current = map;
@@ -283,6 +301,22 @@ function ManagerZonesMap({
 
     map.on("load", () => {
       onMapReady?.(map);
+      // Campaign home dots (S67): drawn UNDER everything — the carving
+      // reference the planner traces zones around.
+      map.addSource("campaign-homes", {
+        type: "geojson",
+        data: homeDotsGeoJson,
+      });
+      map.addLayer({
+        id: "campaign-home-dots",
+        type: "circle",
+        source: "campaign-homes",
+        paint: {
+          "circle-radius": 2,
+          "circle-color": "#334155",
+          "circle-opacity": 0.55,
+        },
+      });
       // Zone-level hull (from centroid outline)
       map.addSource("zone-hulls", {
         type: "geojson",
@@ -429,7 +463,7 @@ function ManagerZonesMap({
       mapRef.current = null;
       hasFitRef.current = false;
     };
-  }, [geojson, zoneHullGeoJson, nbHullGeoJson, boundaryGeoJson, onMapReady, planMode]);
+  }, [geojson, zoneHullGeoJson, nbHullGeoJson, boundaryGeoJson, homeDotsGeoJson, onMapReady, planMode]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -447,10 +481,14 @@ function ManagerZonesMap({
     const boundarySource = map.getSource("zone-boundaries") as maplibregl.GeoJSONSource | undefined;
     boundarySource?.setData(boundaryGeoJson);
 
+    const homeDotsSource = map.getSource("campaign-homes") as maplibregl.GeoJSONSource | undefined;
+    homeDotsSource?.setData(homeDotsGeoJson);
+
     if (!hasFitRef.current) {
       const allCoords: [number, number][] = [
         ...geojson.features.map((feature) => feature.geometry.coordinates as [number, number]),
         ...boundaryGeoJson.features.flatMap((feature) => (feature.geometry.coordinates[0] ?? []) as [number, number][]),
+        ...((homePoints ?? []) as [number, number][]),
       ];
       if (allCoords.length > 0) {
         const initial = allCoords[0]!;
@@ -462,7 +500,7 @@ function ManagerZonesMap({
         hasFitRef.current = true;
       }
     }
-  }, [geojson, zoneHullGeoJson, nbHullGeoJson, boundaryGeoJson]);
+  }, [geojson, zoneHullGeoJson, nbHullGeoJson, boundaryGeoJson, homeDotsGeoJson, homePoints]);
 
   // Keep double-click zoom off exactly while the planner is open (TerraDraw
   // owns double-tap/double-click for finishing polygons), and resize the
@@ -892,11 +930,6 @@ function CoverageOverrideSelect({
 
 const ZONE_COLORS = ["#2563eb", "#16a34a", "#dc2626", "#7c3aed", "#ea580c", "#0891b2", "#be185d", "#65a30d"];
 
-/**
- * S67 campaign zone planner: draw-to-create zones with home slicing.
- * Campaign-scoped map + zone cards; the draw editor runs fullscreen over the
- * campaign map (ZoneBoundaryEditor in campaign mode).
- */
 function CampaignZonePlanner({
   campaignId,
   campaigns,
@@ -923,6 +956,16 @@ function CampaignZonePlanner({
   const [newZoneOwner, setNewZoneOwner] = useState<string>("__unassigned__");
   const [createError, setCreateError] = useState<string | null>(null);
   const mapSectionRef = useRef<HTMLDivElement>(null);
+
+  // Home dots: a single giant neighborhood renders as one centroid circle, so
+  // the planner fetches compact home coordinates to draw real home dots to
+  // carve around (S67 fix for the "map looks empty" report).
+  const { data: homePointsData } = useQuery({
+    queryKey: ["campaign-home-points", campaignId],
+    queryFn: () => api.getCampaignHomePoints(campaignId),
+    staleTime: 5 * 60 * 1000,
+  });
+  const homePoints = homePointsData?.points ?? [];
 
   const plannerZone = plannerZoneId != null && plannerZoneId !== "new"
     ? zones.find((z) => z.id === plannerZoneId) ?? null
@@ -1037,6 +1080,7 @@ function CampaignZonePlanner({
           planMode={plannerOpen}
           focusZoneId={plannerZoneId != null && plannerZoneId !== "new" ? plannerZoneId : null}
           onMapReady={setMapInstance}
+          homePoints={homePoints}
         />
         {plannerOpen && mapInstance && (plannerZone || isCreateMode) && (
           <>

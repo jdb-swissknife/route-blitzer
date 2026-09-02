@@ -24,6 +24,7 @@ import {
   buildCampaignZones,
   changeCampaignZoneOwner,
   createCampaignZone,
+  getCampaignHomePoints,
   previewCampaignZoneBoundary,
   replaceCampaignZoneNeighborhoods,
 } from "../lib/blitz-campaign-territory";
@@ -288,6 +289,23 @@ router.post("/blitz-campaigns/:id/zones/boundary-preview", requireTeamManager, a
   try {
     const preview = await previewCampaignZoneBoundary(contextFromRequest(req), params.data.id, body.data.boundary);
     res.json({ preview });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+// S67 fix: compact home coordinates for the draw planner — a single giant
+// neighborhood renders as one centroid circle, so the planner map needs the
+// actual home dots to carve around. Managers only (planning surface).
+router.get("/blitz-campaigns/:id/homes-points", requireTeamManager, async (req: Request, res: Response): Promise<void> => {
+  const params = IdParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: "Valid campaign id is required", code: "CAMPAIGN_VALIDATION_FAILED" });
+    return;
+  }
+  try {
+    const points = await getCampaignHomePoints(contextFromRequest(req), params.data.id);
+    res.json({ points });
   } catch (error) {
     sendError(res, error);
   }

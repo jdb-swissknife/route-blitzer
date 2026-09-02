@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import {
   blitzCampaignMembersTable,
   blitzCampaignTargetsTable,
@@ -844,4 +844,23 @@ export async function repOwnsHomeZone(homeId: number, repUserId: number): Promis
     ))
     .limit(1);
   return row != null;
+}
+
+/**
+ * Compact [lng, lat][] of every campaign home with coordinates — the draw
+ * planner renders these as dots so a manager can carve around real home
+ * clusters (a single giant neighborhood has only one centroid circle).
+ * Team-scoped: the campaign must belong to the caller's context.
+ */
+export async function getCampaignHomePoints(context: CampaignContext, campaignId: number): Promise<number[][]> {
+  await requireCampaignInContext(campaignId, context);
+  const rows = await db
+    .select({ longitude: homesTable.longitude, latitude: homesTable.latitude })
+    .from(homesTable)
+    .where(and(
+      eq(homesTable.blitzCampaignId, campaignId),
+      isNotNull(homesTable.latitude),
+      isNotNull(homesTable.longitude),
+    ));
+  return rows.map((row) => [row.longitude!, row.latitude!]);
 }
