@@ -39,11 +39,19 @@
 
 ## Open items / next session
 
-1. OWNER DECISION — Tampa: which ZIP(s), campaign name, and whether to
-   `pnpm import:market --apply` now or leave the dry run as the
-   deliverable. Campaign shape when approved: clone template 242 (HVAC
-   offer_only + solar targeting), marketCity=Tampa, marketStateCode=FL,
-   timezone America/New_York, region rows state_code=FL.
+1. ~~OWNER DECISION — Tampa~~ DECIDED + APPLIED 2026-09-02 (S66): ZIP 33647,
+   campaign "JB Tampa test", applied via import-market. First --apply run
+   hit a 42P18 pg error in the campaign-clone INSERT (unused leading null
+   param); fixed in commit 277e7b7 and re-run clean. Result: campaign 363
+   (team 61, workspace 28, paused, America/New_York, 2026-09-02..10-02,
+   marketCity=Tampa, marketStateCode=FL), neighborhood 477
+   (Tampa operational map — ZIP 33647, Hillsborough), 17,442 homes all with
+   coords + parcel boundaries, products (hvac offer_only + solar targeting)
+   and members (jb@trustmvs, Erica Torres — managers, selected) cloned from
+   template 242. Verified through the API as jb@trustmvs: campaign detail
+   200, /homes?campaignId=363 returns 17,442, territory shows 325 (6,640)
+   + 477 (17,442). Campaign status is 'paused' — activate from the
+   Campaigns UI when ready to start knocking.
 2. backfillRouteEricaTeam redesign: sweeps ALL users into team 1 on every
    boot (index.ts). MUST NOT run once team #2 exists. Real multi-team
    onboarding backfill is the blocker for team #2.
