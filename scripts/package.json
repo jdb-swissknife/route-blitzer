@@ -9,6 +9,7 @@
     "dekalb-hvac": "tsx ./src/dekalb-hvac/run.ts --all",
     "geocode": "tsx ./src/geocode-businesses.ts",
     "hello": "tsx ./src/hello.ts",
+    "import:market": "tsx ./src/import-market.ts",
     "market:scaffold": "tsx ./src/create-market-scaffold.ts",
     "parcel-pilot": "tsx ./src/parcel-subdivision-pilot.ts",
     "s35:browser": "tsx ./src/s35-toledo-solar-acceptance.ts",
