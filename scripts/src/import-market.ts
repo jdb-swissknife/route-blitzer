@@ -501,13 +501,15 @@ async function main(): Promise<void> {
         operationalTerritoryOnly: true,
         residentialSelectionRule: adapter.singleFamilyFilter,
       };
+      // NB: no unused leading parameter — PostgreSQL cannot infer a type for
+      // a bound parameter that never appears in the SQL text (42P18).
       const inserted = await client.query<{ id: number }>(
         `insert into blitz_campaigns (workspace_id, team_id, market_slug, name, slug, objective, status, timezone, start_date, end_date, settings, created_by_user_id)
-         select workspace_id, team_id, $3, $4, $5,
+         select workspace_id, team_id, $2::text, $3::text, $4::text,
                 'Territory loading for field team onboarding; owner-driven visit logging.',
-                'paused', $6, CURRENT_DATE, CURRENT_DATE + interval '30 days', $7::jsonb, created_by_user_id
-         from blitz_campaigns where id=$2 returning id`,
-        [null, TEMPLATE_CAMPAIGN_ID, `market-${adapter.state.toLowerCase()}-${args.zips[0]}`, args.newCampaignName, slug, adapter.timezone, JSON.stringify(settings)],
+                'paused', $5::text, CURRENT_DATE, CURRENT_DATE + interval '30 days', $6::jsonb, created_by_user_id
+         from blitz_campaigns where id=$1 returning id`,
+        [TEMPLATE_CAMPAIGN_ID, `market-${adapter.state.toLowerCase()}-${args.zips[0]}`, args.newCampaignName, slug, adapter.timezone, JSON.stringify(settings)],
       );
       campaignId = inserted.rows[0]!.id;
       await client.query(
