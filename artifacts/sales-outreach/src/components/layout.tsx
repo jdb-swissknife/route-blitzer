@@ -10,6 +10,7 @@ import {
   CalendarDays,
   Lightbulb,
   Briefcase,
+  Shapes,
   Target,
   Users,
   Mic,
@@ -26,10 +27,13 @@ type NavItem = {
   icon: typeof MapIcon;
   disabled?: boolean;
   badge?: string;
+  /** Manager-only nav entry (hidden for reps). */
+  managerOnly?: boolean;
 };
 
 const NAV_ITEMS: NavItem[] = [
   { path: "/territory", label: "Territory", icon: MapIcon },
+  { path: "/territory?zones=1", label: "Zones", icon: Shapes, managerOnly: true },
   { path: "/board", label: "Board", icon: ClipboardList },
   { path: "/calendar", label: "Calendar", icon: CalendarDays },
   { path: "/jobs", label: "Jobs", icon: Briefcase },
@@ -135,10 +139,18 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </Link>
           <nav className="flex min-w-0 flex-1 items-center justify-start gap-0 overflow-x-auto sm:gap-1">
             {NAV_ITEMS.filter(
-              (item) => item.path !== "/manager" || session?.role === "manager",
+              (item) =>
+                (item.path !== "/manager" || session?.role === "manager") &&
+                (!item.managerOnly || session?.role === "manager"),
             ).map((item) => {
-              const isActive = location.split("?")[0] === item.path;
-              const href = contextCampaignId ? `${item.path}?campaignId=${contextCampaignId}` : item.path;
+              const itemBasePath = item.path.split("?")[0];
+              const isActive = location.split("?")[0] === itemBasePath
+                && (itemBasePath !== "/territory"
+                  || (item.path.includes("zones=1") ? new URLSearchParams(location.split("?")[1] ?? "").get("zones") === "1" : new URLSearchParams(location.split("?")[1] ?? "").get("zones") !== "1"));
+              // Entries that carry their own query string (e.g. the zone
+              // planner) must not have a campaignId appended — their params
+              // are the route.
+              const href = item.path.includes("?") ? item.path : contextCampaignId ? `${item.path}?campaignId=${contextCampaignId}` : item.path;
               const Icon = item.icon;
               const content = (
                 <div
