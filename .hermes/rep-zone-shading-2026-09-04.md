@@ -121,3 +121,57 @@ at Tampa scale; revisit if a market import exceeds ~50k homes or payload >
 
 - This session: SESSION-PROMPTS/s68-rep-zone-shading.md (HEAD before work:
   5632d63 = S68 prompt commit on top of fbc76dd S67).
+
+## S68 addendum — live tint test + manager alert for unassigned closers
+
+### Live tint test (owner-verified)
+- Zone 255 "Tampa 33647 — Joe Test Zone" (#7c3aed) carved via the real prod
+  API over the densest 33647 cluster: 620 homes sliced, owner Joe Birdo.
+  Disposable carve-manager removed; zone kept. Owner logged in as Joe and
+  confirmed the purple zone renders (My Territory + field map).
+- Joe's login is the username "Joe Birdo" (id 1045, no email on the account).
+
+### CRITICAL FIX: appointments schema drift (root cause of the missing alert)
+- The appointments drizzle schema carries handoff_acceptance_state /
+  handoff_preparation_state (return-visit feature) but the ALTER TABLE was
+  NEVER applied to prod — every appointments query 500'd ("column does not
+  exist"). Prod had ZERO appointments ever: every "manager assigns" booking
+  silently failed, so the unassigned-closer alert never had a chance to fire.
+- Fix: lib/db/src/migrate-appointment-handoff.ts (additive, IF NOT EXISTS),
+  applied to prod 2026-09-04. Bookings now persist.
+
+### Manager alert rework (appointments.ts)
+- OLD: alert targeted ONE manager via .limit(1) over the whole users table —
+  with 17 leaked test-fixture managers in prod it effectively never reached
+  the real manager. Never resolved on assignment either.
+- NEW: alert targets EVERY active manager of the booker's TEAM
+  (team_memberships join); per-manager dedupe keys
+  (calendar-unassigned:<apptId>:<managerId>); re-arms if the appointment
+  becomes unassigned again; PATCH resolves (status acted) on closer
+  assignment / cancel / lost.
+- GET /api/appointments/unassigned-count (manager-only; team + legacy rows).
+- Layout: persistent amber "N to assign" badge on the Calendar nav item for
+  managers on every page (30s poll + focus refetch); drops instantly on
+  assign (query invalidation in calendar.tsx).
+- Owner's escalation note: the end-state is the agent CALLING the manager
+  (voice capability in progress separately); this persistent in-app flag is
+  the interim layer.
+
+### Verification
+- tests/manager-unassigned-alert.test.ts 3/3 (team manager alerted, foreign
+  manager NOT, unread; count endpoint manager-1/rep-403; assign → acted + 0).
+- Full suite: 100 pass / 15 fail / 17 cancelled (failures all pre-existing:
+  coaching-admin 401 family, agent-events, route generation, team-foundation
+  400 race/parallel FK sweep). Passes up from 92 baseline; no new failures.
+- s64 gate 11/11. typecheck clean. Deployed (pid 23917).
+- PROD e2e (disposable manager+rep, campaign 363): booked unassigned →
+  alerts to disposable manager + Erica Torres + jb@trustmvs (real manager),
+  ZERO fixture accounts; count 0→1→0; assignment resolved all alerts; full
+  cleanup verified (users=0, appointments=0).
+
+### Hygiene item (S69 candidate)
+- 17 leaked test-fixture manager rows in prod users (Slice 4 Manager S4-*,
+  Manager A/B S66-*) from test suites that didn't clean up. They no longer
+  receive alerts (team scoping) but pollute the user table; a purge script
+  is a quick S69 win. backfillRouteEricaTeam team-1 sweep FK race in
+  parallel test runs also worth fixing when the second team arrives.

@@ -104,3 +104,12 @@
   303ms, full cleanup). Doc: .hermes/rep-zone-shading-2026-09-04.md
 - Open items: zone DELETE API (S69 candidate); manager alert for
   unassigned closers (owner's open item, re-offered at S68 close).
+- S68 addendum (2026-09-04, later): LIVE tint verified by owner as Joe
+  Birdo (zone 255, 620 homes, violet). CRITICAL fix: appointments schema
+  drift (handoff_* columns never applied to prod) made every booking 500 —
+  prod had ZERO appointments; migrated + verified. Manager alert reworked:
+  team-scoped to ALL active team managers, auto-resolves on assignment,
+  persistent "N to assign" Calendar nav badge for managers (every page).
+  Tests 3/3 new, suite 100/15/17 (all pre-existing fails), s64 11/11, prod
+  e2e verified incl. jb@trustmvs receiving the alert. Zone DELETE API +
+  fixture-manager purge queued for S69.

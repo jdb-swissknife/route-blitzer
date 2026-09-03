@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -282,6 +282,7 @@ const STATUS_LABELS: Record<string, string> = {
 
 export default function CalendarPage() {
   const { session } = useSession();
+  const queryClient = useQueryClient();
   const { toast } = useToast();
   const [location] = useLocation();
   const activeCampaignQuery = useQuery({ queryKey: ["active-campaign"], queryFn: api.getActiveCampaign, enabled: session !== null });
@@ -378,10 +379,12 @@ export default function CalendarPage() {
   const assignUnassigned = useCallback(async (appointmentId: number, closerUserId: number) => {
     const result = await updateAppt(appointmentId, { closerUserId });
     void refetchAssignmentQueue();
+    // S68: drop the persistent nav flag the moment a closer is assigned.
+    void queryClient.invalidateQueries({ queryKey: ["unassigned-appointments-count"] });
     if (result) toast({ title: "Closer assigned", description: "The appointment is now on the closer's calendar." });
     else toast({ title: "Assignment failed", description: "The appointment could not be assigned.", variant: "destructive" });
     return result !== null;
-  }, [refetchAssignmentQueue, toast, updateAppt]);
+  }, [queryClient, refetchAssignmentQueue, toast, updateAppt]);
   const cancelAppt = useCancelAppointment(() => {
     void refetchAppts();
     setSelectedAppt(null);

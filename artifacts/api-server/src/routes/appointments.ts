@@ -15,6 +15,7 @@ import {
   mediaTable,
   neighborhoodsTable,
   blitzCampaignsTable,
+  teamMembershipsTable,
 } from "@workspace/db";
 import { canSeeAllReps, requireAuth } from "../middlewares/local-auth";
 import { suggestionBus } from "../lib/suggestion-bus";
@@ -222,6 +223,37 @@ router.get("/appointments", async (req, res): Promise<void> => {
   res.json(rows);
 });
 
+// S68: lightweight unassigned count for the persistent manager flag. A
+// manager needs a "needs your assignment" signal on EVERY page (the owner
+// missed the one-shot toast/alert), so the nav badge polls this cheap count
+// instead of pulling the full appointment list.
+router.get("/appointments/unassigned-count", async (req, res): Promise<void> => {
+  if (!canSeeAllReps(req.userRole)) {
+    res.status(403).json({ error: "Managers only" });
+    return;
+  }
+  const conditions: SQL[] = [
+    isNull(appointmentsTable.closerUserId),
+    eq(appointmentsTable.status, "scheduled"),
+  ];
+  if (req.teamId) {
+    // Team-scoped campaign appointments PLUS legacy/no-campaign rows
+    // (managers see all by role; a null campaign must not hide a booking).
+    const teamOrLegacy = or(
+      eq(blitzCampaignsTable.teamId, req.teamId),
+      isNull(homeVisitsTable.blitzCampaignId),
+    );
+    if (teamOrLegacy) conditions.push(teamOrLegacy);
+  }
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(appointmentsTable)
+    .leftJoin(homeVisitsTable, eq(appointmentsTable.homeVisitId, homeVisitsTable.id))
+    .leftJoin(blitzCampaignsTable, eq(homeVisitsTable.blitzCampaignId, blitzCampaignsTable.id))
+    .where(and(...conditions));
+  res.json({ count: row?.count ?? 0 });
+});
+
 // --- Create -----------------------------------------------------------------
 
 const CreateBody = z.object({
@@ -335,17 +367,39 @@ router.post("/appointments", async (req, res): Promise<void> => {
     conflict = await checkCloserAvailability(closerUserId, scheduledAt);
   }
 
-  // --- Real-time alert to manager when appointment is unassigned ---
+  // --- Real-time + persistent alert to managers when appointment is unassigned ---
+  // S68 fix: the original version picked ONE manager via `.limit(1)` from the
+  // whole users table — with test-fixture managers in prod it usually alerted
+  // a stale account and the real manager never saw anything. Now: alert EVERY
+  // active manager of the BOOKER's team (team-scoped via team_memberships),
+  // one deduped suggestion per manager, and PATCH /appointments/:id resolves
+  // them (status -> acted) the moment a closer is assigned.
   if (!closerUserId) {
     try {
-      // Find active manager
-      const [manager] = await db
-        .select({ username: usersTable.username })
-        .from(usersTable)
-        .where(and(eq(usersTable.role, "manager"), isNull(usersTable.deactivatedAt)))
-        .limit(1);
+      // Team-scoped managers of the booker's team (req.teamId from session).
+      const managerRows = req.teamId
+        ? await db
+            .select({ id: usersTable.id, username: usersTable.username })
+            .from(teamMembershipsTable)
+            .innerJoin(usersTable, eq(teamMembershipsTable.userId, usersTable.id))
+            .where(and(
+              eq(teamMembershipsTable.teamId, req.teamId),
+              eq(teamMembershipsTable.role, "manager"),
+              eq(teamMembershipsTable.status, "active"),
+              isNull(usersTable.deactivatedAt),
+            ))
+        : [];
+      // Fallback for legacy sessions without a team context: any active manager.
+      const managers = managerRows.length > 0
+        ? managerRows
+        : await db
+            .select({ id: usersTable.id, username: usersTable.username })
+            .from(usersTable)
+            .where(and(eq(usersTable.role, "manager"), isNull(usersTable.deactivatedAt)))
+            .orderBy(usersTable.id)
+            .limit(5);
 
-      if (manager) {
+      if (managers.length > 0) {
         const [booker] = await db
           .select({ username: usersTable.username })
           .from(usersTable)
@@ -372,33 +426,18 @@ router.post("/appointments", async (req, res): Promise<void> => {
           })
           .returning();
 
-        const [alert] = await db
-          .insert(agentSuggestionsTable)
-          .values({
-            type: "calendar_alert",
-            title: `Assign closer: ${locationAddress ?? "Unknown"}`,
-            body: `${bookerName} booked a visit and left it for you to assign.\n${locationAddress ? `Address: ${locationAddress}\n` : ""}Appointment: ${timeStr}`,
-            repName: manager.username,
-            priority: "high",
-            dedupeKey: `calendar-unassigned:${appt.id}`,
-            agentRunId: run.id,
-            source: "agent",
-            data: {
-              appointmentId: appt.id,
-              address: locationAddress,
-              scheduledAt: scheduledAt.toISOString(),
-              bookedBy: bookerName,
-              alertType: "unassigned_booking",
-            },
-            actionUrl: `/calendar`,
-            actionLabel: "Open Calendar",
-          })
-          .onConflictDoUpdate({
-            target: agentSuggestionsTable.dedupeKey,
-            set: {
+        for (const manager of managers) {
+          const [alert] = await db
+            .insert(agentSuggestionsTable)
+            .values({
+              type: "calendar_alert",
               title: `Assign closer: ${locationAddress ?? "Unknown"}`,
               body: `${bookerName} booked a visit and left it for you to assign.\n${locationAddress ? `Address: ${locationAddress}\n` : ""}Appointment: ${timeStr}`,
+              repName: manager.username,
+              priority: "high",
+              dedupeKey: `calendar-unassigned:${appt.id}:${manager.id}`,
               agentRunId: run.id,
+              source: "agent",
               data: {
                 appointmentId: appt.id,
                 address: locationAddress,
@@ -406,11 +445,35 @@ router.post("/appointments", async (req, res): Promise<void> => {
                 bookedBy: bookerName,
                 alertType: "unassigned_booking",
               },
-            },
-          })
-          .returning();
+              actionUrl: `/calendar`,
+              actionLabel: "Open Calendar",
+            })
+            .onConflictDoUpdate({
+              target: agentSuggestionsTable.dedupeKey,
+              // Re-arm on conflict: if a manager dismissed/acted it earlier but
+              // the appointment is unassigned again (reassigned to null), the
+              // flag must come back.
+              set: {
+                title: `Assign closer: ${locationAddress ?? "Unknown"}`,
+                body: `${bookerName} booked a visit and left it for you to assign.\n${locationAddress ? `Address: ${locationAddress}\n` : ""}Appointment: ${timeStr}`,
+                agentRunId: run.id,
+                status: "unread",
+                readAt: null,
+                actedAt: null,
+                dismissedAt: null,
+                data: {
+                  appointmentId: appt.id,
+                  address: locationAddress,
+                  scheduledAt: scheduledAt.toISOString(),
+                  bookedBy: bookerName,
+                  alertType: "unassigned_booking",
+                },
+              },
+            })
+            .returning();
 
-        suggestionBus.publish(alert);
+          suggestionBus.publish(alert);
+        }
       }
     } catch {
       // Alert is best-effort -- don't fail the appointment creation
@@ -815,6 +878,30 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
   // Only managers can reassign the closer.
   if (isManager && data.closerUserId !== undefined) {
     updates.closerUserId = data.closerUserId;
+  }
+
+  // S68: assigning a closer resolves every pending unassigned-booking alert
+  // for this appointment (the flag must come DOWN once handled). Also fires
+  // when a booking is cancelled/rescheduled away — any state where it no
+  // longer needs a closer assignment.
+  const needsAlertResolution =
+    (isManager && data.closerUserId != null) ||
+    data.status === "cancelled" ||
+    data.status === "lost";
+  if (needsAlertResolution) {
+    try {
+      await db
+        .update(agentSuggestionsTable)
+        .set({ status: "acted", actedAt: new Date(), dismissedAt: new Date() })
+        .where(and(
+          eq(agentSuggestionsTable.type, "calendar_alert"),
+          sql`${agentSuggestionsTable.data} ->> 'alertType' = 'unassigned_booking'`,
+          sql`${agentSuggestionsTable.data} ->> 'appointmentId' = ${String(id)}`,
+          sql`${agentSuggestionsTable.status} <> 'acted'`,
+        ));
+    } catch {
+      // Resolution is best-effort; the assignment itself must succeed.
+    }
   }
 
   const [updated] = await db

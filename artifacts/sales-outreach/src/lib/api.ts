@@ -1489,6 +1489,10 @@ export const api = {
   getReturnVisitBrief: (appointmentId: number) =>
     fetchAPI<ReturnVisitBrief>(`/appointments/${appointmentId}/brief`),
 
+  /** S68: count of scheduled appointments with no closer — manager nav flag. */
+  getUnassignedAppointmentCount: () =>
+    fetchAPI<{ count: number }>("/appointments/unassigned-count"),
+
   createAppointment: (data: {
     homeVisitId: number;
     closerUserId?: number;
