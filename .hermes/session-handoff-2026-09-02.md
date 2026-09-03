@@ -121,3 +121,24 @@
   Suite FULLY GREEN: 108/108, 0 fail (from 92/17/14); s64 11/11. 28 orphaned
   tests atticed (never-merged API surface). Doc:
   .hermes/s69-zone-delete-suite-stabilization.md
+
+## SAVED STATE — S68+S69 complete (2026-09-04 end of day, HEAD 6479911)
+
+Owner paused development here for extraneous tasks; resume from this state.
+
+- Shipped this track: rep zone tint (owner-verified as Joe), manager alert
+  for unassigned closers + persistent nav badge, zone DELETE API + planner
+  Delete button, appointments handoff_* + route_plans.updated_at schema
+  heals (both were silent 500s in prod).
+- Suite: 108/108 pass, 0 fail, 0 cancelled (from 92/17/14). s64 gate 11/11.
+- Prod user table = exactly 7 real accounts (493 jb, 682 Erica, 1045 Joe,
+  855/856/601/602 seeds); fixture-leak root cause fixed in 4 test cleanups.
+- Campaign 363: zone 152 Full Zone + zone 255 Joe Test Zone (620 homes,
+  #7c3aed) both active and verified.
+- Docs: .hermes/rep-zone-shading-2026-09-04.md,
+  .hermes/s69-zone-delete-suite-stabilization.md (incl. S70 candidates),
+  tests/attic/README.md.
+- S70 candidates queued: team-1 boot-sweep removal (must not run once team
+  #2 exists; also fixes the ~1-in-3 parallel test race), agent-CALLS-manager
+  escalation (voice capability in progress separately), coaching-KB slice
+  (port atticed tests), second-team safety audit.
