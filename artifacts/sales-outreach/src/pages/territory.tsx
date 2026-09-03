@@ -1073,6 +1073,29 @@ function CampaignZonePlanner({
     await queryClient.invalidateQueries({ queryKey: ["manager-zones"] });
   };
 
+  // S69: delete a campaign zone (confirm first — hard delete cascades the
+  // sliced homes back to unassigned; boundary drawing removed with the zone).
+  const [deletingZoneId, setDeletingZoneId] = useState<number | null>(null);
+  const deleteZoneMutation = useMutation({
+    mutationFn: (zoneId: number) => api.deleteCampaignZone(campaignId, zoneId),
+    onSuccess: async () => {
+      setDeletingZoneId(null);
+      if (plannerZoneId === deletingZoneId) setPlannerZoneId(null);
+      await queryClient.invalidateQueries({ queryKey: ["campaign-zones"] });
+      await queryClient.invalidateQueries({ queryKey: ["manager-zones"] });
+      await queryClient.invalidateQueries({ queryKey: ["my-zones"] });
+    },
+    onError: () => setDeletingZoneId(null),
+  });
+  const handleDeleteZone = (zone: CampaignZone) => {
+    const message = zone.homeCount > 0
+      ? `Delete "${zone.name}"? Its ${zone.homeCount} sliced homes revert to unassigned and the boundary drawing is removed. This cannot be undone.`
+      : `Delete "${zone.name}"? This cannot be undone.`;
+    if (!window.confirm(message)) return;
+    setDeletingZoneId(zone.id);
+    deleteZoneMutation.mutate(zone.id);
+  };
+
   const handleSaveCreate = async (boundary: number[][]) => {
     const name = newZoneName.trim();
     if (!name) {
@@ -1269,6 +1292,15 @@ function CampaignZonePlanner({
                     }
                   >
                     {zone.id === plannerZoneId ? "Close planner" : zone.boundary ? "Edit boundary" : "Draw boundary"}
+                  </button>
+                  <button
+                    type="button"
+                    data-zone-delete={zone.id}
+                    onClick={() => handleDeleteZone(zone)}
+                    disabled={deleteZoneMutation.isPending && deletingZoneId === zone.id}
+                    className="rounded-lg border border-rose-200 px-3 py-1.5 text-sm font-medium text-rose-600 transition-colors hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {deleteZoneMutation.isPending && deletingZoneId === zone.id ? "Deleting…" : "Delete"}
                   </button>
                   {zone.boundary && (
                     <span className="text-xs text-slate-400">boundary: {zone.boundary.length} points</span>

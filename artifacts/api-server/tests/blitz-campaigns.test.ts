@@ -394,11 +394,13 @@ d("blitz campaign foundation", () => {
     }
     const activationBody = { acknowledgedWarningKeys: ["solar:targeting-model-unavailable"] };
 
-    // If a legacy active campaign (from a prior run) still holds claims on the
-    // shared test territory, activation must fail with the new scoped error.
+    // If a legacy active campaign (e.g. a prior run of this test, or a
+    // parallel suite's campaign) still holds claims on this territory,
+    // activation must fail with the new scoped error. Branch on the
+    // RESPONSE, not on /active: another file's active team-1 campaign makes
+    // /active non-empty without claiming OUR tag-unique neighborhoods.
     const firstActivated = await requestJson(`/api/blitz-campaigns/${firstId}/activate`, "POST", manager.cookie!, activationBody);
-    if (activeBefore.body?.campaign) {
-      assert.equal(firstActivated.status, 409);
+    if (firstActivated.status === 409) {
       assert.equal(firstActivated.body?.code, "TERRITORY_CLAIMED");
       const secondBlocked = await requestJson(`/api/blitz-campaigns/${secondCampaignId}/activate`, "POST", manager.cookie!, activationBody);
       assert.equal(secondBlocked.status, 409);
@@ -429,11 +431,16 @@ d("blitz campaign foundation", () => {
     assert.equal(secondActivated.body?.campaign?.status, "active");
 
     // The workspace now holds active AND completed campaigns simultaneously —
-    // the old one-active rule would have forbidden this sequence.
+    // the old one-active rule would have forbidden this sequence. Parallel
+    // suites may legitimately hold their own active team-1 campaigns, so
+    // assert MEMBERSHIP, not a global count: our second campaign is active,
+    // our first is not.
     const activeList = await requestJson("/api/blitz-campaigns/active", "GET", manager.cookie!);
     assert.equal(activeList.status, 200);
-    assert.equal((activeList.body?.campaigns ?? []).length, 1, "exactly the second campaign remains active");
-    assert.equal(Number(activeList.body?.campaign?.id), secondCampaignId);
+    const activeIds = (activeList.body?.campaigns ?? []).map((c: { id: number }) => Number(c.id));
+    assert.ok(activeIds.includes(secondCampaignId), `second campaign must be active, saw ${activeIds.join(",")}`);
+    assert.ok(!activeIds.includes(firstId), "completed first campaign must not be active");
+    assert.equal(Number(activeList.body?.campaign?.id), secondCampaignId, "latest active campaign is the second one");
     const firstTarget = (firstClaims.body?.claims ?? [])[0] as { neighborhoodId: number } | undefined;
     if (firstTarget) {
       const timeline = await requestJson(`/api/territory-claims?neighborhoodId=${firstTarget.neighborhoodId}`, "GET", manager.cookie!);

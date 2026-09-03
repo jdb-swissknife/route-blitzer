@@ -295,7 +295,7 @@ d("canonical team foundation", () => {
       "/api/manager/invites",
       "POST",
       managerLogin.cookie!,
-      { firstName: "Invited", lastName: `Rep ${TAG}`, role: "rep" },
+      { firstName: "Invited", lastName: `Rep ${TAG}`, email: `invited-${TAG.toLowerCase()}@example.com`, role: "rep" },
     );
     assert.equal(invite.status, 200);
     inviteIds.push(Number(invite.body?.inviteId));

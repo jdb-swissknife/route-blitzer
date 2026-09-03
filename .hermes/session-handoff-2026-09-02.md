@@ -113,3 +113,11 @@
   Tests 3/3 new, suite 100/15/17 (all pre-existing fails), s64 11/11, prod
   e2e verified incl. jb@trustmvs receiving the alert. Zone DELETE API +
   fixture-manager purge queued for S69.
+- S69 (2026-09-04, later): zone DELETE API shipped + prod-verified (hard
+  delete, cascade, assignments retained by design, planner Delete button).
+  ANOTHER real prod bug healed: route_plans.updated_at drift — campaign
+  route generation had been 500ing since it shipped; migrated + verified.
+  Purged 63 leaked fixture users; user table = exactly 7 real accounts.
+  Suite FULLY GREEN: 108/108, 0 fail (from 92/17/14); s64 11/11. 28 orphaned
+  tests atticed (never-merged API surface). Doc:
+  .hermes/s69-zone-delete-suite-stabilization.md

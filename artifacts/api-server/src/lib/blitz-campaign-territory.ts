@@ -750,6 +750,27 @@ export async function ensureSlicedZoneAssignments(
 }
 
 /**
+ * S69: hard-delete a campaign zone in one transaction. zone_homes and
+ * zone_neighborhoods CASCADE at the DB level; neighborhood_assignments are
+ * deliberately LEFT INTACT — they are neighborhood ACCESS grants the
+ * manager controls separately (an owner-less assignment simply reverts the
+ * rep to the whole-neighborhood visibility rule, same as clearing a
+ * boundary). Returns the updated campaign zone list for cache replacement.
+ */
+export async function deleteCampaignZone(
+  context: CampaignContext,
+  campaignId: number,
+  zoneId: number,
+) {
+  const { zone } = await requireCampaignZone(context, campaignId, zoneId);
+  await db.transaction(async (tx) => {
+    // zone_homes / zone_neighborhoods have ON DELETE CASCADE on zone_id.
+    await tx.delete(zonesTable).where(eq(zonesTable.id, zone.id));
+  });
+  return buildCampaignZones(context, campaignId);
+}
+
+/**
  * Draw/redraw a campaign zone boundary and derive zone_homes membership in
  * the same transaction (mirrors the legacy PATCH boundary transaction).
  * A null boundary clears the drawing and revokes all sliced membership.

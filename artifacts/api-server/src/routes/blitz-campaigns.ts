@@ -24,6 +24,7 @@ import {
   buildCampaignZones,
   changeCampaignZoneOwner,
   createCampaignZone,
+  deleteCampaignZone,
   getCampaignHomePoints,
   getRepZoneTint,
   previewCampaignZoneBoundary,
@@ -295,6 +296,24 @@ router.post("/blitz-campaigns/:id/zones/:zoneId/boundary", requireTeamManager, a
   try {
     const zone = await applyCampaignZoneBoundary(contextFromRequest(req), params.data.id, params.data.zoneId, body.data.boundary);
     res.json({ zone });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+// S69: hard-delete a campaign zone (zone_homes cascade; neighborhood
+// assignments intentionally retained — they are access grants the manager
+// controls separately). Returns the updated zone list. Manager-only,
+// team-scoped via requireCampaignZone inside.
+router.delete("/blitz-campaigns/:id/zones/:zoneId", requireTeamManager, async (req: Request, res: Response): Promise<void> => {
+  const params = ZoneParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: "Valid campaign and zone ids are required", code: "ZONE_VALIDATION_FAILED" });
+    return;
+  }
+  try {
+    const zones = await deleteCampaignZone(contextFromRequest(req), params.data.id, params.data.zoneId);
+    res.json({ zones });
   } catch (error) {
     sendError(res, error);
   }

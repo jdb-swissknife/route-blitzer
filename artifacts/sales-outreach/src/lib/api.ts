@@ -1438,6 +1438,12 @@ export const api = {
       body: JSON.stringify({ boundary }),
     }),
 
+  /** S69: hard-delete a campaign zone; returns the updated zone list. */
+  deleteCampaignZone: (campaignId: number, zoneId: number) =>
+    fetchAPI<{ zones: CampaignZone[] }>(`/blitz-campaigns/${campaignId}/zones/${zoneId}`, {
+      method: "DELETE",
+    }),
+
   previewCampaignZoneBoundary: (campaignId: number, boundary: number[][]) =>
     fetchAPI<{ preview: CampaignBoundaryPreview }>(`/blitz-campaigns/${campaignId}/zones/boundary-preview`, {
       method: "POST",
