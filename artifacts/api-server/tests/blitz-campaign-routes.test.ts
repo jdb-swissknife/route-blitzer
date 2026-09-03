@@ -142,10 +142,15 @@ d("campaign-scoped route generation", () => {
     if (!pool) return;
     if (campaignId) {
       await pool.query(`DELETE FROM route_plans WHERE blitz_campaign_id = $1`, [campaignId]).catch(() => {});
+      // blitz_campaign_members rows reference the memberships deleted below —
+      // clear them first or the FK blocks the membership/user deletes (which
+      // .catch silently swallowed, leaking fixture users into prod).
+      await pool.query(`DELETE FROM blitz_campaign_members WHERE blitz_campaign_id = $1`, [campaignId]).catch(() => {});
       await pool.query(`DELETE FROM blitz_campaigns WHERE id = $1`, [campaignId]).catch(() => {});
     }
     if (legacyRouteId) await pool.query(`DELETE FROM route_plans WHERE id = $1`, [legacyRouteId]).catch(() => {});
     if (neighborhoodIds.length) await pool.query(`DELETE FROM neighborhoods WHERE id = ANY($1::int[])`, [neighborhoodIds]).catch(() => {});
+    await pool.query(`DELETE FROM team_member_status_events WHERE team_membership_id IN (SELECT id FROM team_memberships WHERE user_id IN ($1, $2, (SELECT id FROM users WHERE username = $3)))`, [managerUserId, repUserId, pausedUsername]).catch(() => {});
     await pool.query(`DELETE FROM team_memberships WHERE user_id IN ($1, $2, (SELECT id FROM users WHERE username = $3))`, [managerUserId, repUserId, pausedUsername]).catch(() => {});
     await pool.query(`DELETE FROM teams WHERE slug = $1`, [teamSlug]).catch(() => {});
     await pool.query(`DELETE FROM users WHERE username IN ($1, $2, $3)`, [managerUsername, repUsername, pausedUsername]).catch(() => {});
