@@ -172,9 +172,11 @@ d("blitz campaign foundation", () => {
   after(async () => {
     if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
     if (!pool) return;
-    // blitz_campaign_members reference the memberships below; clear first or
-    // the FK silently blocks cleanup (.catch) and leaks fixture users.
-    await pool.query(`DELETE FROM blitz_campaign_members WHERE blitz_campaign_id IN (SELECT id FROM blitz_campaigns WHERE name LIKE $1)`, [`%${TAG}`]).catch(() => {});
+    // The activation sweep adds our memberships to ANY active team campaign
+    // (not just ours), so clear campaign_members BY MEMBERSHIP first —
+    // otherwise the FK silently blocks cleanup (.catch) and leaks fixture
+    // users. Same for status events.
+    await pool.query(`DELETE FROM blitz_campaign_members WHERE team_membership_id IN (SELECT id FROM team_memberships WHERE user_id = ANY($1::int[]))`, [userIds]).catch(() => {});
     await pool.query(`DELETE FROM blitz_campaigns WHERE name LIKE $1`, [`%${TAG}`]).catch(() => {});
     await pool.query(`DELETE FROM neighborhoods WHERE name = ANY($1::text[])`, [neighborhoodNames]).catch(() => {});
     await pool.query(`DELETE FROM team_member_status_events WHERE team_membership_id IN (SELECT id FROM team_memberships WHERE user_id = ANY($1::int[]))`, [userIds]).catch(() => {});

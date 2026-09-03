@@ -149,10 +149,17 @@ d("return visit authorization and setter/closer attribution", () => {
     await pool.query(`DELETE FROM homes WHERE neighborhood_id = $1`, [neighborhoodId]).catch(() => {});
     await pool.query(`DELETE FROM neighborhood_assignments WHERE neighborhood_id = $1`, [neighborhoodId]).catch(() => {});
     await pool.query(`DELETE FROM neighborhoods WHERE id = $1`, [neighborhoodId]).catch(() => {});
+    // Memberships for our fixture users may exist on team 1 (created by the
+    // campaign activation sweep) — the FK on blitz_campaign_members blocks
+    // user deletion if we only remove the unrelated team's rows.
+    const fixtureUserIds = [managerUserId, setterUserId, closerUserId, alternateCloserUserId, unrelatedRepUserId].filter(Boolean);
+    await pool.query(`DELETE FROM blitz_campaign_members WHERE team_membership_id IN (SELECT id FROM team_memberships WHERE user_id = ANY($1::int[]))`, [fixtureUserIds]).catch(() => {});
+    await pool.query(`DELETE FROM team_member_status_events WHERE team_membership_id IN (SELECT id FROM team_memberships WHERE user_id = ANY($1::int[]))`, [fixtureUserIds]).catch(() => {});
+    await pool.query(`DELETE FROM team_memberships WHERE user_id = ANY($1::int[])`, [fixtureUserIds]).catch(() => {});
     await pool.query(`DELETE FROM team_memberships WHERE team_id = $1`, [unrelatedTeamId]).catch(() => {});
     await pool.query(`DELETE FROM teams WHERE id = $1`, [unrelatedTeamId]).catch(() => {});
     await pool.query(`DELETE FROM workspaces WHERE id = $1`, [unrelatedWorkspaceId]).catch(() => {});
-    await pool.query(`DELETE FROM users WHERE id = ANY($1::int[])`, [[managerUserId, setterUserId, closerUserId, alternateCloserUserId, unrelatedRepUserId]]).catch(() => {});
+    await pool.query(`DELETE FROM users WHERE id = ANY($1::int[])`, [fixtureUserIds]).catch(() => {});
   });
 
   it("allows the assigned closer to create a return visit without neighborhood assignment", async () => {

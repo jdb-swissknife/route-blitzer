@@ -188,6 +188,12 @@ d("manager territory", () => {
 
       const userIds = [managerUserId, ownerUserId, approvedUserId].filter(Boolean);
       if (userIds.length > 0) {
+        // Clear membership-dependent rows first or FKs silently block the
+        // user deletes (the activation sweep adds blitz_campaign_members for
+        // any active team-1 membership).
+        await pool.query(`DELETE FROM blitz_campaign_members WHERE team_membership_id IN (SELECT id FROM team_memberships WHERE user_id = ANY($1::int[]))`, [userIds]).catch(() => {});
+        await pool.query(`DELETE FROM team_member_status_events WHERE team_membership_id IN (SELECT id FROM team_memberships WHERE user_id = ANY($1::int[]))`, [userIds]).catch(() => {});
+        await pool.query(`DELETE FROM team_memberships WHERE user_id = ANY($1::int[])`, [userIds]).catch(() => {});
         await pool.query(`DELETE FROM users WHERE id = ANY($1::int[])`, [userIds]).catch(() => {});
       }
     }

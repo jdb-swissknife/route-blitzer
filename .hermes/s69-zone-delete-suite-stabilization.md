@@ -77,3 +77,20 @@ Trajectory this session: 92/17/14 (S67 baseline) → 100/15/17 (S68) →
 - The atticed coaching suites encode real product intent — when the
   coaching KB slice is built for real, port them to local auth + real
   tables and make them the acceptance bar.
+
+## Addendum — fixture-leak root cause fixed (not just purged)
+
+The leaks came from test after() hooks whose DELETEs violated FK ordering:
+blitz_campaign_members rows (added by the campaign ACTIVATION SWEEP to ANY
+active team campaign, not just the test's own) blocked team_memberships/
+users deletes, and `.catch(() => {})` swallowed the error. Fixed in
+blitz-campaigns, blitz-campaign-routes, return-visit-authorization, and
+manager-territory: clear campaign_members + status_events BY MEMBERSHIP
+before deleting memberships/users. Verified: full suite 108/108 with
+exactly 7 users remaining afterward.
+
+Remaining known issue (pre-existing, intermittent): backfillRouteEricaTeam's
+team-1 sweep can race a parallel test's cleanup (FK on a user deleted
+mid-sweep) — cancels a suite ~1 run in 3. S70 candidate: the sweep must not
+run once team #2 exists anyway; when that guard lands, point tests at their
+own workspace/team instead of team 1.
