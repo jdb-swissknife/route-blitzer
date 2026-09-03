@@ -25,8 +25,10 @@ import {
   changeCampaignZoneOwner,
   createCampaignZone,
   getCampaignHomePoints,
+  getRepZoneTint,
   previewCampaignZoneBoundary,
   replaceCampaignZoneNeighborhoods,
+  requireReadableCampaign,
 } from "../lib/blitz-campaign-territory";
 import {
   generateCampaignRoute,
@@ -255,6 +257,27 @@ router.put("/blitz-campaigns/:id/zones/:zoneId/neighborhoods", requireTeamManage
   try {
     const zone = await replaceCampaignZoneNeighborhoods(contextFromRequest(req), params.data.id, params.data.zoneId, body.data.neighborhoodIds);
     res.json({ zone });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+// S68: rep zone tint payload — the rep's owned zones (color + boundary +
+// sliced home coords) plus unsliced-assigned home coords, one fetch for the
+// field map. requireReadableCampaign enforces BOTH scoping axes: campaign
+// belongs to the caller's team, and reps must be selected campaign members
+// (managers of the owning team pass through; a manager's own tint is their
+// owned zones, usually none — harmless).
+router.get("/blitz-campaigns/:id/my-zone-homes", requireTeamMember, async (req: Request, res: Response): Promise<void> => {
+  const parsed = IdParams.safeParse(req.params);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Valid campaign id is required", code: "CAMPAIGN_VALIDATION_FAILED" });
+    return;
+  }
+  try {
+    const context = contextFromRequest(req);
+    await requireReadableCampaign(context, parsed.data.id);
+    res.json(await getRepZoneTint(context, parsed.data.id));
   } catch (error) {
     sendError(res, error);
   }

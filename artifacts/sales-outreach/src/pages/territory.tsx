@@ -12,6 +12,7 @@ import {
   type ManagerTerritoryNeighborhood,
   type ManagerZone,
   type Neighborhood,
+  type RepZoneTint,
   type RoutePlan,
   type TerritoryCoverage,
 } from "@/lib/api";
@@ -177,6 +178,7 @@ function ManagerZonesMap({
   focusZoneId,
   onMapReady,
   homePoints,
+  zoneTint,
 }: {
   zones: ManagerZone[];
   planMode?: boolean;
@@ -185,6 +187,8 @@ function ManagerZonesMap({
   onMapReady?: (map: maplibregl.Map) => void;
   /** Optional campaign home dots [lng, lat][] — the draw planner's carving reference. */
   homePoints?: number[][];
+  /** S68: rep-owned zone tint — homes colored per owned zone (rep My Territory map). */
+  zoneTint?: RepZoneTint | null;
 }) {
   const mapContainer = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -279,6 +283,36 @@ function ManagerZonesMap({
     })),
   }), [homePoints]);
 
+  // S68 rep zone tint: owned-zone homes colored per zone + unsliced gray.
+  // Rendered on the rep's My Territory map so "my zone" reads as a shaded
+  // cluster at market zoom, before drilling into the street-level field map.
+  const zoneTintGeoJson = useMemo(() => ({
+    owned: {
+      type: "FeatureCollection" as const,
+      features: (zoneTint?.zones ?? []).flatMap((zone) =>
+        zone.points.map((point) => ({
+          type: "Feature" as const,
+          properties: { zoneColor: zone.color, zoneName: zone.name },
+          geometry: {
+            type: "Point" as const,
+            coordinates: [point[0], point[1]] as [number, number],
+          },
+        })),
+      ),
+    },
+    unsliced: {
+      type: "FeatureCollection" as const,
+      features: (zoneTint?.unslicedPoints ?? []).map((point) => ({
+        type: "Feature" as const,
+        properties: {},
+        geometry: {
+          type: "Point" as const,
+          coordinates: [point[0], point[1]] as [number, number],
+        },
+      })),
+    },
+  }), [zoneTint]);
+
   useEffect(() => {
     if (!mapContainer.current || mapRef.current) return;
 
@@ -315,6 +349,44 @@ function ManagerZonesMap({
           "circle-radius": 2,
           "circle-color": "#334155",
           "circle-opacity": 0.55,
+        },
+      });
+      // S68 rep zone tint: owned homes halo (blur) + core dots in the zone
+      // color, plus neutral gray unsliced dots — above the neutral home dots,
+      // below the zone hulls.
+      map.addSource("zone-tint-owned", { type: "geojson", data: zoneTintGeoJson.owned });
+      map.addLayer({
+        id: "zone-tint-owned-halo",
+        type: "circle",
+        source: "zone-tint-owned",
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 3.5, 13, 6, 16, 10],
+          "circle-color": ["get", "zoneColor"],
+          "circle-blur": 1,
+          "circle-opacity": ["interpolate", ["linear"], ["zoom"], 10, 0.35, 15, 0.15],
+        },
+      });
+      map.addLayer({
+        id: "zone-tint-owned-dots",
+        type: "circle",
+        source: "zone-tint-owned",
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 2.2, 13, 3, 16, 4.2],
+          "circle-color": ["get", "zoneColor"],
+          "circle-stroke-color": "#ffffff",
+          "circle-stroke-width": 0.8,
+          "circle-opacity": 0.9,
+        },
+      });
+      map.addSource("zone-tint-unsliced", { type: "geojson", data: zoneTintGeoJson.unsliced });
+      map.addLayer({
+        id: "zone-tint-unsliced-dots",
+        type: "circle",
+        source: "zone-tint-unsliced",
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 1.6, 14, 2.4],
+          "circle-color": "#94a3b8",
+          "circle-opacity": ["interpolate", ["linear"], ["zoom"], 10, 0.5, 14, 0.3, 15.5, 0],
         },
       });
       // Zone-level hull (from centroid outline)
@@ -463,7 +535,7 @@ function ManagerZonesMap({
       mapRef.current = null;
       hasFitRef.current = false;
     };
-  }, [geojson, zoneHullGeoJson, nbHullGeoJson, boundaryGeoJson, homeDotsGeoJson, onMapReady, planMode]);
+  }, [geojson, zoneHullGeoJson, nbHullGeoJson, boundaryGeoJson, homeDotsGeoJson, zoneTintGeoJson, onMapReady, planMode]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -484,6 +556,11 @@ function ManagerZonesMap({
     const homeDotsSource = map.getSource("campaign-homes") as maplibregl.GeoJSONSource | undefined;
     homeDotsSource?.setData(homeDotsGeoJson);
 
+    const tintOwnedSource = map.getSource("zone-tint-owned") as maplibregl.GeoJSONSource | undefined;
+    tintOwnedSource?.setData(zoneTintGeoJson.owned);
+    const tintUnslicedSource = map.getSource("zone-tint-unsliced") as maplibregl.GeoJSONSource | undefined;
+    tintUnslicedSource?.setData(zoneTintGeoJson.unsliced);
+
     if (!hasFitRef.current) {
       const allCoords: [number, number][] = [
         ...geojson.features.map((feature) => feature.geometry.coordinates as [number, number]),
@@ -500,7 +577,7 @@ function ManagerZonesMap({
         hasFitRef.current = true;
       }
     }
-  }, [geojson, zoneHullGeoJson, nbHullGeoJson, boundaryGeoJson, homeDotsGeoJson, homePoints]);
+  }, [geojson, zoneHullGeoJson, nbHullGeoJson, boundaryGeoJson, homeDotsGeoJson, zoneTintGeoJson, homePoints]);
 
   // Keep double-click zoom off exactly while the planner is open (TerraDraw
   // owns double-tap/double-click for finishing polygons), and resize the
@@ -1591,12 +1668,35 @@ function RepTerritoryMap({ neighborhoods }: { neighborhoods: Neighborhood[] }) {
   return <div ref={mapContainer} className="h-80 w-full overflow-hidden rounded-xl border border-slate-200 sm:h-96" />;
 }
 
-function RepZoneView({ zones }: { zones: ManagerZone[] }) {
+function RepZoneView({ zones, zoneTint }: { zones: ManagerZone[]; zoneTint?: RepZoneTint | null }) {
   const sortedZones = useMemo(() => [...zones].sort((a, b) => a.sortOrder - b.sortOrder), [zones]);
+  const tintZones = zoneTint?.zones.filter((zone) => zone.homeIds.length > 0) ?? [];
 
   return (
     <div className="space-y-5">
-      <ManagerZonesMap zones={sortedZones} />
+      <ManagerZonesMap zones={sortedZones} zoneTint={zoneTint} />
+
+      {tintZones.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          {tintZones.map((zone) => (
+            <span
+              key={zone.zoneId}
+              data-zone-tint-legend={zone.zoneId}
+              className="flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-700 shadow-sm"
+            >
+              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: zone.color }} />
+              Your zone — {zone.name}
+              <span className="text-slate-400">({zone.homeIds.length.toLocaleString()} doors)</span>
+            </span>
+          ))}
+          {(zoneTint?.unslicedPoints.length ?? 0) > 0 && (
+            <span className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs text-slate-500 shadow-sm">
+              <span className="h-2 w-2 rounded-full bg-slate-400" />
+              Other doors in your area ({zoneTint!.unslicedPoints.length.toLocaleString()})
+            </span>
+          )}
+        </div>
+      )}
 
       <div className="grid gap-4 xl:grid-cols-2">
         {sortedZones.map((zone) => (
@@ -1661,6 +1761,17 @@ function RepTerritoryExplorer() {
 
   const zones = zonesData?.zones ?? [];
 
+  // S68 zone tint: the rep's owned zones carry sliced home coordinates.
+  // Single campaign world for now — tint the campaign of the first owned
+  // zone (my-zones returns CampaignZone rows with blitzCampaignId).
+  const tintCampaignId = zones.find((zone) => zone.blitzCampaignId != null)?.blitzCampaignId ?? null;
+  const { data: zoneTint } = useQuery({
+    queryKey: ["my-zone-homes", tintCampaignId],
+    queryFn: () => api.getMyZoneHomes(tintCampaignId!),
+    enabled: tintCampaignId != null,
+    staleTime: 60_000,
+  });
+
   return (
     <div className="space-y-6">
       <div>
@@ -1678,7 +1789,7 @@ function RepTerritoryExplorer() {
           <p className="text-slate-500">No zones assigned to you yet. Ask your manager to assign a zone.</p>
         </Card>
       ) : (
-        <RepZoneView zones={zones} />
+        <RepZoneView zones={zones} zoneTint={zoneTint ?? null} />
       )}
     </div>
   );

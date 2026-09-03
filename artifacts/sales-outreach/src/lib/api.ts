@@ -177,6 +177,28 @@ export interface CampaignZone extends ManagerZone {
   homeCount: number;
 }
 
+/** S68: rep zone tint payload — owned zones + sliced home coords + unsliced coords. */
+export interface RepZoneTintZone {
+  zoneId: number;
+  name: string;
+  color: string;
+  /** Drawn boundary ring [lng, lat][] (unclosed); null when not drawn. */
+  boundary: number[][] | null;
+  /** Owned home coordinates [lng, lat][], index-aligned with homeIds. */
+  points: number[][];
+  /** Home ids index-aligned with points — joins onto /api/homes rows. */
+  homeIds: number[];
+}
+
+export interface RepZoneTint {
+  campaignId: number;
+  zones: RepZoneTintZone[];
+  /** Zone ids with at least one active sliced home owned by the rep. */
+  slicedZoneIds: number[];
+  /** Un-sliced homes in the rep's assigned neighborhoods, [lng, lat][]. */
+  unslicedPoints: number[][];
+}
+
 export interface CampaignBoundaryPreview {
   homesInRing: number;
   homesWithCoordinates: number;
@@ -1425,6 +1447,10 @@ export const api = {
   /** Compact [lng, lat][] home coordinates for the campaign draw planner. */
   getCampaignHomePoints: (campaignId: number) =>
     fetchAPI<{ points: number[][] }>(`/blitz-campaigns/${campaignId}/homes-points`),
+
+  /** S68: rep zone tint — owned zones (color/boundary/sliced homes) + unsliced homes. */
+  getMyZoneHomes: (campaignId: number) =>
+    fetchAPI<RepZoneTint>(`/blitz-campaigns/${campaignId}/my-zone-homes`),
 
   getCampaignRoutes: (id: number) =>
     fetchAPI<{ routes: RoutePlan[] }>(`/blitz-campaigns/${id}/routes`),

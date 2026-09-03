@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useSearch } from "wouter";
-import { api, type Neighborhood, type HomeRecord, type TeamUser } from "@/lib/api";
+import { api, type Neighborhood, type HomeRecord, type RepZoneTint, type TeamUser } from "@/lib/api";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -76,6 +76,7 @@ function NeighborhoodDetailMap({
   campaignId,
   hull,
   zoneColor,
+  zoneTint,
   onMapClick,
   onHomeClick,
   onExpand,
@@ -91,6 +92,8 @@ function NeighborhoodDetailMap({
   campaignId: number;
   hull: number[][] | null;
   zoneColor: string | null;
+  /** S68: rep zone tint — owned zones shade their homes in the zone color. */
+  zoneTint?: RepZoneTint | null;
   onMapClick?: (lat: number, lng: number) => void;
   onHomeClick?: (target: HomeTarget) => void;
   onExpand?: () => void;
@@ -116,6 +119,22 @@ function NeighborhoodDetailMap({
   const focusMarkerRef = useRef<maplibregl.Marker | null>(null);
   const viewStateRef = useRef<{ center: [number, number]; zoom: number } | null>(null);
   const [mapUnavailable, setMapUnavailable] = useState(false);
+
+  // S68 rep zone tint: classification comes from the my-zone-homes payload
+  // (index-aligned homeIds), NOT from per-home lookups — everything below is
+  // pure GeoJSON data + maplibre paint props, no per-frame JS.
+  const tintHomeZoneByHomeId = useMemo(() => {
+    const map = new Map<number, string>();
+    if (!zoneTint) return map;
+    for (const zone of zoneTint.zones) {
+      zone.homeIds.forEach((homeId, index) => {
+        if (zone.points[index] == null) return;
+        map.set(homeId, zone.color);
+      });
+    }
+    return map;
+  }, [zoneTint]);
+  const hasTint = tintHomeZoneByHomeId.size > 0;
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -182,7 +201,11 @@ function NeighborhoodDetailMap({
         .filter((home) => home.parcelBoundary && home.parcelBoundary.length > 0)
         .map((home) => ({
           type: "Feature" as const,
-          properties: { homeId: home.id, address: home.displayAddress },
+          properties: {
+            homeId: home.id,
+            address: home.displayAddress,
+            tintColor: hasTint ? tintHomeZoneByHomeId.get(home.id) ?? null : null,
+          },
           geometry: {
             type: "Polygon" as const,
             coordinates: home.parcelBoundary!,
@@ -339,6 +362,139 @@ function NeighborhoodDetailMap({
         );
       }
 
+      // S68 rep zone tint: "my zone" glow. Two stacked circle layers per point
+      // (soft halo + solid core) so clusters read as one shaded mass when
+      // zoomed out and individual homes stay crisp at street zoom. All
+      // styling is paint props driven by per-feature zoneColor — no per-frame
+      // JS, no DOM markers (mobile Safari safe at Tampa scale).
+      if (zoneTint && zoneTint.zones.some((zone) => zone.points.length > 0)) {
+        const tintFeatures = zoneTint.zones
+          .filter((zone) => zone.points.length > 0)
+          .flatMap((zone) =>
+            zone.points.map((point) => ({
+              type: "Feature" as const,
+              properties: { zoneColor: zone.color, zoneName: zone.name },
+              geometry: { type: "Point" as const, coordinates: point as [number, number] },
+            })),
+          );
+        map.addSource("zone-tint-homes", {
+          type: "geojson",
+          data: { type: "FeatureCollection", features: tintFeatures },
+        });
+        map.addLayer(
+          {
+            id: "zone-tint-halo",
+            type: "circle",
+            source: "zone-tint-homes",
+            paint: {
+              "circle-radius": ["interpolate", ["linear"], ["zoom"],
+                10, 4,
+                13, 7,
+                16, 11,
+              ],
+              "circle-color": ["get", "zoneColor"],
+              "circle-blur": 1,
+              "circle-opacity": ["interpolate", ["linear"], ["zoom"],
+                10, 0.3,
+                15, 0.12,
+              ],
+            },
+          },
+          firstRoadLabelLayer(map),
+        );
+        map.addLayer(
+          {
+            id: "zone-tint-dots",
+            type: "circle",
+            source: "zone-tint-homes",
+            paint: {
+              "circle-radius": ["interpolate", ["linear"], ["zoom"],
+                10, 2.5,
+                13, 3.2,
+                16, 4.5,
+                18, 5.5,
+              ],
+              "circle-color": ["get", "zoneColor"],
+              "circle-stroke-color": "#ffffff",
+              "circle-stroke-width": 1,
+              "circle-opacity": 0.9,
+            },
+          },
+          firstRoadLabelLayer(map),
+        );
+      }
+
+      // Unsliced assigned homes: neutral gray, smaller, no glow. Fades out by
+      // street zoom where the (neutral-blue) parcel outlines take over.
+      if (zoneTint && zoneTint.unslicedPoints.length > 0) {
+        map.addSource("zone-tint-unsliced", {
+          type: "geojson",
+          data: {
+            type: "FeatureCollection",
+            features: zoneTint.unslicedPoints.map((point) => ({
+              type: "Feature" as const,
+              properties: {},
+              geometry: { type: "Point" as const, coordinates: point as [number, number] },
+            })),
+          },
+        });
+        map.addLayer(
+          {
+            id: "zone-tint-unsliced-dots",
+            type: "circle",
+            source: "zone-tint-unsliced",
+            paint: {
+              "circle-radius": ["interpolate", ["linear"], ["zoom"],
+                10, 1.8,
+                14, 2.6,
+              ],
+              "circle-color": "#94a3b8",
+              "circle-opacity": ["interpolate", ["linear"], ["zoom"],
+                10, 0.55,
+                14, 0.35,
+                15.5, 0,
+              ],
+            },
+          },
+          firstRoadLabelLayer(map),
+        );
+      }
+
+      // Drawn zone boundary ring: subtle outline in the zone color under the
+      // home dots (mirrors the manager planner's zone-boundary-outline).
+      if (zoneTint) {
+        const boundaryFeatures = zoneTint.zones
+          .filter((zone) => zone.boundary && zone.boundary.length >= 3)
+          .map((zone) => ({
+            type: "Feature" as const,
+            properties: { zoneColor: zone.color, zoneName: zone.name },
+            geometry: {
+              type: "LineString" as const,
+              coordinates: [...zone.boundary!, zone.boundary![0]] as [number, number][],
+            },
+          }));
+        if (boundaryFeatures.length > 0) {
+          map.addSource("zone-tint-boundary", {
+            type: "geojson",
+            data: { type: "FeatureCollection", features: boundaryFeatures },
+          });
+          map.addLayer(
+            {
+              id: "zone-tint-boundary-outline",
+              type: "line",
+              source: "zone-tint-boundary",
+              layout: { "line-join": "round", "line-cap": "round" },
+              paint: {
+                "line-color": ["get", "zoneColor"],
+                "line-width": 2,
+                "line-opacity": 0.8,
+              },
+            },
+            firstRoadLabelLayer(map),
+          );
+        }
+      }
+
       if (parcelFeature.features.length > 0) {
         map.addSource("parcel-boundaries", {
           type: "geojson",
@@ -352,7 +508,9 @@ function NeighborhoodDetailMap({
             paint: {
               // Visible lot outline so homes are identifiable and obviously
               // clickable even without building footprints (e.g. MN import).
-              "line-color": "#2563eb",
+              // S68: when the rep owns sliced zones, homes inside their zone
+              // take the zone color; the rest keep the neutral blue.
+              "line-color": ["coalesce", ["get", "tintColor"], "#2563eb"],
               "line-width": ["interpolate", ["linear"], ["zoom"],
                 13, 0.6,
                 16, 1.4,
@@ -369,7 +527,7 @@ function NeighborhoodDetailMap({
             type: "fill",
             source: "parcel-boundaries",
             paint: {
-              "fill-color": "#2563eb",
+              "fill-color": ["coalesce", ["get", "tintColor"], "#2563eb"],
               // Keep the official parcel geometry as an invisible click target.
               // Do not paint the entire lot as if it were the house footprint.
               "fill-opacity": ["interpolate", ["linear"], ["zoom"],
@@ -634,7 +792,7 @@ function NeighborhoodDetailMap({
       clickMarkerRef.current = null;
       focusMarkerRef.current = null;
     };
-  }, [centerLat, centerLng, nb, homes, hull, zoneColor, campaignId, onMapClick, onHomeClick, basemap]);
+  }, [centerLat, centerLng, nb, homes, hull, zoneColor, zoneTint, campaignId, onMapClick, onHomeClick, basemap]);
   // NOTE: userLocation is intentionally NOT a dependency of map init. The
   // parent passes `userLocation ?? liveLocation`, and liveLocation changes
   // identity on every GPS fix — depending on it here recreated the whole map
@@ -743,6 +901,32 @@ function NeighborhoodDetailMap({
       <div style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0 }}>
         <div ref={containerRef} style={{ width: "100%", height: "100%" }} />
       </div>
+      {/* S68 zone tint legend: "Your zone — <name>" chip(s) over the map. */}
+      {zoneTint && zoneTint.slicedZoneIds.length > 0 && (
+        <div className="absolute right-2 top-2 z-10 flex max-w-[70%] flex-col items-end gap-1.5">
+          {zoneTint.zones
+            .filter((zone) => zone.homeIds.length > 0)
+            .map((zone) => (
+              <span
+                key={zone.zoneId}
+                data-zone-tint-legend={zone.zoneId}
+                className="flex items-center gap-1.5 rounded-full border border-slate-300 bg-white/95 px-2.5 py-1 text-xs font-medium text-slate-800 shadow-sm"
+              >
+                <span
+                  className="h-2.5 w-2.5 rounded-full"
+                  style={{ backgroundColor: zone.color }}
+                />
+                Your zone — {zone.name}
+              </span>
+            ))}
+          {zoneTint.unslicedPoints.length > 0 && (
+            <span className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/90 px-2.5 py-1 text-[11px] text-slate-500 shadow-sm">
+              <span className="h-2 w-2 rounded-full bg-slate-400" />
+              Other doors in your area
+            </span>
+          )}
+        </div>
+      )}
       {/* Locate control: explicit "find me" — flies to the latest GPS fix.
           The map never re-centers itself on GPS updates (see map-init NOTE),
           so this is the only way location changes the camera. */}
@@ -1084,6 +1268,20 @@ export default function NeighborhoodDetail({
     queryKey: ["neighborhood-homes", id, campaignId],
     queryFn: () => api.getHomes({ neighborhoodId: id, campaignId }),
   });
+
+  // S68 zone tint: fetch the rep's owned zones + sliced homes for the field
+  // map. Runs only once the effective campaign is known (home rows carry
+  // blitzCampaignId even without a ?campaignId= param). Managers get their
+  // own (usually empty) owned-zone payload — hasTint stays false, zero
+  // visual change for manager/legacy views.
+  const tintCampaignId = campaignId ?? neighborhoodHomes?.find((home) => home.blitzCampaignId != null)?.blitzCampaignId ?? null;
+  const { data: zoneTintData } = useQuery({
+    queryKey: ["my-zone-homes", tintCampaignId],
+    queryFn: () => api.getMyZoneHomes(tintCampaignId!),
+    enabled: tintCampaignId != null,
+    staleTime: 60_000,
+  });
+  const zoneTint = zoneTintData ?? null;
 
   const { data: activeCampaignData } = useQuery({
     queryKey: ["active-campaign"],
@@ -1863,6 +2061,7 @@ export default function NeighborhoodDetail({
             campaignId={effectiveCampaignId}
             hull={data.hull}
             zoneColor={data.zoneColor}
+            zoneTint={zoneTint}
             onMapClick={handleMapClick}
             onHomeClick={handleHomePinClick}
             onExpand={() => setFieldMapOpen(true)}

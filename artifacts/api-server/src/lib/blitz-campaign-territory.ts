@@ -846,6 +846,147 @@ export async function repOwnsHomeZone(homeId: number, repUserId: number): Promis
   return row != null;
 }
 
+export type RepZoneTintZone = {
+  zoneId: number;
+  name: string;
+  color: string;
+  /** Drawn boundary ring [lng, lat][] (unclosed); null when the zone has no drawing. */
+  boundary: number[][] | null;
+  /** Owned home coordinates as compact [lng, lat][] (ordered to match homeIds). */
+  points: Array<[number, number]>;
+  /** Home ids matching `points` order — the client joins this onto its /api/homes rows. */
+  homeIds: number[];
+};
+
+export type RepZoneTint = {
+  campaignId: number;
+  zones: RepZoneTintZone[];
+  /** Zone ids with at least one active sliced home owned by the rep. */
+  slicedZoneIds: number[];
+  /**
+   * Un-sliced visibility truth: coordinates of homes in the rep's assigned
+   * neighborhoods that are NOT actively sliced into any zone. Today these are
+   * exactly the homes /api/homes still shows the rep (whole-neighborhood
+   * rule); the rep map renders them as neutral gray dots. A home in ANOTHER
+   * rep's zone never appears here — the rep cannot knock it and must not see
+   * it tinted as available.
+   */
+  unslicedPoints: Array<[number, number]>;
+};
+
+/**
+ * S68 rep zone tint payload — everything the rep field map needs to shade
+ * "my zone" homes in the zone color at street level, in one fetch.
+ *
+ * Visibility mirrors the /api/homes S67 scoping rule exactly:
+ *   owned-zone homes (zone_homes active → zone active, owner = rep)
+ *   + unsliced homes in actively-assigned neighborhoods.
+ * Team-scoped and rep-readable-campaign-guarded by the caller.
+ *
+ * Perf note: Tampa-scale ceiling is ~17.4k homes total; if a rep owns zones
+ * covering the whole ZIP this payload approaches the homes-points size
+ * (~236ms measured). No tiling needed at this scale.
+ */
+export async function getRepZoneTint(context: CampaignContext, campaignId: number): Promise<RepZoneTint> {
+  const repUserId = context.userId;
+
+  // 1. The rep's active zones in this campaign (any owner-less zones are
+  //    irrelevant — they slice no homes for this rep).
+  const ownedZones = await db
+    .select({
+      id: zonesTable.id,
+      name: zonesTable.name,
+      color: zonesTable.color,
+      boundary: zonesTable.boundary,
+    })
+    .from(zonesTable)
+    .where(and(
+      eq(zonesTable.blitzCampaignId, campaignId),
+      eq(zonesTable.status, "active"),
+      eq(zonesTable.ownerRepUserId, repUserId),
+    ));
+
+  // 2. Active sliced homes per owned zone (join homes for coordinates).
+  const zoneHomeRows = ownedZones.length === 0 ? [] : await db
+    .select({
+      zoneId: zoneHomesTable.zoneId,
+      homeId: zoneHomesTable.homeId,
+      longitude: homesTable.longitude,
+      latitude: homesTable.latitude,
+    })
+    .from(zoneHomesTable)
+    .innerJoin(zonesTable, eq(zoneHomesTable.zoneId, zonesTable.id))
+    .innerJoin(homesTable, eq(zoneHomesTable.homeId, homesTable.id))
+    .where(and(
+      eq(zoneHomesTable.blitzCampaignId, campaignId),
+      isNull(zoneHomesTable.revokedAt),
+      eq(zonesTable.status, "active"),
+      eq(zonesTable.ownerRepUserId, repUserId),
+      isNotNull(homesTable.latitude),
+      isNotNull(homesTable.longitude),
+    ));
+
+  const pointsByZone = new Map<number, { points: Array<[number, number]>; homeIds: number[] }>();
+  for (const row of zoneHomeRows) {
+    const entry = pointsByZone.get(row.zoneId) ?? { points: [], homeIds: [] };
+    entry.points.push([row.longitude!, row.latitude!]);
+    entry.homeIds.push(row.homeId);
+    pointsByZone.set(row.zoneId, entry);
+  }
+
+  const zones: RepZoneTintZone[] = ownedZones.map((zone) => {
+    const entry = pointsByZone.get(zone.id) ?? { points: [], homeIds: [] };
+    return {
+      zoneId: zone.id,
+      name: zone.name,
+      color: zone.color,
+      boundary: (zone.boundary as number[][] | null) ?? null,
+      points: entry.points,
+      homeIds: entry.homeIds,
+    };
+  });
+
+  // 3. Un-sliced homes in the rep's actively-assigned neighborhoods (has
+  //    coordinates). Any home actively sliced into a zone — even an ownerless
+  //    or other-rep zone — is excluded: the rep cannot see it in /api/homes.
+  const assignedRows = await db
+    .select({ neighborhoodId: neighborhoodAssignmentsTable.neighborhoodId })
+    .from(neighborhoodAssignmentsTable)
+    .where(and(
+      eq(neighborhoodAssignmentsTable.repUserId, repUserId),
+      isNull(neighborhoodAssignmentsTable.revokedAt),
+    ));
+  const assignedNeighborhoodIds = [...new Set(assignedRows.map((row) => row.neighborhoodId))];
+
+  let unslicedPoints: Array<[number, number]> = [];
+  if (assignedNeighborhoodIds.length > 0) {
+    const unslicedRows = await db
+      .select({ longitude: homesTable.longitude, latitude: homesTable.latitude })
+      .from(homesTable)
+      .where(and(
+        eq(homesTable.blitzCampaignId, campaignId),
+        inArray(homesTable.neighborhoodId, assignedNeighborhoodIds),
+        isNotNull(homesTable.latitude),
+        isNotNull(homesTable.longitude),
+        sql`NOT EXISTS (
+          SELECT 1 FROM zone_homes zh
+          JOIN zones z ON z.id = zh.zone_id
+          WHERE zh.home_id = ${homesTable.id}
+            AND zh.revoked_at IS NULL
+            AND z.status = 'active'
+        )`,
+      ));
+    unslicedPoints = unslicedRows.map((row) => [row.longitude!, row.latitude!] as [number, number]);
+  }
+
+  return {
+    campaignId,
+    zones,
+    slicedZoneIds: zones.filter((zone) => zone.homeIds.length > 0).map((zone) => zone.zoneId),
+    unslicedPoints,
+  };
+}
+
 /**
  * Compact [lng, lat][] of every campaign home with coordinates — the draw
  * planner renders these as dots so a manager can carve around real home

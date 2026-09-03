@@ -87,3 +87,20 @@
 - Tests: cd artifacts/api-server && ../../node_modules/.bin/tsx --test
   tests/*.test.ts with DATABASE_URL + SESSION_SECRET exported.
 - Disk was 91% — /root/.cache and pnpm store are the safe wins.
+
+## Session pointers (added 2026-09-04 — S67's pointer was blocked that session)
+
+- S67 (2026-09-03, fbc76dd): campaign zone planner — draw-to-create zones
+  with home slicing (zone_homes), overlap protection, rep scoping, home
+  dots on planner, service-worker kill switch. Doc:
+  .hermes/campaign-zone-planner-2026-09-03.md
+- S68 (2026-09-04): rep zone shading — GET /api/blitz-campaigns/:id/my-zone-homes
+  + tinted field map (parcel fills/outlines in zone color, halo+dot cluster
+  layers, unsliced gray, boundary ring, legend chips) on
+  neighborhood-detail.tsx and the rep My Territory map. Unsliced decision:
+  owned-zone homes tinted; unsliced-assigned gray; other reps' homes absent.
+  Tests: rep-zone-tint.test.ts 6/6; suite 98/17/14 (+6 pass, no new
+  failures); s64 11/11; prod verified with disposable rep (255-home zone,
+  303ms, full cleanup). Doc: .hermes/rep-zone-shading-2026-09-04.md
+- Open items: zone DELETE API (S69 candidate); manager alert for
+  unassigned closers (owner's open item, re-offered at S68 close).
