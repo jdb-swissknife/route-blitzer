@@ -1,0 +1,82 @@
+{
+  "schema": "route-blitzer-datazapp-sanitized-evidence/v1",
+  "generated_utc": "2026-09-07",
+  "status": "preflight_only_not_executed",
+  "scope": "DeKalb 4,309-parcel Datazapp validation preparation",
+  "privacy": {
+    "raw_files_included": false,
+    "phone_values_included": false,
+    "owner_values_included": false,
+    "address_values_included": false,
+    "parcel_values_included": false,
+    "raw_artifacts_remain_local": true
+  },
+  "aggregate_input_probe": {
+    "master_record_count": 4309,
+    "unique_parcel_id_count": 4309,
+    "public_owner_name_present_count": 4305,
+    "public_owner_occupied_true_count": 2227,
+    "upload_row_count": 4309,
+    "upload_columns": ["Address", "City", "State", "Zip"],
+    "zip_record_counts": {
+      "30021": 211,
+      "30039": 290,
+      "30084": 1496,
+      "30087": 2312
+    },
+    "interpretation": "Input/master preflight only; these are not Datazapp return metrics."
+  },
+  "expected_return_artifacts": {
+    "result_file_present": false,
+    "validation_report_present": false,
+    "phone_fill_rate": null,
+    "owner_name_agreement_rate": null,
+    "solar_propensity_coverage": null,
+    "dnc_litigator_flag_coverage": null,
+    "decision": "not_run"
+  },
+  "planned_acceptance_thresholds": {
+    "V1_phone_fill_overall_minimum": 0.55,
+    "V1_phone_fill_owner_occupied_minimum": 0.70,
+    "V1_phone_fill_resourcing_hard_stop_below": 0.45,
+    "V2_owner_name_agreement_minimum": 0.85,
+    "V3_solar_propensity_coverage": "measure distribution; no fabricated pass/fail",
+    "V4_score_sanity": "cross-tab against 169 recent HVAC installs and appraised-value bands",
+    "V5_dnc_litigator_flags": "must be present before rep-facing use"
+  },
+  "local_artifact_checksums": [
+    {
+      "artifact_role": "parcel_owner_master_input",
+      "local_relative_path": "data/datazapp-validation/dekalb-4309.master.json",
+      "bytes": 1961537,
+      "sha256": "86a5d3cdb4f46d15965a40df0c9d7a1fda1d096365062971c70fce3454277c7f"
+    },
+    {
+      "artifact_role": "address_only_vendor_upload_input",
+      "local_relative_path": "data/datazapp-validation/dekalb-4309.datazapp-upload.csv",
+      "bytes": 290829,
+      "sha256": "837aa4d3c84a159d5e16039bf98397ba6d0df3416eeebd331f3256993fb05e85"
+    },
+    {
+      "artifact_role": "Datazapp_terms_snapshot_rights_evidence",
+      "local_relative_path": "data/datazapp-validation/terms-datazapp-2026-09-05.json",
+      "bytes": 16946,
+      "sha256": "68b37e81bf510ed4ef41befe9218cd514db52ac43ecb2b257c979404ca37c287"
+    }
+  ],
+  "rights_evidence": {
+    "vendor": "Datazapp",
+    "terms_url": "https://www.datazapp.com/termsandcondition/",
+    "retrieved_date": "2026-09-05",
+    "posture": "amber",
+    "observed": [
+      "Licensee carries federal/state DNC, TCPA, Telemarketing Sales Rule, and CAN-SPAM compliance responsibility.",
+      "Terms use purchased-or-rented list language and disclaim responsibility for misuse after purchase/rental.",
+      "No explicit permission was identified for derived-score serving, multi-customer display, white-label use, or retention period.",
+      "Written confirmation is required before serving Datazapp-appended contacts to multiple customer organizations."
+    ],
+    "approved_interim_use": "single-customer managed campaign posture such as Erica's campaign, subject to DNC/TCPA controls",
+    "blocked_until_written_confirmation": "multi-customer Route Blitzer router serving",
+    "evidence_source_checksum": "68b37e81bf510ed4ef41befe9218cd514db52ac43ecb2b257c979404ca37c287"
+  }
+}
