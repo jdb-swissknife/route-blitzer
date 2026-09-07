@@ -462,7 +462,9 @@ async function main(): Promise<void> {
           "select parcel_id from homes where blitz_campaign_id=$1 and parcel_id is not null",
           [args.campaignId],
         );
-        const existingParcelIds = new Set(rows.rows.map((r) => r.parcel_id).filter((id): id is string => id !== null));
+        const existingParcelIds = new Set<string>(rows.rows
+          .map((r) => r.parcel_id)
+          .filter((id): id is string => typeof id === "string"));
         const preparedIds = new Set(entry.parcels.map((p) => p.parcelId));
         const wouldInsert = entry.parcels.filter((p) => !existingParcelIds.has(p.parcelId));
         const stale = [...existingParcelIds].filter((id) => !preparedIds.has(id));

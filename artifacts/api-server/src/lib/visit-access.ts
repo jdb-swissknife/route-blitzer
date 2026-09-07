@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { db, appointmentsTable, homeVisitsTable } from "@workspace/db";
 import { canSeeAllReps } from "../middlewares/local-auth";
 import type { Request } from "express";
+import { campaignBelongsToTeam, legacyDataVisibleToTeam } from "./team-scoping";
 
 /**
  * A visit is readable by its creator, a manager, or the closer assigned to
@@ -11,14 +12,24 @@ import type { Request } from "express";
  */
 export async function canAccessVisit(req: Request, visitId: number): Promise<boolean> {
   if (!req.userId) return false;
-  if (canSeeAllReps(req.userRole)) return true;
 
   const [visit] = await db
-    .select({ repUserId: homeVisitsTable.repUserId, appointmentId: homeVisitsTable.appointmentId })
+    .select({
+      repUserId: homeVisitsTable.repUserId,
+      appointmentId: homeVisitsTable.appointmentId,
+      campaignId: homeVisitsTable.blitzCampaignId,
+    })
     .from(homeVisitsTable)
     .where(eq(homeVisitsTable.id, visitId))
     .limit(1);
   if (!visit) return false;
+  if (req.teamId) {
+    const teamReadable = visit.campaignId !== null
+      ? await campaignBelongsToTeam(visit.campaignId, req.teamId)
+      : await legacyDataVisibleToTeam(req.teamId);
+    if (!teamReadable) return false;
+  }
+  if (canSeeAllReps(req.userRole)) return true;
   if (visit.repUserId === req.userId) return true;
 
   const assignments = await db

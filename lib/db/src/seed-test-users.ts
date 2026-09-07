@@ -2,9 +2,14 @@
  * Seed test users for RB-AUTH-7 verification.
  * Run: cd /root/projects/route-blitzer/lib/db && pnpm tsx ./src/seed-test-users.ts
  */
+import { randomBytes, scryptSync } from "node:crypto";
 import { db, usersTable } from './index.js';
-import { hashPassword } from '../../../artifacts/api-server/src/lib/password.js';
 import { eq, and, isNull } from 'drizzle-orm';
+
+function hashPassword(plain: string): string {
+  const salt = randomBytes(16).toString("hex");
+  return `scrypt:${salt}:${scryptSync(plain, salt, 64).toString("hex")}`;
+}
 
 const TEST_PASSWORD='TestPass123!';
 

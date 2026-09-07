@@ -22,11 +22,12 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "playwright-core": "^1.63.0",
     "tsx": "catalog:"
   },
   "dependencies": {
     "@workspace/db": "workspace:*",
-    "drizzle-orm": "catalog:",
-    "@workspace/market-config": "workspace:*"
+    "@workspace/market-config": "workspace:*",
+    "drizzle-orm": "catalog:"
   }
 }

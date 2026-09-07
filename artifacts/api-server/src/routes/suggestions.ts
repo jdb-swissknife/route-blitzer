@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
-import { desc, eq, and, or, isNull, gt, sql, type SQL } from "drizzle-orm";
+import { desc, eq, and, or, isNull, gt, sql, exists, type SQL } from "drizzle-orm";
 import { z } from "zod/v4";
-import { db, agentSuggestionsTable } from "@workspace/db";
+import { db, agentSuggestionsTable, teamMembershipsTable, usersTable } from "@workspace/db";
 import { suggestionBus } from "../lib/suggestion-bus";
 import { requireAuth, canSeeAllReps } from "../middlewares/local-auth";
 
@@ -30,9 +30,23 @@ router.get("/suggestions", async (req, res): Promise<void> => {
   }
 
   const conditions: SQL[] = [];
-  // Reps see only their own suggestions (scoped by repName); managers see all.
+  // Reps see only their own suggestions. Canonical managers see only cards
+  // addressed to an active member of their own team; legacy sessions preserve
+  // the historical behavior until the legacy data migration is approved.
   if (!canSeeAllReps(req.userRole) && req.repName) {
     conditions.push(eq(agentSuggestionsTable.repName, req.repName));
+  }
+  if (req.teamId) {
+    conditions.push(exists(
+      db.select({ id: teamMembershipsTable.id })
+        .from(teamMembershipsTable)
+        .innerJoin(usersTable, eq(teamMembershipsTable.userId, usersTable.id))
+        .where(and(
+          eq(teamMembershipsTable.teamId, req.teamId),
+          eq(teamMembershipsTable.status, "active"),
+          eq(usersTable.username, agentSuggestionsTable.repName),
+        )),
+    ));
   }
   if (query.data.status) {
     conditions.push(eq(agentSuggestionsTable.status, query.data.status));
@@ -55,10 +69,18 @@ router.get("/suggestions", async (req, res): Promise<void> => {
   res.json(suggestions);
 });
 
-router.get("/suggestions/stream", (req, res): void => {
+router.get("/suggestions/stream", async (req, res): Promise<void> => {
   // requireAuth already guarantees req.userId; use repName for scoping.
   const subscriberRepName = req.repName;
   const subscriberCanSeeAll = canSeeAllReps(req.userRole);
+  const teamRecipientNames = req.teamId
+    ? new Set((await db
+        .select({ username: usersTable.username })
+        .from(teamMembershipsTable)
+        .innerJoin(usersTable, eq(teamMembershipsTable.userId, usersTable.id))
+        .where(and(eq(teamMembershipsTable.teamId, req.teamId), eq(teamMembershipsTable.status, "active"))))
+        .map((row) => row.username))
+    : null;
 
   res.writeHead(200, {
     "Content-Type": "text/event-stream",
@@ -70,6 +92,7 @@ router.get("/suggestions/stream", (req, res): void => {
 
   const unsubscribe = suggestionBus.subscribe((suggestion) => {
     if (!subscriberCanSeeAll && suggestion.repName !== subscriberRepName) return;
+    if (teamRecipientNames && (!suggestion.repName || !teamRecipientNames.has(suggestion.repName))) return;
     res.write(`event: suggestion\ndata: ${JSON.stringify(suggestion)}\n\n`);
   });
 
@@ -109,6 +132,33 @@ router.patch("/suggestions/:id", async (req, res): Promise<void> => {
     set.readAt = null;
     set.actedAt = null;
     set.dismissedAt = null;
+  }
+
+  const [existing] = await db.select({ id: agentSuggestionsTable.id, repName: agentSuggestionsTable.repName })
+    .from(agentSuggestionsTable)
+    .where(eq(agentSuggestionsTable.id, params.data.id))
+    .limit(1);
+  if (!existing) {
+    res.status(404).json({ error: "Suggestion not found" });
+    return;
+  }
+  if (req.teamId) {
+    const [recipient] = await db.select({ id: teamMembershipsTable.id })
+      .from(teamMembershipsTable)
+      .innerJoin(usersTable, eq(teamMembershipsTable.userId, usersTable.id))
+      .where(and(
+        eq(teamMembershipsTable.teamId, req.teamId),
+        eq(teamMembershipsTable.status, "active"),
+        eq(usersTable.username, existing.repName ?? ""),
+      ))
+      .limit(1);
+    if (!recipient) {
+      res.status(404).json({ error: "Suggestion not found" });
+      return;
+    }
+  } else if (!canSeeAllReps(req.userRole) && existing.repName !== req.repName) {
+    res.status(404).json({ error: "Suggestion not found" });
+    return;
   }
 
   const [updated] = await db

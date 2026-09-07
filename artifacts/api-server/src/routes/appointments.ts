@@ -18,6 +18,8 @@ import {
   teamMembershipsTable,
 } from "@workspace/db";
 import { canSeeAllReps, requireAuth } from "../middlewares/local-auth";
+import { canAccessAppointment, canAssignAppointmentCloser } from "../lib/appointment-access";
+import { campaignBelongsToTeam, campaignIdsForTeam, campaignScopeCondition, legacyDataVisibleToTeam } from "../lib/team-scoping";
 import { suggestionBus } from "../lib/suggestion-bus";
 import {
   ensureDealForClosedWon,
@@ -155,6 +157,15 @@ router.get("/appointments", async (req, res): Promise<void> => {
   }
 
   const conditions: SQL[] = [];
+  if (req.teamId) {
+    const campaignScope = campaignScopeCondition(
+      homeVisitsTable.blitzCampaignId,
+      await campaignIdsForTeam(req.teamId),
+      true,
+      await legacyDataVisibleToTeam(req.teamId),
+    );
+    if (campaignScope) conditions.push(campaignScope);
+  }
 
   // Scope controls visibility:
   //   scope=mine -> only appointments the current user closes or created
@@ -282,6 +293,7 @@ router.post("/appointments", async (req, res): Promise<void> => {
       homeId: homeVisitsTable.homeId,
       outcome: homeVisitsTable.outcome,
       streetAddress: homeVisitsTable.streetAddress,
+      campaignId: homeVisitsTable.blitzCampaignId,
     })
     .from(homeVisitsTable)
     .where(eq(homeVisitsTable.id, parsed.data.homeVisitId))
@@ -291,6 +303,15 @@ router.post("/appointments", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Home visit not found" });
     return;
   }
+  if (req.teamId) {
+    const teamReadable = visit.campaignId !== null
+      ? await campaignBelongsToTeam(visit.campaignId, req.teamId)
+      : await legacyDataVisibleToTeam(req.teamId);
+    if (!teamReadable) {
+      res.status(404).json({ error: "Home visit not found" });
+      return;
+    }
+  }
   if (visit.outcome !== "book" && visit.outcome !== "callback") {
     res.status(400).json({ error: `Visit outcome is '${visit.outcome}', must be 'book' or 'callback'` });
     return;
@@ -299,6 +320,10 @@ router.post("/appointments", async (req, res): Promise<void> => {
   // Callback ownership defaults to the authenticated setter who logged the visit.
   // Bookings may remain unassigned when a manager must choose the closer.
   const closerUserId = parsed.data.closerUserId ?? (visit.outcome === "callback" ? req.userId : null);
+  if (!(await canAssignAppointmentCloser(req, closerUserId))) {
+    res.status(404).json({ error: "Closer not found" });
+    return;
+  }
   const scheduledAt = new Date(parsed.data.scheduledAt);
 
   // A visit can be retried after a network interruption. Reuse its active
@@ -506,6 +531,10 @@ router.get("/appointments/:id/attribution", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Appointment not found" });
     return;
   }
+  if (!(await canAccessAppointment(req, id))) {
+    res.status(404).json({ error: "Appointment not found" });
+    return;
+  }
   if (!canSeeAllReps(req.userRole) && appointment.closerUserId !== req.userId && appointment.createdByUserId !== req.userId && appointment.setterUserId !== req.userId) {
     res.status(404).json({ error: "Appointment not found" });
     return;
@@ -551,6 +580,10 @@ router.get("/appointments/:id", async (req, res): Promise<void> => {
     .limit(1);
 
   if (!appt) {
+    res.status(404).json({ error: "Appointment not found" });
+    return;
+  }
+  if (!(await canAccessAppointment(req, id))) {
     res.status(404).json({ error: "Appointment not found" });
     return;
   }
@@ -607,6 +640,10 @@ router.get("/appointments/:id/brief", async (req, res): Promise<void> => {
     .limit(1);
 
   if (!appointment) {
+    res.status(404).json({ error: "Appointment not found" });
+    return;
+  }
+  if (!(await canAccessAppointment(req, id))) {
     res.status(404).json({ error: "Appointment not found" });
     return;
   }
@@ -718,6 +755,10 @@ router.get("/appointments/:id/handoff", async (req, res): Promise<void> => {
     .limit(1);
 
   if (!appt) {
+    res.status(404).json({ error: "Appointment not found" });
+    return;
+  }
+  if (!(await canAccessAppointment(req, id))) {
     res.status(404).json({ error: "Appointment not found" });
     return;
   }
@@ -848,6 +889,10 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Appointment not found" });
     return;
   }
+  if (!(await canAccessAppointment(req, id))) {
+    res.status(404).json({ error: "Appointment not found" });
+    return;
+  }
 
   const isManager = canSeeAllReps(req.userRole);
   const isCloser = existing.closerUserId === req.userId;
@@ -875,8 +920,12 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
     if (data.handoffAcceptanceState !== undefined) updates.handoffAcceptanceState = data.handoffAcceptanceState;
     if (data.handoffPreparationState !== undefined) updates.handoffPreparationState = data.handoffPreparationState;
   }
-  // Only managers can reassign the closer.
+  // Only managers can reassign the closer, and only inside their own team.
   if (isManager && data.closerUserId !== undefined) {
+    if (!(await canAssignAppointmentCloser(req, data.closerUserId))) {
+      res.status(404).json({ error: "Closer not found" });
+      return;
+    }
     updates.closerUserId = data.closerUserId;
   }
 
@@ -1021,6 +1070,10 @@ router.delete("/appointments/:id", async (req, res): Promise<void> => {
     .limit(1);
 
   if (!existing) {
+    res.status(404).json({ error: "Appointment not found" });
+    return;
+  }
+  if (!(await canAccessAppointment(req, id))) {
     res.status(404).json({ error: "Appointment not found" });
     return;
   }

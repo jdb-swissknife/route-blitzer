@@ -10,7 +10,7 @@ import {
   blitzCampaignsTable,
 } from "@workspace/db";
 import { canSeeAllReps } from "../middlewares/local-auth";
-import { campaignBelongsToTeam, campaignIdsForTeam, campaignScopeCondition } from "../lib/team-scoping";
+import { campaignBelongsToTeam, campaignIdsForTeam, campaignScopeCondition, legacyDataVisibleToTeam } from "../lib/team-scoping";
 import { requireReadableCampaign } from "../lib/blitz-campaign-territory";
 
 const router: IRouter = Router();
@@ -96,12 +96,16 @@ router.get("/homes", async (req, res): Promise<void> => {
 
   const conditions = [];
 
-  // Multi-team scoping (S66): managers with a canonical team see campaign
-  // homes only for their own team's campaigns; legacy (campaign-null) homes
-  // remain visible. Reps are already scoped by assignment above.
+  // Managers with canonical teams see only their campaigns; legacy homes are
+  // retained exclusively for Route Erica during the controlled transition.
   if (canSeeAllReps(req.userRole) && req.teamId) {
     const teamCampaignIds = await campaignIdsForTeam(req.teamId);
-    const scopeCondition = campaignScopeCondition(homesTable.blitzCampaignId, teamCampaignIds, true);
+    const scopeCondition = campaignScopeCondition(
+      homesTable.blitzCampaignId,
+      teamCampaignIds,
+      true,
+      await legacyDataVisibleToTeam(req.teamId),
+    );
     if (scopeCondition) conditions.push(scopeCondition);
   }
 

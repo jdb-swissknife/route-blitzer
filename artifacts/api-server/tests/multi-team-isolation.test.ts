@@ -10,9 +10,10 @@ const d = process.env.DATABASE_URL ? describe : describe.skip;
  *
  * Two workspaces/teams (A and B), one manager each, one campaign per team
  * targeting a distinct neighborhood, a couple of homes per campaign
- * neighborhood, plus one shared legacy (campaign-null) zone/neighborhood.
+ * neighborhood, plus one legacy (campaign-null) zone/neighborhood.
  * Asserts cross-team reads 404, manager surfaces exclude the other team's
- * rows, cross-team writes fail, and the same-team/legacy flows still work.
+ * rows and cross-team writes fail. Legacy data is deliberately not inherited
+ * by either synthetic non-Route-Erica team.
  */
 d("multi-team isolation", () => {
   let server: Server;
@@ -308,7 +309,7 @@ d("multi-team isolation", () => {
     assert.equal(Number(own.body?.campaign?.id ?? own.body?.campaign?.campaign?.id), campaignAId);
   });
 
-  it("hides team B's campaign zones from manager A's /manager/zones while keeping own + legacy", async () => {
+  it("hides team B's campaign and legacy zones from manager A's /manager/zones", async () => {
     const managerACookie = await login(`Manager A ${TAG}`);
 
     const res = await requestJson(`/api/manager/zones`, "GET", managerACookie);
@@ -316,10 +317,10 @@ d("multi-team isolation", () => {
     const zoneIdsListed: number[] = (res.body?.zones ?? []).map((z: { id: number }) => Number(z.id));
     assert.ok(!zoneIdsListed.includes(campaignZoneBId), "team B's campaign zone must not be listed for manager A");
     assert.ok(zoneIdsListed.includes(campaignZoneAId), "team A's own campaign zone must be listed");
-    assert.ok(zoneIdsListed.includes(legacyZoneId), "legacy shared zone must stay visible");
+    assert.ok(!zoneIdsListed.includes(legacyZoneId), "legacy zone must not be inherited by a non-owner team");
   });
 
-  it("excludes team B's neighborhoods from manager A's /manager/territory", async () => {
+  it("excludes team B's and legacy neighborhoods from manager A's /manager/territory", async () => {
     const managerACookie = await login(`Manager A ${TAG}`);
 
     const res = await requestJson(`/api/manager/territory`, "GET", managerACookie);
@@ -327,7 +328,7 @@ d("multi-team isolation", () => {
     const ids: number[] = (res.body?.neighborhoods ?? []).map((n: { id: number }) => Number(n.id));
     assert.ok(!ids.includes(neighborhoodB1Id), "team B's targeted neighborhood must be excluded");
     assert.ok(ids.includes(neighborhoodA1Id), "team A's targeted neighborhood must be included");
-    assert.ok(ids.includes(legacyNeighborhoodId), "untargeted legacy neighborhood must stay visible");
+    assert.ok(!ids.includes(legacyNeighborhoodId), "legacy neighborhood must not be inherited by a non-owner team");
   });
 
   it("404s GET /homes/:id for another team's campaign home and scopes the homes list", async () => {
@@ -358,7 +359,7 @@ d("multi-team isolation", () => {
     assert.ok(ownIds.includes(homeA1Id), "own campaign filter returns own homes");
   });
 
-  it("excludes team B's visits from manager A's GET /visits while keeping own + unclaimed legacy", async () => {
+  it("excludes team B's and legacy visits from manager A's GET /visits", async () => {
     const managerACookie = await login(`Manager A ${TAG}`);
 
     const res = await requestJson(`/api/visits`, "GET", managerACookie);
@@ -366,7 +367,7 @@ d("multi-team isolation", () => {
     const ids: number[] = (Array.isArray(res.body) ? res.body : []).map((v: { id: number }) => Number(v.id));
     assert.ok(!ids.includes(visitBId), "team B's campaign visit must be excluded from manager A's list");
     assert.ok(ids.includes(visitAId), "team A's own visit must be included");
-    assert.ok(ids.includes(legacyVisitId), "legacy visit in an unclaimed neighborhood must stay visible");
+    assert.ok(!ids.includes(legacyVisitId), "legacy visit must not be inherited by a non-owner team");
   });
 
   it("404s PATCH /manager/zones/:id/boundary on another team's campaign zone", async () => {
@@ -389,7 +390,7 @@ d("multi-team isolation", () => {
     assert.equal(nonexistent.status, 404, "nonexistent zone stays 404");
   });
 
-  it("keeps the same-team 409 CAMPAIGN_ZONE_SCOPE_REQUIRED redirect and the legacy shared-zone write path", async () => {
+  it("keeps the same-team 409 CAMPAIGN_ZONE_SCOPE_REQUIRED redirect and denies non-owner legacy writes", async () => {
     const managerACookie = await login(`Manager A ${TAG}`);
 
     // Same-team campaign zone: legacy endpoint refuses with the redirect code.
@@ -399,14 +400,14 @@ d("multi-team isolation", () => {
     assert.equal(ownCampaignZone.status, 409);
     assert.equal(ownCampaignZone.body?.code, "CAMPAIGN_ZONE_SCOPE_REQUIRED");
 
-    // Legacy shared zone: managers of any team may still write (shared pool).
+    // Legacy zone: synthetic non-owner teams may not mutate the unassigned pool.
     const legacy = await requestJson(`/api/manager/zones/${legacyZoneId}/owner`, "PATCH", managerACookie, {
       ownerRepUserId: null,
     });
-    assert.equal(legacy.status, 200, "legacy zone write must keep working");
+    assert.equal(legacy.status, 404, "legacy zone write must not be inherited");
   });
 
-  it("scopes GET /neighborhoods for team managers (excludes other teams' claimed neighborhoods)", async () => {
+  it("scopes GET /neighborhoods for team managers (excludes other teams and legacy neighborhoods)", async () => {
     const managerACookie = await login(`Manager A ${TAG}`);
 
     const res = await requestJson(`/api/neighborhoods`, "GET", managerACookie);
@@ -415,7 +416,7 @@ d("multi-team isolation", () => {
     const ids: number[] = rows.map((n: { id: number }) => Number(n.id));
     assert.ok(!ids.includes(neighborhoodB1Id), "team B's claimed neighborhood must be excluded");
     assert.ok(ids.includes(neighborhoodA1Id), "own claimed neighborhood must be included");
-    assert.ok(ids.includes(legacyNeighborhoodId), "unclaimed legacy neighborhood must stay visible");
+    assert.ok(!ids.includes(legacyNeighborhoodId), "legacy neighborhood must not be inherited by a non-owner team");
   });
 
   it("rejects POST /neighborhoods from a rep (403) and allows a manager with an allowlisted payload", async () => {

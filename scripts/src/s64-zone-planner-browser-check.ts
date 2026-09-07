@@ -1,27 +1,30 @@
 /**
- * s64 zone-planner browser verification (Slice 2b).
- * Pattern follows scripts/src/s63-probe-layout.ts: built api-server on a free
- * port against route_blitzer_blitz_test, headless Chrome via CDP with native
- * WebSocket, disposable manager + zone, everything cleaned up on exit.
+ * S64 zone-planner browser verification.
  *
- * Checks: manager login -> Territory page -> zone card renders -> planner
- * opens -> editor overlay + live-counter element + map canvas present ->
- * TerraDraw registered (window probe absent, so UI-level checks only).
+ * This is deliberately isolated: it requires a disposable local PostgreSQL
+ * database supplied through S64_TEST_DATABASE, launches the built local API on
+ * a random loopback port, and removes every synthetic row in finally.
+ *
+ * The polygon is drawn with Playwright's documented mouse API. The assertions
+ * below observe only normal component/UI effects; no TerraDraw store or private
+ * callback is accessed or invoked.
  */
 import { randomBytes, scryptSync } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
-
-declare const WebSocket: any;
+import { chromium, type Browser, type Page } from "playwright-core";
 
 const ROOT = new URL("../..", import.meta.url).pathname;
-const EXPECTED_DATABASE = "route_blitzer_blitz_test";
+const TEST_DATABASE = process.env.S64_TEST_DATABASE;
+const SHARED_FIXTURE_DATABASE = "route_blitzer_blitz_test";
 const HOST = "127.0.0.1";
 const TAG = `S64${Date.now()}`;
 const PASSWORD = "TestPassword123!";
+
+if (!TEST_DATABASE || TEST_DATABASE === SHARED_FIXTURE_DATABASE) {
+  throw new Error("S64_TEST_DATABASE must name a disposable local database (the shared fixture is not allowed)");
+}
 
 function hashPassword(plain: string): string {
   const salt = randomBytes(16).toString("hex");
@@ -48,310 +51,303 @@ async function waitFor(name: string, fn: () => Promise<boolean>, timeoutMs = 30_
   throw new Error(`timed out waiting for ${name}`);
 }
 
-async function stopProcess(child: ChildProcess): Promise<void> {
-  if (child.exitCode !== null) return;
+async function stopProcess(child: ChildProcess | null): Promise<void> {
+  if (!child || child.exitCode !== null) return;
   child.kill("SIGTERM");
-  await Promise.race([new Promise<void>((r) => child.once("exit", () => r())), delay(1_000)]);
+  await Promise.race([new Promise<void>((resolve) => child.once("exit", resolve)), delay(1_000)]);
   if (child.exitCode === null) child.kill("SIGKILL");
 }
 
-interface Cdp {
-  send: (method: string, params?: Record<string, unknown>, sessionId?: string) => Promise<any>;
-  close: () => void;
-}
-
-async function connect(wsUrl: string): Promise<Cdp> {
-  const sock = new WebSocket(wsUrl);
-  await new Promise<void>((resolve, reject) => {
-    sock.addEventListener("open", () => resolve());
-    sock.addEventListener("error", (e: unknown) => reject(e));
-  });
-  let nextId = 0;
-  const pending = new Map<number, (msg: any) => void>();
-  sock.addEventListener("message", (event: MessageEvent) => {
-    const msg = JSON.parse(String(event.data));
-    if (msg.id != null && pending.has(msg.id)) {
-      pending.get(msg.id)!(msg);
-      pending.delete(msg.id);
-    }
-  });
-  return {
-    // flatten:true sessions require sessionId on the top-level message for
-    // page-scoped commands (Runtime, Page, ...); browser commands omit it.
-    send: (method, params = {}, sessionId?) =>
-      new Promise((resolve) => {
-        const id = ++nextId;
-        pending.set(id, resolve);
-        sock.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
-      }),
-    close: () => sock.close(),
-  };
+async function clickCenter(page: Page, selector: string, name: string): Promise<void> {
+  const box = await page.locator(selector).boundingBox();
+  if (!box) throw new Error(`${name} is not visible`);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 }
 
 async function main(): Promise<void> {
-  const dbUrl = `postgres://root@localhost/${EXPECTED_DATABASE}?host=/var/run/postgresql`;
+  // This URL is constructed only for the local Unix-domain PostgreSQL socket
+  // and is never printed.
+  const dbUrl = `postgres://root@localhost/${TEST_DATABASE}?host=/var/run/postgresql`;
   process.env.DATABASE_URL = dbUrl;
-
   const { Pool } = await import("pg");
   const pool = new Pool({ connectionString: dbUrl });
-
   const username = `Planner Manager ${TAG}`;
   const zoneName = `Planner Zone ${TAG}`;
-  const client = await pool.connect();
-  const { rows: userRows } = await client.query(
-    `INSERT INTO users (username, first_name, last_name, role, password_hash, must_reset)
-     VALUES ($1, 'Planner', $2, 'manager', $3, false) RETURNING id`,
-    [username, TAG, hashPassword(PASSWORD)],
-  );
-  const userId = userRows[0].id as number;
-  const { rows: zoneRows } = await client.query(
-    `INSERT INTO zones (name, color, planning_scope_key, status, sort_order, created_by_user_id)
-     VALUES ($1, '#7c3aed', $2, 'active', 991, $3) RETURNING id`,
-    [zoneName, `s64-${TAG}`, userId],
-  );
-  const zoneId = zoneRows[0].id as number;
-  client.release();
-
-  const port = await freePort();
-  const base = `http://${HOST}:${port}`;
-
-  const api = spawn("node", ["artifacts/api-server/dist/index.mjs"], {
-    cwd: ROOT,
-    env: { ...process.env, PORT: String(port), DATABASE_URL: dbUrl, SESSION_SECRET: "s64-zone-planner" },
-    stdio: ["ignore", "ignore", "ignore"],
-  });
-
-  const userDataDir = await mkdtemp(join(tmpdir()));
-  const chrome = spawn("google-chrome", [
-    "--headless=new",
-    "--remote-debugging-port=0",
-    `--user-data-dir=${userDataDir}`,
-    "--no-sandbox",
-    "--disable-gpu",
-    // container has no GPU: fall back to SwiftShader software WebGL so
-    // MapLibre can initialize (Chrome 137+ needs the explicit opt-in)
-    "--enable-unsafe-swiftshader",
-    "--use-angle=swiftshader",
-    "--window-size=1280,900",
-    "about:blank",
-  ], { stdio: ["ignore", "pipe", "pipe"] });
-
   const results: Array<[string, boolean]> = [];
-  const check = (name: string, ok: boolean) => { results.push([name, ok]); if (!ok) process.exitCode = 1; };
+  const check = (name: string, ok: boolean) => {
+    results.push([name, ok]);
+    if (!ok) process.exitCode = 1;
+  };
 
-  let cdp: Cdp | null = null;
+  let userId: number | null = null;
+  let zoneId: number | null = null;
+  let fixtureWorkspaceId: number | null = null;
+  let fixtureTeamId: number | null = null;
+  let createdLegacyFixture = false;
+  let api: ChildProcess | null = null;
+  let browser: Browser | null = null;
+
+
   try {
-    await waitFor("api health", async () => {
-      try { const r = await fetch(`${base}/api/health`); return r.status !== 0; } catch { return false; }
-    });
-
-    let wsUrl = "";
-    const stderrChunks: Buffer[] = [];
-    chrome.stderr!.on("data", (d: Buffer) => {
-      stderrChunks.push(d);
-      const m = d.toString().match(/ws:\/\/\S+/);
-      if (m) wsUrl = m[0];
-    });
-    await waitFor("chrome ws url", async () => wsUrl !== "");
-
-    cdp = await connect(wsUrl);
-    const { targetId } = (await cdp.send("Target.createTarget", { url: "about:blank" })).result;
-    await cdp.send("Target.activateTarget", { targetId });
-    const sessionResp = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
-    const sessionId = sessionResp.result.sessionId as string;
-
-    const evalInPage = async (expression: string): Promise<any> => {
-      const resp = await cdp!.send("Runtime.evaluate", {
-        expression,
-        returnByValue: true,
-        awaitPromise: true,
-      }, sessionId);
-      return resp.result?.result?.value;
-    };
-
-    const navigate = (url: string) => cdp!.send("Page.navigate", { url }, sessionId);
-
-    await navigate(`${base}/login`);
-    await delay(1200);
-    const loginStatus = await evalInPage(`(async () => {
-      const r = await fetch("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ username: ${JSON.stringify(username)}, password: ${JSON.stringify(PASSWORD)} }) });
-      return r.status;
-    })()`);
-    check("manager login 200", loginStatus === 200);
-
-    await navigate(`${base}/territory?zones=1`);
-    await delay(3000);
-    const diag = await evalInPage(`(() => ({
-      url: location.href,
-      text: document.body.innerText.slice(0, 600),
-      buttons: Array.from(document.querySelectorAll("button")).map(b => b.textContent?.trim()).filter(Boolean).slice(0, 15),
-    }))()`);
-    console.error("DIAG:", JSON.stringify(diag, null, 2));
-    await waitFor("zone card", async () =>
-      (await evalInPage(`document.body.innerText.includes(${JSON.stringify(zoneName)})`)) === true);
-
-    const hasDraw = await evalInPage(`(() => {
-      const headings = Array.from(document.querySelectorAll("h1,h2,h3"));
-      const h = headings.find(el => el.textContent?.trim() === ${JSON.stringify(zoneName)});
-      if (!h) return false;
-      let node = h;
-      while (node && !(node instanceof HTMLButtonElement ? false : Array.from(node.querySelectorAll("button")).some(b => b.textContent?.includes("Draw boundary")))) node = node.parentElement;
-      return !!node;
-    })()`);
-    check("Draw boundary button present", hasDraw === true);
-
-    // Click OUR zone's Draw boundary button (the page lists every zone; the
-    // first button may belong to a campaign-scoped zone we must not touch).
-    const opened = await evalInPage(`(() => {
-      const headings = Array.from(document.querySelectorAll("h1,h2,h3"));
-      const h = headings.find(el => el.textContent?.trim() === ${JSON.stringify(zoneName)});
-      if (!h) return false;
-      let node = h;
-      while (node && !Array.from(node.querySelectorAll("button")).some(b => b.textContent?.includes("Draw boundary"))) node = node.parentElement;
-      if (!node) return false;
-      const btn = Array.from(node.querySelectorAll("button")).find(b => b.textContent?.includes("Draw boundary"));
-      if (!btn) return false;
-      btn.click();
-      return true;
-    })()`);
-    check("planner opened", opened === true);
-
-    await waitFor("editor overlay", async () =>
-      (await evalInPage(`!!document.querySelector('[data-testid="zone-planner-counter"]')`)) === true);
-    // Let the planner's smooth auto-scroll and 600ms fitBounds settle before
-    // measuring canvas coordinates for synthetic clicks.
-    await delay(1500);
-
-    const counterText = await evalInPage(`document.querySelector('[data-testid="zone-planner-counter"]')?.textContent ?? ""`);
-    check("live counter element renders", typeof counterText === "string" && counterText.length > 0);
-
-    const canvasOk = await evalInPage(`!!document.querySelector("canvas")`);
-    check("map canvas present", canvasOk === true);
-
-    // TerraDraw injects its own layers/sources into maplibre; verify the
-    // zone-boundaries source exists on the manager map (added by Slice 2b UI).
-    // (Sources are internal to maplibre; indirect check via no console errors.)
-    const saveBtnState = await evalInPage(`(() => {
-      const btns = Array.from(document.querySelectorAll("button"));
-      const save = btns.find(b => b.textContent?.includes("Save boundary"));
-      return save ? { disabled: save.disabled } : null;
-    })()`);
-    check("Save boundary button present (disabled until polygon drawn)", saveBtnState != null && saveBtnState.disabled === true);
-
-    // ---- S61: actually DRAW a polygon with synthesized CDP mouse events ----
-    // TerraDraw (maplibre adapter) listens for pointer events on the map
-    // canvas; Input.dispatchMouseEvent produces the same DOM events as a real
-    // user. Four clicks: three corners, fourth on the closing point to finish.
-    const canvasGeom = await evalInPage(`(() => {
-      // Prefer the planner's own map (exposed via the __zonePlanner probe);
-      // the territory page can host more than one maplibre canvas.
-      const zp = window.__zonePlanner;
-      const c = (zp && zp.map ? zp.map.getCanvas() : null) || document.querySelector(".maplibregl-canvas");
-      if (!c) return null;
-      const r = c.getBoundingClientRect();
-      return { x: r.x, y: r.y, width: r.width, height: r.height };
-    })()`);
-    check("map canvas geometry available", canvasGeom != null);
-    if (canvasGeom) {
-      // Draw with the DEFAULT tool (freehand press-drag-release): press, drag
-      // a rough circle, release — release auto-closes the ring and fires
-      // finish. This mirrors the real touch/trackpad gesture end to end.
-      const cx = canvasGeom.x + canvasGeom.width / 2;
-      const cy = canvasGeom.y + canvasGeom.height / 2;
-      const radius = Math.min(canvasGeom.width, canvasGeom.height) * 0.22;
-
-      await cdp!.send("Input.dispatchMouseEvent", { type: "mousePressed", x: cx - radius, y: cy, button: "left", buttons: 1, clickCount: 1 }, sessionId);
-      for (let step = 0; step <= 24; step++) {
-        const angle = Math.PI * 2 * (step / 24);
-        await cdp!.send("Input.dispatchMouseEvent", {
-          type: "mouseMoved",
-          x: cx + Math.cos(angle) * radius,
-          y: cy + Math.sin(angle) * radius * 0.9,
-          button: "left",
-          buttons: 1,
-        }, sessionId);
-        await delay(40);
+    const client = await pool.connect();
+    try {
+      const { rows: userRows } = await client.query(
+        `INSERT INTO users (username, first_name, last_name, role, password_hash, must_reset)
+         VALUES ($1, 'Planner', $2, 'manager', $3, false) RETURNING id`,
+        [username, TAG, hashPassword(PASSWORD)],
+      );
+      userId = userRows[0].id as number;
+      // S70 intentionally stopped implicit login/startup enrollment. The
+      // legacy manager-zone planner is visible only to its explicit Route
+      // Erica owner team, so establish that fixture context explicitly rather
+      // than relying on inheritance or a null-team session.
+      const { rows: foundationRows } = await client.query(
+        `SELECT t.id AS team_id
+         FROM teams t
+         JOIN workspaces w ON w.id = t.workspace_id
+         WHERE w.slug = 'route-erica' AND t.slug = 'route-erica-sales'`,
+      );
+      const foundationRow = foundationRows[0] as {
+        team_id: number;
+      } | undefined;
+      if (foundationRow) {
+        fixtureTeamId = foundationRow.team_id;
+      } else {
+        // Some clean S70 clones intentionally contain no historical owner
+        // fixture. Create it only inside this disposable database; never
+        // create, alter, or use it outside the harness.
+        const { rows: existingWorkspaceRows } = await client.query(
+          `SELECT id FROM workspaces WHERE slug = 'route-erica'`,
+        );
+        if (existingWorkspaceRows.length > 0) {
+          throw new Error("disposable fixture has a partial Route Erica foundation; refusing to alter it");
+        }
+        const { rows: workspaceRows } = await client.query(
+          `INSERT INTO workspaces (name, slug, timezone)
+           VALUES ($1, 'route-erica', 'America/New_York') RETURNING id`,
+          [`S64 controlled Route Erica fixture ${TAG}`],
+        );
+        fixtureWorkspaceId = workspaceRows[0].id as number;
+        const { rows: teamRows } = await client.query(
+          `INSERT INTO teams (workspace_id, name, slug, leader_user_id, status)
+           VALUES ($1, $2, 'route-erica-sales', $3, 'active') RETURNING id`,
+          [fixtureWorkspaceId, `S64 controlled Route Erica team ${TAG}`, userId],
+        );
+        fixtureTeamId = teamRows[0].id as number;
+        createdLegacyFixture = true;
       }
-      await cdp!.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: cx + radius, y: cy, button: "left", buttons: 0, clickCount: 1 }, sessionId);
-      await delay(600);
-
-      // The counter is debounced (400ms) + one API roundtrip; poll for it to
-      // move off the placeholder instead of sampling once.
-      const counterFinal = await waitFor("counter update", async () => {
-        const text = await evalInPage(`document.querySelector('[data-testid="zone-planner-counter"]')?.textContent ?? ""`);
-        return /neighborhood/.test(text ?? "");
-      }, 6_000).then(() => true).catch(() => false);
-
-      const drawDiag = await evalInPage(`(() => {
-        const save = Array.from(document.querySelectorAll("button")).find(b => b.textContent?.includes("Save boundary"));
-        const zp = window.__zonePlanner;
-        return {
-          saveDisabled: save ? save.disabled : null,
-          counter: document.querySelector('[data-testid="zone-planner-counter"]')?.textContent ?? "",
-          probe: zp ? { mode: zp.draw.getMode(), state: zp.draw.getModeState(), coords: (zp.draw.getSnapshot()[0]?.geometry?.coordinates?.[0] ?? []).length } : null,
-        };
-      })()`);
-      console.error("DRAW DIAG:", JSON.stringify(drawDiag));
-      check("Save boundary enabled after drawing polygon", drawDiag.saveDisabled === false);
-      check("live counter updated after draw", counterFinal && /neighborhood/.test(drawDiag.counter ?? ""));
-
-      // Save round-trip: PATCH succeeds and the response carries the ring.
-      const saved = await evalInPage(`(async () => {
-        const save = Array.from(document.querySelectorAll("button")).find(b => b.textContent?.includes("Save boundary"));
-        if (!save || save.disabled) return { clicked: false };
-        save.click();
-        // wait for planner to close (parent unmounts on save) or 10s
-        for (let i = 0; i < 50; i++) {
-          await new Promise(r => setTimeout(r, 200));
-          if (!document.querySelector('[data-testid="zone-planner-counter"]')) return { clicked: true, closed: true };
-        }
-        return {
-          clicked: true, closed: false,
-          saveError: document.querySelector(".text-red-600")?.textContent ?? null,
-          counter: document.querySelector('[data-testid="zone-planner-counter"]')?.textContent ?? null,
-        };
-      })()`);
-      console.error("SAVE DIAG:", JSON.stringify(saved));
-      check("Save boundary clicked and planner closed", saved?.clicked === true && saved?.closed === true);
-
-      // Confirm the ring persisted in the DB (zone row updated by PATCH).
-      const dbCheck = await (async () => {
-        const c = await pool.connect();
-        try {
-          const r = await c.query(`SELECT jsonb_array_length(boundary) AS pts FROM zones WHERE id = $1`, [zoneId]);
-          return { pts: r.rows[0]?.pts ?? null };
-        } finally {
-          c.release();
-        }
-      })();
-      check("saved boundary persisted (points >= 3)", Number(dbCheck.pts) >= 3);
+      const { rows: membershipRows } = await client.query(
+        `INSERT INTO team_memberships (team_id, user_id, role, status, status_reason)
+         VALUES ($1, $2, $3, 'active', 'Explicit S64 isolated fixture onboarding')
+         RETURNING id`,
+        [fixtureTeamId, userId, createdLegacyFixture ? 'leader' : 'manager'],
+      );
+      await client.query(
+        `INSERT INTO team_member_status_events (team_membership_id, from_status, to_status, reason, changed_by_user_id)
+         VALUES ($1, NULL, 'active', 'Explicit S64 isolated fixture onboarding', NULL)`,
+        [membershipRows[0].id],
+      );
+      const { rows: zoneRows } = await client.query(
+        `INSERT INTO zones (name, color, planning_scope_key, status, sort_order, created_by_user_id)
+         VALUES ($1, '#7c3aed', $2, 'active', 991, $3) RETURNING id`,
+        [zoneName, `s64-${TAG}`, userId],
+      );
+      zoneId = zoneRows[0].id as number;
+    } finally {
+      client.release();
     }
 
-    console.log(results.map(([n, ok]) => `${ok ? "PASS" : "FAIL"} ${n}`).join("\n"));
+    const port = await freePort();
+    const base = `http://${HOST}:${port}`;
+    api = spawn("node", ["artifacts/api-server/dist/index.mjs"], {
+      cwd: ROOT,
+      env: { ...process.env, PORT: String(port), DATABASE_URL: dbUrl, SESSION_SECRET: "s64-local-test-only-session-secret" },
+      stdio: ["ignore", "ignore", "ignore"],
+    });
+    await waitFor("local API health", async () => {
+      try {
+        const response = await fetch(`${base}/api/health`);
+        return response.status !== 0;
+      } catch {
+        return false;
+      }
+    });
+
+    browser = await chromium.launch({
+      executablePath: "/usr/bin/google-chrome",
+      headless: true,
+      args: [
+        "--no-sandbox",
+        "--disable-gpu",
+        "--enable-unsafe-swiftshader",
+        "--use-angle=swiftshader",
+      ],
+    });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    const pageErrors: string[] = [];
+    const apiFailures: Array<{ method: string; path: string; status: number }> = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error") pageErrors.push(message.text());
+    });
+    page.on("response", (response) => {
+      if (response.status() < 400) return;
+      try {
+        const url = new URL(response.url());
+        if (url.hostname === HOST && url.pathname.startsWith("/api/")) {
+          apiFailures.push({ method: response.request().method(), path: url.pathname, status: response.status() });
+        }
+      } catch {
+        // Non-HTTP/devtools URLs are outside this local API diagnostic.
+      }
+    });
+
+    await page.goto(`${base}/login`, { waitUntil: "domcontentloaded" });
+    const loginStatus = await page.evaluate(async ({ username, password }) => {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      return response.status;
+    }, { username, password: PASSWORD });
+    check("manager login 200", loginStatus === 200);
+
+    await page.goto(`${base}/territory?zones=1`, { waitUntil: "domcontentloaded" });
+    await page.getByText(zoneName, { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+    check("Territory and synthetic zone card render", true);
+
+    const allDrawButtons = page.getByRole("button", { name: "Draw boundary", exact: true });
+    const syntheticDrawButtonIndex = await allDrawButtons.evaluateAll((buttons, expectedZoneName) => buttons.findIndex((button) =>
+      button.parentElement?.parentElement?.textContent?.includes(expectedZoneName) === true,
+    ), zoneName);
+    const drawButtonPresent = syntheticDrawButtonIndex >= 0;
+    check("Draw boundary button present", drawButtonPresent);
+    if (!drawButtonPresent) throw new Error("synthetic zone Draw boundary button not found");
+    const drawButton = allDrawButtons.nth(syntheticDrawButtonIndex);
+    // Locator.click performs Playwright's normal user-like scrolling and
+    // pointer click; this avoids a coordinate click on an off-screen card.
+    await drawButton.click();
+
+    await page.locator('[data-testid="zone-planner-counter"]').waitFor({ state: "visible", timeout: 15_000 });
+    // Opening the planner smoothly scrolls its map section into view. Do not
+    // measure or send pointer actions while that user-visible transition moves.
+    await delay(1_500);
+    check("planner opens", true);
+    const saveButton = page.getByRole("button", { name: "Save boundary", exact: true });
+    check("Save boundary initially disabled", await saveButton.isDisabled());
+
+    const canvas = page.locator("canvas.maplibregl-canvas").first();
+    await canvas.waitFor({ state: "visible", timeout: 15_000 });
+    const canvasBox = await canvas.boundingBox();
+    check("map canvas present", canvasBox != null && canvasBox.width > 0 && canvasBox.height > 0);
+    if (!canvasBox) throw new Error("planner map canvas geometry unavailable");
+
+    // Genuine Playwright pointer actions: the trace begins and ends on the map
+    // canvas. This is intentionally not a DOM click, CDP command, TerraDraw
+    // store write, or callback invocation.
+    const cx = canvasBox.x + canvasBox.width * 0.50;
+    const cy = canvasBox.y + canvasBox.height * 0.62;
+    const radius = Math.min(canvasBox.width, canvasBox.height) * 0.18;
+    await page.mouse.move(cx - radius, cy);
+    await page.mouse.down();
+    for (let step = 0; step <= 32; step += 1) {
+      const angle = Math.PI * 2 * (step / 32);
+      await page.mouse.move(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius * 0.82, { steps: 2 });
+      await delay(25);
+    }
+    await page.mouse.up();
+
+    const traceCompleted = await waitFor("normal draw completion enables Save boundary", async () =>
+      await saveButton.count() === 1 && !(await saveButton.isDisabled()),
+    10_000).then(() => true).catch(() => false);
+    const traceDiagnostic = await page.evaluate(`(() => ({
+      path: location.pathname,
+      plannerOpen: document.querySelector('[data-testid="zone-planner-counter"]') != null,
+      buttons: Array.from(document.querySelectorAll("button")).map((button) => ({ text: button.textContent?.trim(), disabled: button.disabled })),
+    }))()`) as Record<string, unknown>;
+    const browserFailureSummary = {
+      apiFailures,
+      terraDrawCleanupError: pageErrors.some((error) => error.includes("getSource"))
+        ? "TerraDraw/MapLibre cleanup called getSource on undefined after the pointer trace"
+        : null,
+    };
+    console.error("S64 pointer trace diagnostic:", JSON.stringify({ ...traceDiagnostic, browserFailureSummary }));
+    check("real browser pointer trace completes a non-degenerate polygon", traceCompleted);
+    check("Save boundary enabled after pointer trace", await saveButton.count() === 1 && !(await saveButton.isDisabled()));
+    if (!traceCompleted) throw new Error("Playwright pointer trace did not complete through the normal UI path");
+
+    const counter = page.locator('[data-testid="zone-planner-counter"]');
+    const counterUpdated = await waitFor("preview counter update", async () => /neighborhood/.test(await counter.textContent() ?? ""), 10_000)
+      .then(() => true)
+      .catch(() => false);
+    check("preview counter updates after pointer trace", counterUpdated);
+
+    if (await saveButton.isDisabled()) throw new Error("pointer trace did not produce a savable boundary");
+    await clickCenter(page, 'button:has-text("Save boundary")', "Save boundary");
+    const plannerClosed = await page.locator('[data-testid="zone-planner-counter"]').waitFor({ state: "detached", timeout: 10_000 })
+      .then(() => true)
+      .catch(() => false);
+    check("Save closes the planner", plannerClosed);
+
+    const boundaryPoints = await (async () => {
+      const client = await pool.connect();
+      try {
+        const result = await client.query(`SELECT jsonb_array_length(boundary) AS points FROM zones WHERE id = $1`, [zoneId]);
+        return Number(result.rows[0]?.points ?? 0);
+      } finally {
+        client.release();
+      }
+    })();
+    check("zone boundary persisted with at least three points", boundaryPoints >= 3);
   } finally {
-    cdp?.close();
-    await stopProcess(chrome);
+    await browser?.close();
     await stopProcess(api);
-    await rm(userDataDir, { recursive: true, force: true });
-    const c2 = await pool.connect();
-    // login backfills team_memberships + campaign membership; remove ours first
-    await c2.query(`DELETE FROM blitz_campaign_members WHERE team_membership_id IN (SELECT id FROM team_memberships WHERE user_id = $1)`, [userId]);
-    await c2.query(`DELETE FROM team_member_status_events WHERE team_membership_id IN (SELECT id FROM team_memberships WHERE user_id = $1)`, [userId]);
-    await c2.query(`DELETE FROM team_memberships WHERE user_id = $1`, [userId]);
-    await c2.query(`DELETE FROM zones WHERE id = $1`, [zoneId]);
-    await c2.query(`DELETE FROM users WHERE id = $1`, [userId]);
-    // sweep leftovers from any previously failed run
-    await c2.query(`DELETE FROM blitz_campaign_members WHERE team_membership_id IN (SELECT tm.id FROM team_memberships tm JOIN users u ON u.id = tm.user_id WHERE u.username LIKE 'Planner Manager S64%')`);
-    await c2.query(`DELETE FROM team_member_status_events WHERE team_membership_id IN (SELECT tm.id FROM team_memberships tm JOIN users u ON u.id = tm.user_id WHERE u.username LIKE 'Planner Manager S64%')`);
-    await c2.query(`DELETE FROM team_memberships tm USING users u WHERE u.id = tm.user_id AND u.username LIKE 'Planner Manager S64%'`);
-    await c2.query(`DELETE FROM zones WHERE name LIKE 'Planner Zone S64%'`);
-    await c2.query(`DELETE FROM users WHERE username LIKE 'Planner Manager S64%'`);
-    c2.release();
+    if (userId != null || zoneId != null) {
+      const client = await pool.connect();
+      try {
+        if (userId != null) {
+          await client.query(`DELETE FROM blitz_campaign_members WHERE team_membership_id IN (SELECT id FROM team_memberships WHERE user_id = $1)`, [userId]);
+          await client.query(`DELETE FROM team_member_status_events WHERE team_membership_id IN (SELECT id FROM team_memberships WHERE user_id = $1)`, [userId]);
+          await client.query(`DELETE FROM team_memberships WHERE user_id = $1`, [userId]);
+        }
+        if (zoneId != null) await client.query(`DELETE FROM zones WHERE id = $1`, [zoneId]);
+        if (userId != null) await client.query(`DELETE FROM users WHERE id = $1`, [userId]);
+        if (createdLegacyFixture && fixtureTeamId != null) {
+          await client.query(`DELETE FROM teams WHERE id = $1`, [fixtureTeamId]);
+        }
+        if (createdLegacyFixture && fixtureWorkspaceId != null) {
+          await client.query(`DELETE FROM workspaces WHERE id = $1`, [fixtureWorkspaceId]);
+        }
+
+        const cleanup = await client.query(
+          `SELECT
+             (SELECT count(*) FROM users WHERE id = $1) AS users,
+             (SELECT count(*) FROM zones WHERE id = $2) AS zones,
+             (SELECT count(*) FROM team_memberships WHERE user_id = $1) AS memberships,
+             (SELECT count(*) FROM team_member_status_events WHERE team_membership_id IN (SELECT id FROM team_memberships WHERE user_id = $1)) AS status_events,
+             (SELECT count(*) FROM teams WHERE id = $3) AS fixture_team,
+             (SELECT count(*) FROM workspaces WHERE id = $4) AS fixture_workspace`,
+          [
+            userId,
+            zoneId,
+            createdLegacyFixture ? fixtureTeamId : null,
+            createdLegacyFixture ? fixtureWorkspaceId : null,
+          ],
+        );
+        const row = cleanup.rows[0] as Record<string, string>;
+        const cleaned = Object.values(row).every((value) => Number(value) === 0);
+        check("synthetic cleanup read-back removes user, zone, and dependent memberships/rows", cleaned);
+      } finally {
+        client.release();
+      }
+    }
     await pool.end();
+    console.log(results.map(([name, ok]) => `${ok ? "PASS" : "FAIL"} ${name}`).join("\n"));
   }
 }
 
-import { join } from "node:path";
-void join;
-main().catch((error) => { console.error("S64 FAILED:", error); process.exit(1); });
+main().catch((error) => {
+  console.error("S64 FAILED:", error instanceof Error ? error.message : error);
+  process.exitCode = 1;
+});

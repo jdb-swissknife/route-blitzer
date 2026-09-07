@@ -17,7 +17,7 @@ import {
 } from "@workspace/db";
 import { zonesTable, zoneNeighborhoodsTable } from "../../../../lib/db/src/schema/zones";
 import { canSeeAllReps, requireManager } from "../middlewares/local-auth";
-import { campaignBelongsToTeam, visibleNeighborhoodIdsForTeam } from "../lib/team-scoping";
+import { campaignBelongsToTeam, legacyDataVisibleToTeam, neighborhoodScopeCondition, visibleNeighborhoodIdsForTeam } from "../lib/team-scoping";
 
 // Guards a legacy (campaign-null) zone write: the zone must exist AND, when it
 // is campaign-scoped, belong to the session team's campaign. Campaign-scoped
@@ -42,6 +42,9 @@ async function requireTeamWritableLegacyZone(
       error: "Campaign-scoped zones must be changed through the campaign zone endpoint",
       code: "CAMPAIGN_ZONE_SCOPE_REQUIRED",
     };
+  }
+  if (teamId && !(await legacyDataVisibleToTeam(teamId))) {
+    return { ok: false, status: 404, error: "Zone not found" };
   }
   return { ok: true, blitzCampaignId: null };
 }
@@ -675,12 +678,14 @@ router.delete("/manager/users/:id", requireManager, async (req: Request, res: Re
 // ---------------------------------------------------------------------------
 
 router.get("/manager/territory", requireManager, async (req: Request, res: Response): Promise<void> => {
-  // Multi-team scoping: exclude neighborhoods claimed exclusively by another
-  // team's campaign (team's own targets + untargeted legacy pool stay visible).
   const scope = await visibleNeighborhoodIdsForTeam(req.teamId);
+  if (scope.scoped && scope.includeIds?.length === 0 && !scope.excludeIds) {
+    res.json({ neighborhoods: [] });
+    return;
+  }
   const neighborhoods = await buildManagerTerritoryRows(
-    scope.scoped && scope.excludeIds?.length ? scope.excludeIds : undefined,
-    scope.scoped ? "exclude" : undefined,
+    scope.scoped ? (scope.excludeIds ?? scope.includeIds) : undefined,
+    scope.excludeIds ? "exclude" : "include",
   );
   res.json({ neighborhoods });
 });
@@ -782,7 +787,11 @@ router.patch("/manager/zones/:id/boundary", requireManager, async (req: Request,
   // revokes all memberships.
   let derivedNeighborhoodIds: number[] = [];
   if (boundary !== null) {
-    const neighborhoods = await getNeighborhoodsWithHullsForScope(undefined);
+    if (!req.teamId) {
+      res.status(403).json({ error: "Canonical team membership is required" });
+      return;
+    }
+    const neighborhoods = await getNeighborhoodsWithHullsForScope(undefined, req.teamId);
     derivedNeighborhoodIds = neighborhoods
       .filter((nb) => deriveMembership(boundary as Ring, nb))
       .map((nb) => nb.id);
@@ -836,7 +845,11 @@ router.post("/manager/zones/boundary-preview", requireManager, async (req: Reque
   }
   const ring = boundary as Ring;
 
-  const neighborhoods = await getNeighborhoodsWithHullsForScope(planningScopeKey);
+  if (!req.teamId) {
+    res.status(403).json({ error: "Canonical team membership is required" });
+    return;
+  }
+  const neighborhoods = await getNeighborhoodsWithHullsForScope(planningScopeKey, req.teamId);
   const members = neighborhoods.filter((nb) => deriveMembership(ring, nb));
 
   // In-ring door count (S63): count real homes whose coordinates fall inside
@@ -871,7 +884,9 @@ router.post("/manager/zones/boundary-preview", requireManager, async (req: Reque
   });
 });
 
-async function getNeighborhoodsWithHullsForScope(planningScopeKey: string | undefined) {
+async function getNeighborhoodsWithHullsForScope(planningScopeKey: string | undefined, teamId: number) {
+  const scope = await visibleNeighborhoodIdsForTeam(teamId);
+  const scopeCondition = neighborhoodScopeCondition(neighborhoodsTable.id, scope);
   const rows = await db
     .select({
       id: neighborhoodsTable.id,
@@ -880,7 +895,8 @@ async function getNeighborhoodsWithHullsForScope(planningScopeKey: string | unde
       longitude: neighborhoodsTable.longitude,
       scoreBreakdown: neighborhoodsTable.scoreBreakdown,
     })
-    .from(neighborhoodsTable);
+    .from(neighborhoodsTable)
+    .where(scopeCondition);
 
   const hulls = getNeighborhoodHulls(rows.map((r) => ({ id: r.id, name: r.name })));
 

@@ -1,7 +1,6 @@
-import { and, asc, eq, isNull, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import {
   db,
-  invitesTable,
   teamMemberStatusEventsTable,
   teamMembershipsTable,
   teamsTable,
@@ -238,14 +237,23 @@ export async function updateTeamMembershipRole(input: {
   });
 }
 
-// MULTI-TEAM GUARD (S66, 2026-09-02): this backfill sweeps EVERY user in the
-// database into team 1 (route-erica-sales) and runs from index.ts on every
-// boot. It must NOT run once a second team exists — any user belonging to
-// team 2 would be silently re-enrolled into team 1 on the next restart.
-// A real multi-team onboarding backfill is next-session work; until then
-// this function is single-team-only by design. Tracked in
-// .hermes/multi-team-audit-2026-09-02.md.
-export async function backfillRouteEricaTeam() {
+/**
+ * Owner-controlled, one-time legacy bootstrap. It intentionally accepts the
+ * exact legacy user IDs to migrate and never enumerates users or rewrites
+ * unassigned invites. An empty member list may establish only the historical
+ * workspace/team shell; it creates no memberships. It is not a startup operation.
+ */
+export async function bootstrapLegacyRouteEricaTeam(input: {
+  members: Array<{ userId: number; role: TeamMembershipRole; status?: TeamMembershipStatus }>;
+}) {
+  const memberIds = input.members.map((member) => member.userId);
+  if (memberIds.some((userId) => !Number.isInteger(userId) || userId <= 0) || new Set(memberIds).size !== memberIds.length) {
+    throw new Error("Legacy bootstrap members must contain unique positive user IDs");
+  }
+  if (input.members.filter((member) => member.role === "leader").length > 1) {
+    throw new Error("Legacy bootstrap may name at most one leader");
+  }
+
   return db.transaction(async (tx) => {
     const workspaceSlug = "route-erica";
     const teamSlug = "route-erica-sales";
@@ -274,14 +282,9 @@ export async function backfillRouteEricaTeam() {
       .from(teamsTable)
       .where(and(eq(teamsTable.workspaceId, workspace.id), eq(teamsTable.slug, teamSlug)))
       .limit(1);
-    const users = await tx.select().from(usersTable).orderBy(asc(usersTable.id));
-    const existingLeader = existingTeam?.leaderUserId
-      ? users.find((user) => user.id === existingTeam.leaderUserId && !user.deactivatedAt)
-      : null;
-    const leader = existingLeader
-      ?? users.find((user) => !user.deactivatedAt && ilikeMatch(user.username, "erica"))
-      ?? users.find((user) => !user.deactivatedAt && user.role === "manager")
-      ?? null;
+    const users = await tx.select().from(usersTable).where(inArray(usersTable.id, memberIds));
+    if (users.length !== memberIds.length) throw new Error("One or more explicit legacy users do not exist");
+    const leaderUserId = input.members.find((member) => member.role === "leader")?.userId ?? null;
 
     const [team] = existingTeam
       ? [existingTeam]
@@ -291,35 +294,37 @@ export async function backfillRouteEricaTeam() {
             workspaceId: workspace.id,
             name: "Route Erica Sales Team",
             slug: teamSlug,
-            leaderUserId: leader?.id ?? null,
+            leaderUserId,
             status: "active",
           })
           .returning();
 
-    if (team.leaderUserId === null && leader) {
-      await tx.update(teamsTable).set({ leaderUserId: leader.id, updatedAt: new Date() }).where(eq(teamsTable.id, team.id));
+    if (team.leaderUserId !== null && leaderUserId !== null && team.leaderUserId !== leaderUserId) {
+      throw new Error("Route Erica team already has a different leader; refusing to mutate it");
     }
-
-    await tx
-      .update(invitesTable)
-      .set({ teamId: team.id })
-      .where(isNull(invitesTable.teamId));
 
     let membershipsCreated = 0;
     let statusEventsCreated = 0;
-    for (const user of users) {
-      const status: TeamMembershipStatus = user.deactivatedAt ? "deactivated" : "active";
-      const role: TeamMembershipRole = user.id === leader?.id
-        ? "leader"
-        : user.role === "manager"
-          ? "manager"
-          : "rep";
+    for (const member of input.members) {
+      const user = users.find((candidate) => candidate.id === member.userId)!;
+      const status: TeamMembershipStatus = member.status ?? (user.deactivatedAt ? "deactivated" : "active");
+      const existingMembership = await tx
+        .select()
+        .from(teamMembershipsTable)
+        .where(and(eq(teamMembershipsTable.teamId, team.id), eq(teamMembershipsTable.userId, user.id)))
+        .limit(1);
+      if (existingMembership[0]) {
+        if (existingMembership[0].role !== member.role || existingMembership[0].status !== status) {
+          throw new Error("Existing legacy membership conflicts with the explicit bootstrap request");
+        }
+        continue;
+      }
       const [membership] = await tx
         .insert(teamMembershipsTable)
         .values({
           teamId: team.id,
           userId: user.id,
-          role,
+          role: member.role,
           status,
           hiredAt: user.createdAt,
           statusChangedAt: user.deactivatedAt ?? user.createdAt,
@@ -346,13 +351,9 @@ export async function backfillRouteEricaTeam() {
     return {
       workspaceId: workspace.id,
       teamId: team.id,
-      leaderUserId: leader?.id ?? null,
+      leaderUserId: team.leaderUserId ?? leaderUserId,
       membershipsCreated,
       statusEventsCreated,
     };
   });
-}
-
-function ilikeMatch(value: string, needle: string): boolean {
-  return value.toLocaleLowerCase().includes(needle.toLocaleLowerCase());
 }
