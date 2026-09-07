@@ -119,7 +119,6 @@ interface InviteModalProps {
   open: boolean;
   onClose: () => void;
   onInviteCreated: () => void;
-  activeManagerCount: number;
 }
 
 interface InviteResult {
@@ -131,7 +130,7 @@ interface InviteResult {
   expiresAt: string;
 }
 
-function InviteModal({ open, onClose, onInviteCreated, activeManagerCount }: InviteModalProps) {
+function InviteModal({ open, onClose, onInviteCreated }: InviteModalProps) {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
@@ -139,8 +138,6 @@ function InviteModal({ open, onClose, onInviteCreated, activeManagerCount }: Inv
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<InviteResult | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const atManagerCap = activeManagerCount >= 2;
 
   // Reset form when modal opens/closes
   useEffect(() => {
@@ -152,11 +149,6 @@ function InviteModal({ open, onClose, onInviteCreated, activeManagerCount }: Inv
       setError(null);
       setResult(null);
       setIsSubmitting(false);
-    } else {
-      // When modal opens, reset role to rep if manager cap is hit
-      if (atManagerCap && role === "manager") {
-        setRole("rep");
-      }
     }
   }, [open]);
 
@@ -176,12 +168,7 @@ function InviteModal({ open, onClose, onInviteCreated, activeManagerCount }: Inv
       onInviteCreated();
     } catch (err) {
       if (err instanceof Error) {
-        // Surface 409 from backend (manager cap)
-        if (err.message.includes("409") || err.message.toLowerCase().includes("maximum 2 managers")) {
-          setError("Maximum 2 managers. Deactivate an existing manager first.");
-        } else {
-          setError(err.message);
-        }
+        setError(err.message);
       } else {
         setError("Failed to create invite");
       }
@@ -335,20 +322,10 @@ function InviteModal({ open, onClose, onInviteCreated, activeManagerCount }: Inv
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="rep">Rep</SelectItem>
-                  <SelectItem
-                    value="manager"
-                    disabled={atManagerCap}
-                    className={atManagerCap ? "text-slate-400" : ""}
-                  >
-                    Manager{atManagerCap ? " (cap reached)" : ""}
-                  </SelectItem>
+                  <SelectItem value="manager">Manager</SelectItem>
                 </SelectContent>
               </Select>
-              {atManagerCap && role === "rep" && (
-                <p className="text-xs text-amber-600 mt-1">
-                  2 managers active. Deactivate one to invite another manager.
-                </p>
-              )}
+
             </div>
 
             <DialogFooter>
@@ -384,7 +361,6 @@ function TeamSection({ currentUserId }: { currentUserId: number }) {
 
   const users: TeamUser[] = data?.users ?? [];
   const invites: PendingInvite[] = data?.pendingInvites ?? [];
-  const activeManagerCount = users.filter((u) => !u.deactivatedAt && u.role === "manager").length;
 
   // Revalidate manager summary when team changes (rep filter dropdown reflects active reps)
   useEffect(() => {
@@ -743,7 +719,6 @@ function TeamSection({ currentUserId }: { currentUserId: number }) {
         open={inviteModalOpen}
         onClose={() => setInviteModalOpen(false)}
         onInviteCreated={() => void qc.invalidateQueries({ queryKey: ["team-data"] })}
-        activeManagerCount={activeManagerCount}
       />
     </div>
   );

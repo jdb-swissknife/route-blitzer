@@ -43,6 +43,7 @@ d("Pulsia Field integrated first-shift acceptance", () => {
   let neighborhoodId = 0;
   let homeId = 0;
   let firstVisitId = 0;
+  let mediaId = 0;
   let appointmentId = 0;
   let returnVisitId = 0;
   let alertId = 0;
@@ -258,6 +259,18 @@ d("Pulsia Field integrated first-shift acceptance", () => {
     assert.ok(firstVisitId > 0);
     assert.equal(Number((firstVisit.body as JsonRecord)?.repUserId), setterUserId);
 
+    const media = await request(`/api/visits/${firstVisitId}/media`, "POST", setter.cookie!, {
+      type: "audio",
+      url: `synthetic://pulsia-field/${tag}/voice-note.webm`,
+      filename: "synthetic-voice-note.webm",
+      caption: "Synthetic media tenant-isolation fixture.",
+      mimeType: "audio/webm",
+      sizeBytes: 128,
+    });
+    assert.equal(media.status, 201, JSON.stringify(media.body));
+    mediaId = Number((media.body as JsonRecord)?.id);
+    assert.ok(mediaId > 0);
+
     const appointment = await request("/api/appointments", "POST", setter.cookie!, {
       homeVisitId: firstVisitId,
       scheduledAt: new Date(Date.now() + 48 * 3600_000).toISOString(),
@@ -290,11 +303,19 @@ d("Pulsia Field integrated first-shift acceptance", () => {
     const foreignHome = await request(`/api/homes/${homeId}`, "GET", foreignManager.cookie!);
     const foreignVisit = await request(`/api/visits/${firstVisitId}`, "GET", foreignManager.cookie!);
     const foreignAppointment = await request(`/api/appointments/${appointmentId}`, "GET", foreignManager.cookie!);
+    const foreignMedia = await request(`/api/visits/${firstVisitId}/media`, "GET", foreignManager.cookie!);
+    const foreignMediaWrite = await request(`/api/visits/${firstVisitId}/media`, "POST", foreignManager.cookie!, {
+      type: "audio",
+      url: "synthetic://foreign/mutation.webm",
+      filename: "foreign-mutation.webm",
+      mimeType: "audio/webm",
+      sizeBytes: 1,
+    });
     const foreignPatch = await request(`/api/appointments/${appointmentId}`, "PATCH", foreignManager.cookie!, {
       closerUserId: foreignManagerUserId,
       assignmentReason: "Cross-team mutation must fail.",
     });
-    for (const response of [foreignCampaign, foreignHome, foreignVisit, foreignAppointment, foreignPatch]) {
+    for (const response of [foreignCampaign, foreignHome, foreignVisit, foreignAppointment, foreignMedia, foreignMediaWrite, foreignPatch]) {
       assert.equal(response.status, 404, JSON.stringify(response.body));
     }
     const foreignSuggestions = await request("/api/suggestions", "GET", foreignManager.cookie!);
@@ -384,6 +405,7 @@ d("Pulsia Field integrated first-shift acceptance", () => {
       [`%${firstVisitId || 0}%`, `%${returnVisitId || 0}%`],
     );
     if (homeId) await pool.query(`DELETE FROM home_tasks WHERE home_id = $1`, [homeId]);
+    if (mediaId) await pool.query(`DELETE FROM media WHERE id = $1`, [mediaId]);
     if (appointmentId) await pool.query(`DELETE FROM appointments WHERE id = $1`, [appointmentId]);
     if (firstVisitId || returnVisitId) {
       await pool.query(`DELETE FROM home_visits WHERE id = ANY($1::int[])`, [[firstVisitId, returnVisitId].filter(Boolean)]);
@@ -433,7 +455,8 @@ d("Pulsia Field integrated first-shift acceptance", () => {
          (SELECT count(*) FROM homes WHERE id = $6) AS homes,
          (SELECT count(*) FROM home_visits WHERE id = ANY($7::int[])) AS visits,
          (SELECT count(*) FROM appointments WHERE id = $8) AS appointments,
-         (SELECT count(*) FROM agent_suggestions WHERE id = $9) AS alerts`,
+         (SELECT count(*) FROM agent_suggestions WHERE id = $9) AS alerts,
+         (SELECT count(*) FROM media WHERE id = $10) AS media`,
       [
         ids,
         [firstWorkspaceId, foreignWorkspaceId].filter(Boolean),
@@ -444,8 +467,9 @@ d("Pulsia Field integrated first-shift acceptance", () => {
         [firstVisitId, returnVisitId].filter(Boolean),
         appointmentId || null,
         alertId || null,
+        mediaId || null,
       ],
     );
-    assert.deepEqual(Object.values(residue.rows[0]).map(Number), Array(9).fill(0), "synthetic first-shift cleanup must leave zero residue");
+    assert.deepEqual(Object.values(residue.rows[0]).map(Number), Array(10).fill(0), "synthetic first-shift cleanup must leave zero residue");
   });
 });

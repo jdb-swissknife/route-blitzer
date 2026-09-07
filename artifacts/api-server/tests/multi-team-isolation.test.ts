@@ -105,6 +105,12 @@ d("multi-team isolation", () => {
     pool = dbm.pool;
     hashPassword = passwordMod.hashPassword;
 
+    await pool.query(
+      `INSERT INTO products (code, name, category, status)
+       VALUES ('hvac', 'HVAC', 'home_services', 'active')
+       ON CONFLICT (code) DO UPDATE SET status = 'active'`,
+    );
+
     // Workspaces + teams: two fully separate tenants.
     const workspaces = await pool.query(
       `INSERT INTO workspaces (name, slug, state_code) VALUES
@@ -307,6 +313,30 @@ d("multi-team isolation", () => {
     const own = await requestJson(`/api/blitz-campaigns/${campaignAId}`, "GET", managerACookie);
     assert.equal(own.status, 200, "same-team campaign read must stay 200");
     assert.equal(Number(own.body?.campaign?.id ?? own.body?.campaign?.campaign?.id), campaignAId);
+  });
+
+  it("keeps team-role and manager-user surfaces tenant-local and blocks foreign user mutation", async () => {
+    const managerACookie = await login(`Manager A ${TAG}`);
+
+    const roles = await requestJson("/api/auth/team-roles", "GET", managerACookie);
+    assert.equal(roles.status, 200);
+    const roleUserIds: number[] = (roles.body?.users ?? []).map((user: { id: number }) => Number(user.id));
+    assert.ok(roleUserIds.includes(managerAUserId));
+    assert.ok(roleUserIds.includes(repAUserId));
+    assert.ok(!roleUserIds.includes(managerBUserId), "team-role lookup must not disclose a foreign-team account");
+
+    const users = await requestJson("/api/manager/users", "GET", managerACookie);
+    assert.equal(users.status, 200);
+    const managerUserIds: number[] = (users.body?.users ?? []).map((user: { id: number }) => Number(user.id));
+    assert.ok(!managerUserIds.includes(managerBUserId), "manager roster must not disclose a foreign-team account");
+
+    const foreignUpdate = await requestJson(`/api/manager/users/${managerBUserId}`, "PATCH", managerACookie, {
+      firstName: "Cross-team mutation",
+    });
+    assert.equal(foreignUpdate.status, 404, "manager must not mutate a foreign-team account");
+
+    const foreignDelete = await requestJson(`/api/manager/users/${managerBUserId}`, "DELETE", managerACookie);
+    assert.equal(foreignDelete.status, 404, "manager must not deactivate a foreign-team account");
   });
 
   it("hides team B's campaign and legacy zones from manager A's /manager/zones", async () => {

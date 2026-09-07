@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type Response } from "express";
-import { and, asc, desc, eq, gte, isNull, inArray, ne, sql, ilike, or, exists, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, inArray, sql, ilike, or, exists, type SQL } from "drizzle-orm";
 import {
   db,
   homeTasksTable,
@@ -380,18 +380,6 @@ router.post("/manager/invites", requireManager, async (req: Request, res: Respon
     return;
   }
 
-  // Enforce 2-manager cap
-  if (role === "manager") {
-    const [{ count }] = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(usersTable)
-      .where(and(eq(usersTable.role, "manager"), isNull(usersTable.deactivatedAt)));
-    if (count >= 2) {
-      res.status(409).json({ error: "Maximum 2 managers. Deactivate an existing manager first." });
-      return;
-    }
-  }
-
   const username = await resolveAvailableUsername(`${firstName} ${lastName}`);
   const token = generateToken();
   const shortCode = generateShortCode();
@@ -521,6 +509,21 @@ router.patch("/manager/users/:id", requireManager, async (req: Request, res: Res
     return;
   }
 
+  if (!req.teamId) {
+    res.status(409).json({ error: "Canonical team context is required" });
+    return;
+  }
+
+  const [targetMembership] = await db
+    .select({ id: teamMembershipsTable.id })
+    .from(teamMembershipsTable)
+    .where(and(eq(teamMembershipsTable.teamId, req.teamId), eq(teamMembershipsTable.userId, userId)))
+    .limit(1);
+  if (!targetMembership) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+
   const [existing] = await db
     .select()
     .from(usersTable)
@@ -559,34 +562,6 @@ router.patch("/manager/users/:id", requireManager, async (req: Request, res: Res
     if (body.role !== "manager" && body.role !== "rep") {
       res.status(400).json({ error: "role must be 'manager' or 'rep'" });
       return;
-    }
-    if (body.role === "manager") {
-      // Enforce 2-manager cap. The DB hasn't been updated yet, so if the
-      // existing user is already a manager we must count them (they stay a
-      // manager unless being deactivated at the same time).
-      // Subtract 1 for the user being changed if they ARE already a manager.
-      const isAlreadyManager = existing.role === "manager";
-      const alsoDeactivating = body.deactivated === true;
-      const [{ count }] = await db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(usersTable)
-        .where(
-          isAlreadyManager && !alsoDeactivating
-            ? and(eq(usersTable.role, "manager"), isNull(usersTable.deactivatedAt), ne(usersTable.id, userId))
-            : and(eq(usersTable.role, "manager"), isNull(usersTable.deactivatedAt)),
-        );
-      if (isAlreadyManager && !alsoDeactivating) {
-        // Count the existing user too -- they count as active until this request commits
-        if (count >= 2) {
-          res.status(409).json({ error: "Maximum 2 managers. Deactivate an existing manager first." });
-          return;
-        }
-      } else {
-        if (count >= 2) {
-          res.status(409).json({ error: "Maximum 2 managers. Deactivate an existing manager first." });
-          return;
-        }
-      }
     }
     updates.role = body.role;
   }
@@ -640,6 +615,21 @@ router.delete("/manager/users/:id", requireManager, async (req: Request, res: Re
 
   if (userId === req.userId) {
     res.status(400).json({ error: "Cannot deactivate your own account" });
+    return;
+  }
+
+  if (!req.teamId) {
+    res.status(409).json({ error: "Canonical team context is required" });
+    return;
+  }
+
+  const [targetMembership] = await db
+    .select({ id: teamMembershipsTable.id })
+    .from(teamMembershipsTable)
+    .where(and(eq(teamMembershipsTable.teamId, req.teamId), eq(teamMembershipsTable.userId, userId)))
+    .limit(1);
+  if (!targetMembership) {
+    res.status(404).json({ error: "User not found" });
     return;
   }
 

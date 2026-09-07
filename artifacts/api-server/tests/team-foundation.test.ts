@@ -70,7 +70,7 @@ d("canonical team foundation", () => {
     bootstrapLegacyRouteEricaTeam = teamMembershipsMod.bootstrapLegacyRouteEricaTeam;
 
     for (const [username, firstName, role, deactivated] of [
-      [`Erica Manager ${TAG}`, "Erica", "manager", false],
+      [`John Pilot Manager ${TAG}`, "John", "manager", false],
       [`Active Rep ${TAG}`, "Active", "rep", false],
       [`Paused Rep ${TAG}`, "Paused", "rep", false],
       [`Deactivated Rep ${TAG}`, "Deactivated", "rep", true],
@@ -155,7 +155,7 @@ d("canonical team foundation", () => {
   });
 
   it("exposes the canonical team and roster through membership-scoped APIs", async () => {
-    const managerLogin = await login(`Erica Manager ${TAG}`);
+    const managerLogin = await login(`John Pilot Manager ${TAG}`);
     assert.equal(managerLogin.status, 200);
     assert.ok(managerLogin.cookie);
 
@@ -215,8 +215,83 @@ d("canonical team foundation", () => {
     assert.equal(crossTeam.status, 404, "team IDs outside the session context are not exposed");
   });
 
+  it("onboards three active managers in one team without a global manager cap", async () => {
+    const managerLogin = await login(`John Pilot Manager ${TAG}`);
+    assert.equal(managerLogin.status, 200);
+    assert.ok(managerLogin.cookie);
+
+    const managerCookies = [managerLogin.cookie!];
+    for (const pilotName of ["Skylar", "Thomas"]) {
+      const invite = await requestJson(
+        "/api/manager/invites",
+        "POST",
+        managerLogin.cookie!,
+        {
+          firstName: pilotName,
+          lastName: `Pilot ${TAG}`,
+          email: `${pilotName.toLowerCase()}-${TAG.toLowerCase()}@example.com`,
+          role: "manager",
+        },
+      );
+      assert.equal(invite.status, 200, `${pilotName}'s manager invite must not be blocked by a global account count`);
+      inviteIds.push(Number(invite.body?.inviteId));
+
+      const redeem = await fetch(`${baseUrl}/api/auth/redeem`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ tokenOrCode: invite.body?.token, password }),
+      });
+      assert.equal(redeem.status, 200);
+      assert.ok(redeem.headers.get("set-cookie"));
+      managerCookies.push(redeem.headers.get("set-cookie")!);
+
+      const redeemed = await redeem.json();
+      userIds.push(Number(redeemed.userId));
+    }
+
+    const memberships = await pool.query(
+      `
+        SELECT user_id, role, status
+        FROM team_memberships
+        WHERE team_id = $1 AND user_id = ANY($2::int[])
+      `,
+      [teamId, userIds],
+    );
+    const activeManagerUserIds = memberships.rows
+      .filter((row) => row.role === "manager" && row.status === "active")
+      .map((row) => Number(row.user_id));
+    assert.ok(activeManagerUserIds.includes(managerUserId));
+    assert.equal(activeManagerUserIds.length, 3, "John, Skylar, and Thomas are exactly three active pilot managers");
+
+    for (const cookie of managerCookies) {
+      const me = await requestJson("/api/auth/me", "GET", cookie);
+      assert.equal(me.status, 200);
+      assert.equal(me.body?.role, "manager");
+      assert.ok(["leader", "manager"].includes(String(me.body?.teamMembershipRole)));
+
+      assert.equal((await requestJson("/api/manager/users", "GET", cookie)).status, 200, "manager surface");
+      assert.equal((await requestJson("/api/visits", "GET", cookie)).status, 200, "setter surface");
+      assert.equal((await requestJson("/api/appointments", "GET", cookie)).status, 200, "closer surface");
+    }
+
+    const logout = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: "POST",
+      headers: { cookie: managerCookies[2] },
+    });
+    assert.equal(logout.status, 200);
+    const clearedCookie = logout.headers.get("set-cookie");
+    assert.ok(clearedCookie, "logout must overwrite the browser session cookie");
+    assert.match(clearedCookie, /rb_session=;/i);
+    assert.match(clearedCookie, /Expires=Thu, 01 Jan 1970 00:00:00 GMT/i);
+    assert.equal(
+      (await requestJson("/api/auth/me", "GET", clearedCookie.split(";", 1)[0])).status,
+      401,
+      "the cleared browser cookie is unauthenticated",
+    );
+  });
+
   it("makes paused members read-only, preserves login, and records status history", async () => {
-    const managerLogin = await login(`Erica Manager ${TAG}`);
+    const managerLogin = await login(`John Pilot Manager ${TAG}`);
     assert.equal(managerLogin.status, 200);
     assert.ok(managerLogin.cookie);
 
@@ -258,7 +333,7 @@ d("canonical team foundation", () => {
   });
 
   it("revokes deactivated authentication, supports explicit reactivation, and creates active invite memberships", async () => {
-    const managerLogin = await login(`Erica Manager ${TAG}`);
+    const managerLogin = await login(`John Pilot Manager ${TAG}`);
     assert.equal(managerLogin.status, 200);
     assert.ok(managerLogin.cookie);
 
