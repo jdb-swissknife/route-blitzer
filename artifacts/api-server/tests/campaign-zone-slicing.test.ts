@@ -445,5 +445,23 @@ d("campaign zone home slicing (S67)", () => {
     const forB = await requestJson(`/api/homes?neighborhoodId=${neighborhoodId}&campaignId=${campaignId}`, "GET", repB.cookie!);
     assert.equal(forB.status, 200);
     assert.equal(((forB.body ?? []) as any[]).length, 3);
+
+    // The same unzoned door becomes non-operational on the write path when
+    // the manager switches this active campaign to Exclusive Zones.
+    const exclusive = await requestJson(`/api/blitz-campaigns/${campaignId}/territory-mode`, "PATCH", manager.cookie!, { mode: "exclusive_zones" });
+    assert.equal(exclusive.status, 200, JSON.stringify(exclusive.body));
+    const zoneBHome = await pool.query(
+      `SELECT id, display_address FROM homes WHERE id = ANY($1::int[]) AND display_address LIKE '%B St%' LIMIT 1`,
+      [homeIds],
+    );
+    assert.equal(zoneBHome.rows.length, 1);
+    const blockedVisit = await requestJson("/api/visits", "POST", repB.cookie!, {
+      neighborhoodId,
+      campaignId,
+      homeId: Number(zoneBHome.rows[0].id),
+      streetAddress: String(zoneBHome.rows[0].display_address),
+      outcome: "not_home",
+    });
+    assert.equal(blockedVisit.status, 403, JSON.stringify(blockedVisit.body));
   });
 });

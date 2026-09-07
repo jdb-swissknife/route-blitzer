@@ -9,6 +9,7 @@ import {
   CampaignError,
   createCampaign,
   getCampaignDetail,
+  getCampaignTerritoryMode,
   listCampaignClaims,
   listCampaigns,
   listNeighborhoodClaims,
@@ -16,6 +17,7 @@ import {
   releasePilotCampaign,
   transitionCampaignStatus,
   updateCampaign,
+  updateCampaignTerritoryMode,
   type CampaignContext,
 } from "../lib/blitz-campaigns";
 import {
@@ -102,6 +104,7 @@ const GenerateRouteBody = z.object({
   startLng: z.number().finite().optional(),
 });
 const RouteStatusBody = z.object({ status: z.enum(["planned", "active", "completed"]) });
+const TerritoryModeBody = z.object({ mode: z.enum(["shared_pool", "exclusive_zones"]) });
 
 function contextFromRequest(req: Request): CampaignContext {
   if (!req.workspaceId || !req.teamId || !req.userId || !req.teamMembershipId || !req.teamMembershipRole) {
@@ -196,6 +199,35 @@ router.get("/blitz-campaigns/:id/territory", requireTeamMember, async (req: Requ
   try {
     const territory = await buildCampaignTerritory(contextFromRequest(req), parsed.data.id);
     res.json({ territory });
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+// Slice 1 configuration surface. This stores the policy for Slice 2 and
+// deliberately does not change visibility, zones, homes, or assignments.
+router.get("/blitz-campaigns/:id/territory-mode", requireTeamManager, async (req: Request, res: Response): Promise<void> => {
+  const parsed = IdParams.safeParse(req.params);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Valid campaign id is required", code: "TERRITORY_VISIBILITY_MODE_INVALID" });
+    return;
+  }
+  try {
+    res.json(await getCampaignTerritoryMode(contextFromRequest(req), parsed.data.id));
+  } catch (error) {
+    sendError(res, error);
+  }
+});
+
+router.patch("/blitz-campaigns/:id/territory-mode", requireTeamManager, async (req: Request, res: Response): Promise<void> => {
+  const params = IdParams.safeParse(req.params);
+  const body = TerritoryModeBody.safeParse(req.body);
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: "mode must be shared_pool or exclusive_zones", code: "TERRITORY_VISIBILITY_MODE_INVALID" });
+    return;
+  }
+  try {
+    res.json(await updateCampaignTerritoryMode(contextFromRequest(req), params.data.id, body.data.mode));
   } catch (error) {
     sendError(res, error);
   }

@@ -13,7 +13,7 @@ import {
 import { zoneHomesTable, zoneNeighborhoodsTable, zonesTable } from "../../../../lib/db/src/schema/zones";
 import { getNeighborhoodHulls } from "./parcel-hulls";
 import { parseEstimatedKnocksFromScoreBreakdown, syncZonePrimaryAssignments } from "./zones";
-import { CampaignError, type CampaignContext } from "./blitz-campaigns";
+import { CampaignError, normalizeTerritoryVisibilityMode, type CampaignContext } from "./blitz-campaigns";
 import { isValidRing, pointInRing, ringArea, type Ring } from "./zone-boundary";
 
 const ACTIVE_TARGET_STATUSES = ["eligible", "selected", "completed"] as const;
@@ -841,24 +841,31 @@ export async function getRepZoneHomeIds(campaignId: number, repUserId: number, n
   return rows.map((row) => row.homeId);
 }
 
-/** True when the home is actively sliced into any campaign zone (any owner). */
-export async function isHomeZoneSliced(homeId: number): Promise<boolean> {
-  const [row] = await db
-    .select({ id: zoneHomesTable.id })
-    .from(zoneHomesTable)
-    .where(and(eq(zoneHomesTable.homeId, homeId), isNull(zoneHomesTable.revokedAt)))
-    .limit(1);
-  return row != null;
-}
-
-/** True when repUserId owns an active zone holding an active zone_homes row for the home. */
-export async function repOwnsHomeZone(homeId: number, repUserId: number): Promise<boolean> {
+/** True when the home is actively sliced into a zone in the optional campaign. */
+export async function isHomeZoneSliced(homeId: number, campaignId?: number): Promise<boolean> {
   const [row] = await db
     .select({ id: zoneHomesTable.id })
     .from(zoneHomesTable)
     .innerJoin(zonesTable, eq(zoneHomesTable.zoneId, zonesTable.id))
     .where(and(
       eq(zoneHomesTable.homeId, homeId),
+      campaignId === undefined ? undefined : eq(zoneHomesTable.blitzCampaignId, campaignId),
+      isNull(zoneHomesTable.revokedAt),
+      eq(zonesTable.status, "active"),
+    ))
+    .limit(1);
+  return row != null;
+}
+
+/** True when repUserId owns an active zone holding an active zone_homes row for the home. */
+export async function repOwnsHomeZone(homeId: number, repUserId: number, campaignId?: number): Promise<boolean> {
+  const [row] = await db
+    .select({ id: zoneHomesTable.id })
+    .from(zoneHomesTable)
+    .innerJoin(zonesTable, eq(zoneHomesTable.zoneId, zonesTable.id))
+    .where(and(
+      eq(zoneHomesTable.homeId, homeId),
+      campaignId === undefined ? undefined : eq(zoneHomesTable.blitzCampaignId, campaignId),
       isNull(zoneHomesTable.revokedAt),
       eq(zonesTable.status, "active"),
       eq(zonesTable.ownerRepUserId, repUserId),
@@ -881,6 +888,7 @@ export type RepZoneTintZone = {
 
 export type RepZoneTint = {
   campaignId: number;
+  territoryVisibilityMode: "shared_pool" | "exclusive_zones";
   zones: RepZoneTintZone[];
   /** Zone ids with at least one active sliced home owned by the rep. */
   slicedZoneIds: number[];
@@ -899,16 +907,18 @@ export type RepZoneTint = {
  * S68 rep zone tint payload — everything the rep field map needs to shade
  * "my zone" homes in the zone color at street level, in one fetch.
  *
- * Visibility mirrors the /api/homes S67 scoping rule exactly:
- *   owned-zone homes (zone_homes active → zone active, owner = rep)
- *   + unsliced homes in actively-assigned neighborhoods.
- * Team-scoped and rep-readable-campaign-guarded by the caller.
+ * Visibility mirrors the campaign-aware /api/homes scoping rule:
+ *   Shared Pool: owned-zone homes + unsliced assigned-neighborhood homes.
+ *   Exclusive Zones: owned-zone homes only.
+ * Team-scoped and rep-readable-campaign-guarded.
  *
  * Perf note: Tampa-scale ceiling is ~17.4k homes total; if a rep owns zones
  * covering the whole ZIP this payload approaches the homes-points size
  * (~236ms measured). No tiling needed at this scale.
  */
 export async function getRepZoneTint(context: CampaignContext, campaignId: number): Promise<RepZoneTint> {
+  const campaign = await requireCampaignInContext(campaignId, context);
+  const territoryVisibilityMode = normalizeTerritoryVisibilityMode(campaign.settings?.territoryVisibilityMode);
   const repUserId = context.userId;
 
   // 1. The rep's active zones in this campaign (any owner-less zones are
@@ -980,7 +990,7 @@ export async function getRepZoneTint(context: CampaignContext, campaignId: numbe
   const assignedNeighborhoodIds = [...new Set(assignedRows.map((row) => row.neighborhoodId))];
 
   let unslicedPoints: Array<[number, number]> = [];
-  if (assignedNeighborhoodIds.length > 0) {
+  if (territoryVisibilityMode === "shared_pool" && assignedNeighborhoodIds.length > 0) {
     const unslicedRows = await db
       .select({ longitude: homesTable.longitude, latitude: homesTable.latitude })
       .from(homesTable)
@@ -1002,6 +1012,7 @@ export async function getRepZoneTint(context: CampaignContext, campaignId: numbe
 
   return {
     campaignId,
+    territoryVisibilityMode,
     zones,
     slicedZoneIds: zones.filter((zone) => zone.homeIds.length > 0).map((zone) => zone.zoneId),
     unslicedPoints,

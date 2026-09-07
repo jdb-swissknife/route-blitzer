@@ -12,6 +12,7 @@ import {
 import { canSeeAllReps } from "../middlewares/local-auth";
 import { campaignBelongsToTeam, campaignIdsForTeam, campaignScopeCondition } from "../lib/team-scoping";
 import { requireReadableCampaign } from "../lib/blitz-campaign-territory";
+import { normalizeTerritoryVisibilityMode } from "../lib/blitz-campaigns";
 
 const router: IRouter = Router();
 
@@ -35,6 +36,50 @@ const STATUS_ORDER: Record<string, number> = {
   not_interested: 5,
 };
 
+/**
+ * Slice 2 campaign-specific zone predicate. Shared Pool retains unsliced
+ * assigned homes; Exclusive Zones permits only homes in the rep's owned active
+ * campaign zones. The no-campaign branch preserves legacy behavior.
+ */
+function repZoneVisibility(userId: number, campaignId: number | undefined, mode: "shared_pool" | "exclusive_zones"): SQL {
+  const owned = campaignId === undefined
+    ? sql`EXISTS (
+        SELECT 1 FROM zone_homes zh_owned
+        JOIN zones z_owned ON z_owned.id = zh_owned.zone_id
+        WHERE zh_owned.home_id = ${homesTable.id}
+          AND zh_owned.revoked_at IS NULL
+          AND z_owned.status = 'active'
+          AND z_owned.owner_rep_user_id = ${userId}
+      )`
+    : sql`EXISTS (
+        SELECT 1 FROM zone_homes zh_owned
+        JOIN zones z_owned ON z_owned.id = zh_owned.zone_id
+        WHERE zh_owned.home_id = ${homesTable.id}
+          AND zh_owned.blitz_campaign_id = ${campaignId}
+          AND zh_owned.revoked_at IS NULL
+          AND z_owned.status = 'active'
+          AND z_owned.owner_rep_user_id = ${userId}
+      )`;
+  if (mode === "exclusive_zones") return owned;
+  const sliced = campaignId === undefined
+    ? sql`EXISTS (
+        SELECT 1 FROM zone_homes zh_slicing
+        JOIN zones z_slicing ON z_slicing.id = zh_slicing.zone_id
+        WHERE zh_slicing.home_id = ${homesTable.id}
+          AND zh_slicing.revoked_at IS NULL
+          AND z_slicing.status = 'active'
+      )`
+    : sql`EXISTS (
+        SELECT 1 FROM zone_homes zh_slicing
+        JOIN zones z_slicing ON z_slicing.id = zh_slicing.zone_id
+        WHERE zh_slicing.home_id = ${homesTable.id}
+          AND zh_slicing.blitz_campaign_id = ${campaignId}
+          AND zh_slicing.revoked_at IS NULL
+          AND z_slicing.status = 'active'
+      )`;
+  return sql`(NOT ${sliced} OR ${owned})`;
+}
+
 router.get("/homes", async (req, res): Promise<void> => {
   const neighborhoodId = req.query.neighborhoodId
     ? parseInt(req.query.neighborhoodId as string)
@@ -47,33 +92,23 @@ router.get("/homes", async (req, res): Promise<void> => {
     return;
   }
 
-  // Role-based scoping: reps see all homes in neighborhoods they are actively
-  // assigned to, including homes nobody has visited yet. The previous
-  // lastRepUserId filter hid new/unvisited doors from an assigned rep.
-  // Managers see all. Explicit ?repName= overrides for managers.
-  //
-  // S67 zone slicing: inside a neighborhood carved into drawn campaign zones,
-  // a rep only sees homes sliced into a zone they OWN (zones.owner_rep_user_id
-  // via active zone_homes). Homes not sliced into any active zone keep the
-  // whole-neighborhood rule (legacy markets unchanged).
-  const zoneSliceVisibility = req.userId
-    ? sql`(
-        NOT EXISTS (
-          SELECT 1 FROM zone_homes zh_slicing
-          JOIN zones z_slicing ON z_slicing.id = zh_slicing.zone_id
-          WHERE zh_slicing.home_id = ${homesTable.id}
-            AND zh_slicing.revoked_at IS NULL
-            AND z_slicing.status = 'active'
-        ) OR EXISTS (
-          SELECT 1 FROM zone_homes zh_owned
-          JOIN zones z_owned ON z_owned.id = zh_owned.zone_id
-          WHERE zh_owned.home_id = ${homesTable.id}
-            AND zh_owned.revoked_at IS NULL
-            AND z_owned.status = 'active'
-            AND z_owned.owner_rep_user_id = ${req.userId}
-        )
-      )`
-    : undefined;
+  let territoryVisibilityMode: "shared_pool" | "exclusive_zones" = "shared_pool";
+  if (campaignId !== undefined) {
+    // Validate campaign context before using either the requested campaign or
+    // its mode in the rep predicate. Foreign campaigns remain a plain 404.
+    const context = campaignContextFromRequest(req);
+    if (!context) {
+      res.status(403).json({ error: "Canonical campaign context is required" });
+      return;
+    }
+    try {
+      const campaign = await requireReadableCampaign(context, campaignId);
+      territoryVisibilityMode = normalizeTerritoryVisibilityMode(campaign.settings?.territoryVisibilityMode);
+    } catch {
+      res.status(404).json({ error: "Campaign not found" });
+      return;
+    }
+  }
 
   let homeScopeCondition: SQL | undefined;
   if (canSeeAllReps(req.userRole)) {
@@ -91,7 +126,7 @@ router.get("/homes", async (req, res): Promise<void> => {
           ),
         ),
     );
-    homeScopeCondition = zoneSliceVisibility ? and(assigned, zoneSliceVisibility) : assigned;
+    homeScopeCondition = and(assigned, repZoneVisibility(req.userId, campaignId, territoryVisibilityMode));
   }
 
   const conditions = [];
@@ -109,19 +144,6 @@ router.get("/homes", async (req, res): Promise<void> => {
   if (status) conditions.push(sql`coalesce(${homesTable.statusOverride}, ${homesTable.currentStatus}) = ${status}`);
   if (homeScopeCondition) conditions.push(homeScopeCondition);
   if (campaignId !== undefined) {
-    // Validate the campaign is readable from this session's context before
-    // trusting the query param (S66: same guard visits + neighborhoods use).
-    const context = campaignContextFromRequest(req);
-    if (!context) {
-      res.status(403).json({ error: "Canonical campaign context is required" });
-      return;
-    }
-    try {
-      await requireReadableCampaign(context, campaignId);
-    } catch {
-      res.status(404).json({ error: "Campaign not found" });
-      return;
-    }
     conditions.push(or(
       eq(homesTable.blitzCampaignId, campaignId),
       exists(
@@ -262,6 +284,22 @@ router.get("/homes/:id", async (req, res): Promise<void> => {
     return;
   }
 
+  let territoryVisibilityMode: "shared_pool" | "exclusive_zones" = "shared_pool";
+  if (campaignId !== undefined) {
+    const context = campaignContextFromRequest(req);
+    if (!context) {
+      res.status(403).json({ error: "Canonical campaign context is required" });
+      return;
+    }
+    try {
+      const campaign = await requireReadableCampaign(context, campaignId);
+      territoryVisibilityMode = normalizeTerritoryVisibilityMode(campaign.settings?.territoryVisibilityMode);
+    } catch {
+      res.status(404).json({ error: "Campaign not found" });
+      return;
+    }
+  }
+
   const [home] = await db
     .select({
       id: homesTable.id,
@@ -365,6 +403,21 @@ router.get("/homes/:id", async (req, res): Promise<void> => {
     if (!assignment) {
       res.status(404).json({ error: "Home not found" });
       return;
+    }
+
+    // Keep direct deep links consistent with the campaign field list: an
+    // assigned neighborhood alone does not expose a different rep's zone in
+    // either mode, and Exclusive Zones excludes unsliced homes.
+    if (campaignId !== undefined && req.userId) {
+      const [visibleHome] = await db
+        .select({ id: homesTable.id })
+        .from(homesTable)
+        .where(and(eq(homesTable.id, id), repZoneVisibility(req.userId, campaignId, territoryVisibilityMode)))
+        .limit(1);
+      if (!visibleHome) {
+        res.status(404).json({ error: "Home not found" });
+        return;
+      }
     }
   }
 

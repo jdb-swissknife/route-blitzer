@@ -3,7 +3,9 @@ import {
   asc,
   desc,
   eq,
+  exists,
   inArray,
+  isNull,
   ne,
   sql,
 } from "drizzle-orm";
@@ -22,6 +24,8 @@ import {
   productsTable,
   teamMembershipsTable,
   teamsTable,
+  zoneHomesTable,
+  zonesTable,
   type BlitzCampaign,
   type BlitzCampaignStatus,
 } from "@workspace/db";
@@ -80,6 +84,8 @@ export type CampaignWriteInput = {
 export type TerritorySourceState = "territory_not_loaded" | "synthetic" | "verified";
 export const TARGETING_MODES = ["scored", "unscored_neutral"] as const;
 export type TargetingMode = (typeof TARGETING_MODES)[number];
+export const TERRITORY_VISIBILITY_MODES = ["shared_pool", "exclusive_zones"] as const;
+export type TerritoryVisibilityMode = (typeof TERRITORY_VISIBILITY_MODES)[number];
 
 export type ProductReadiness = {
   productCode: string;
@@ -220,7 +226,7 @@ function campaignSettingsForProducts(
     throw new CampaignError("marketStateCode must be a two-letter state code");
   }
   return {
-    ...current,
+    ...normalizedCampaignSettings(current),
     hideScores,
     scoreVisibility: hideScores ? "hidden" : "visible",
     routeOrdering: hideScores ? "neutral" : "score_then_distance",
@@ -237,6 +243,17 @@ function campaignSettingsForProducts(
 
 function isTargetingMode(value: unknown): value is TargetingMode {
   return typeof value === "string" && (TARGETING_MODES as readonly string[]).includes(value);
+}
+
+export function normalizeTerritoryVisibilityMode(value: unknown): TerritoryVisibilityMode {
+  return value === "exclusive_zones" ? "exclusive_zones" : "shared_pool";
+}
+
+function normalizedCampaignSettings(settings: Record<string, unknown> | null): Record<string, unknown> {
+  return {
+    ...(settings ?? {}),
+    territoryVisibilityMode: normalizeTerritoryVisibilityMode(settings?.territoryVisibilityMode),
+  };
 }
 
 export function estimatedDoorsFromBreakdown(value: string | null): number {
@@ -644,7 +661,12 @@ async function campaignShape(campaignId: number) {
       .where(eq(blitzCampaignMembersTable.blitzCampaignId, campaignId))
       .orderBy(asc(blitzCampaignMembersTable.teamMembershipId)),
   ]);
-  return { campaign, regions, products: productRows, members: memberRows };
+  return {
+    campaign: { ...campaign, settings: normalizedCampaignSettings(campaign.settings) },
+    regions,
+    products: productRows,
+    members: memberRows,
+  };
 }
 
 function campaignWarnings(products: Array<{ code: string; role: string }>, targetingMode: TargetingMode | null): Array<{ key: string; message: string; acknowledgementRequired: boolean }> {
@@ -951,6 +973,113 @@ export async function updateCampaign(context: CampaignContext, campaignId: numbe
     await replaceCampaignRelations(campaignId, context.teamId, input);
   }
   return campaignShape(campaignId);
+}
+
+export type CampaignTerritoryImpact = {
+  totalHomes: number;
+  zonedHomes: number;
+  unzonedHomes: number;
+  ownerlessZones: number;
+  ownerlessZoneHomes: number;
+};
+
+async function campaignTerritoryImpact(campaignId: number): Promise<CampaignTerritoryImpact> {
+  const activeZoneForHome = exists(
+    db.select({ id: zoneHomesTable.id })
+      .from(zoneHomesTable)
+      .innerJoin(zonesTable, eq(zoneHomesTable.zoneId, zonesTable.id))
+      .where(and(
+        eq(zoneHomesTable.homeId, homesTable.id),
+        eq(zoneHomesTable.blitzCampaignId, campaignId),
+        isNull(zoneHomesTable.revokedAt),
+        eq(zonesTable.status, "active"),
+      )),
+  );
+  const ownerlessZoneForHome = exists(
+    db.select({ id: zoneHomesTable.id })
+      .from(zoneHomesTable)
+      .innerJoin(zonesTable, eq(zoneHomesTable.zoneId, zonesTable.id))
+      .where(and(
+        eq(zoneHomesTable.homeId, homesTable.id),
+        eq(zoneHomesTable.blitzCampaignId, campaignId),
+        isNull(zoneHomesTable.revokedAt),
+        eq(zonesTable.status, "active"),
+        isNull(zonesTable.ownerRepUserId),
+      )),
+  );
+  const [total, zoned, ownerless, ownerlessHomes] = await Promise.all([
+    db.select({ count: sql<number>`count(*)` }).from(homesTable).where(eq(homesTable.blitzCampaignId, campaignId)),
+    db.select({ count: sql<number>`count(*)` }).from(homesTable).where(and(eq(homesTable.blitzCampaignId, campaignId), activeZoneForHome)),
+    db.select({ count: sql<number>`count(*)` }).from(zonesTable).where(and(eq(zonesTable.blitzCampaignId, campaignId), eq(zonesTable.status, "active"), isNull(zonesTable.ownerRepUserId))),
+    db.select({ count: sql<number>`count(*)` }).from(homesTable).where(and(eq(homesTable.blitzCampaignId, campaignId), ownerlessZoneForHome)),
+  ]);
+  const totalHomes = Number(total[0]?.count ?? 0);
+  const zonedHomes = Number(zoned[0]?.count ?? 0);
+  return {
+    totalHomes,
+    zonedHomes,
+    unzonedHomes: Math.max(0, totalHomes - zonedHomes),
+    ownerlessZones: Number(ownerless[0]?.count ?? 0),
+    ownerlessZoneHomes: Number(ownerlessHomes[0]?.count ?? 0),
+  };
+}
+
+export async function getCampaignTerritoryMode(context: CampaignContext, campaignId: number) {
+  const campaign = await requireCampaignInContext(campaignId, context);
+  const territoryVisibilityMode = normalizeTerritoryVisibilityMode(campaign.settings?.territoryVisibilityMode);
+  const impact = await campaignTerritoryImpact(campaignId);
+  return {
+    campaign: {
+      id: campaign.id,
+      workspaceId: campaign.workspaceId,
+      teamId: campaign.teamId,
+      status: campaign.status,
+      territoryVisibilityMode,
+    },
+    territoryVisibilityMode,
+    impact,
+  };
+}
+
+/**
+ * Slice 1 configuration only. This deliberately does not alter zones, homes,
+ * assignments, or the rep visibility predicate; Slice 2 consumes this value.
+ */
+export async function updateCampaignTerritoryMode(
+  context: CampaignContext,
+  campaignId: number,
+  mode: TerritoryVisibilityMode,
+) {
+  const campaign = await requireCampaignInContext(campaignId, context);
+  if (["completed", "archived"].includes(campaign.status)) {
+    throw new CampaignError("Completed and archived campaigns cannot change territory mode", 409, "CAMPAIGN_NOT_EDITABLE");
+  }
+  const [updated] = await db
+    .update(blitzCampaignsTable)
+    .set({
+      settings: { ...(campaign.settings ?? {}), territoryVisibilityMode: mode },
+      updatedAt: new Date(),
+    })
+    .where(and(
+      eq(blitzCampaignsTable.id, campaignId),
+      eq(blitzCampaignsTable.workspaceId, context.workspaceId),
+      eq(blitzCampaignsTable.teamId, context.teamId),
+    ))
+    .returning();
+  if (!updated) throw new CampaignError("Campaign not found", 404, "CAMPAIGN_NOT_FOUND");
+  const territoryVisibilityMode = normalizeTerritoryVisibilityMode(updated.settings?.territoryVisibilityMode);
+  const impact = await campaignTerritoryImpact(campaignId);
+  return {
+    campaign: {
+      id: updated.id,
+      workspaceId: updated.workspaceId,
+      teamId: updated.teamId,
+      status: updated.status,
+      territoryVisibilityMode,
+    },
+    territoryVisibilityMode,
+    impact,
+  };
 }
 
 export async function previewCampaign(context: CampaignContext, campaignId: number) {
@@ -1442,12 +1571,16 @@ export async function listCampaigns(context: CampaignContext, options?: { active
       options?.activeOnly ? eq(blitzCampaignsTable.status, "active") : undefined,
     ))
     .orderBy(desc(blitzCampaignsTable.createdAt));
-  if (!options?.repVisibleOnly) return campaigns;
+  const normalizedCampaigns = campaigns.map((campaign) => ({
+    ...campaign,
+    settings: normalizedCampaignSettings(campaign.settings),
+  }));
+  if (!options?.repVisibleOnly) return normalizedCampaigns;
   const memberships = await db.select({ campaignId: blitzCampaignMembersTable.blitzCampaignId })
     .from(blitzCampaignMembersTable)
     .where(and(eq(blitzCampaignMembersTable.teamMembershipId, context.teamMembershipId), eq(blitzCampaignMembersTable.participationStatus, "selected")));
   const allowed = new Set(memberships.map((membership) => membership.campaignId));
-  return campaigns.filter((campaign) => allowed.has(campaign.id));
+  return normalizedCampaigns.filter((campaign) => allowed.has(campaign.id));
 }
 
 export async function getCampaignDetail(context: CampaignContext, campaignId: number) {

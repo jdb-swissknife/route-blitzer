@@ -22,7 +22,7 @@ import { canSeeAllReps } from "../middlewares/local-auth";
 import { campaignIdsForTeam, visibleNeighborhoodIdsForTeam } from "../lib/team-scoping";
 import { ensureNeighborhoodAccess } from "./neighborhood-assignments";
 import { runCoachingForVisit } from "../lib/coaching-runner";
-import { resolveActiveCampaignForVisit, resolveCampaignForVisit, type CampaignContext } from "../lib/blitz-campaigns";
+import { getCampaignTerritoryMode, resolveActiveCampaignForVisit, resolveCampaignForVisit, type CampaignContext } from "../lib/blitz-campaigns";
 import { requireReadableCampaign, isHomeZoneSliced, repOwnsHomeZone } from "../lib/blitz-campaign-territory";
 import { canAccessVisit } from "../lib/visit-access";
 import { createJobStageForAppointment, defaultStageScheduledAt } from "./job-stages";
@@ -519,6 +519,7 @@ router.post("/visits", async (req, res): Promise<void> => {
 
   let productInterests: ProductInterestWrite[] | undefined;
   let attributedCampaignId: number | null = null;
+  let territoryVisibilityMode: "shared_pool" | "exclusive_zones" = "shared_pool";
   try {
     productInterests = await normalizeProductInterests(req.body.productInterests);
     const context = campaignContextFromRequest(req);
@@ -527,6 +528,9 @@ router.post("/visits", async (req, res): Promise<void> => {
         ? await resolveCampaignForVisit(context, requestedCampaignId, neighborhoodId)
         : await resolveActiveCampaignForVisit(context, neighborhoodId);
       attributedCampaignId = campaign?.id ?? null;
+      if (campaign) {
+        territoryVisibilityMode = (await getCampaignTerritoryMode(context, campaign.id)).territoryVisibilityMode;
+      }
     } else if (requestedCampaignId !== null) {
       throw new Error("Canonical campaign context is required");
     }
@@ -578,11 +582,16 @@ router.post("/visits", async (req, res): Promise<void> => {
       res.status(409).json({ error: "Selected home identity and address do not match" });
       return;
     }
-    // S67 zone slicing: a home carved into drawn campaign zones can only be
-    // knocked by the owner of one of its active zones (managers bypass — the
-    // manager-level neighborhood access check above already passed).
-    if (!canSeeAllReps(req.userRole) && req.userId) {
-      if (await isHomeZoneSliced(selectedHome.id) && !(await repOwnsHomeZone(selectedHome.id, req.userId))) {
+    // Campaign visibility is enforced on the write path too. Shared Pool keeps
+    // unzoned assigned-neighborhood doors available; Exclusive Zones accepts
+    // only the rep's owned active campaign zone.
+    if (!canSeeAllReps(req.userRole) && req.userId && attributedCampaignId !== null) {
+      const ownsZone = await repOwnsHomeZone(selectedHome.id, req.userId, attributedCampaignId);
+      if (territoryVisibilityMode === "exclusive_zones" && !ownsZone) {
+        res.status(403).json({ error: "This home is not in one of your assigned campaign zones." });
+        return;
+      }
+      if (territoryVisibilityMode === "shared_pool" && await isHomeZoneSliced(selectedHome.id, attributedCampaignId) && !ownsZone) {
         res.status(403).json({ error: "This home is assigned to another rep's zone." });
         return;
       }

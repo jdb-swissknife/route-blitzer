@@ -192,6 +192,7 @@ export interface RepZoneTintZone {
 
 export interface RepZoneTint {
   campaignId: number;
+  territoryVisibilityMode: TerritoryVisibilityMode;
   zones: RepZoneTintZone[];
   /** Zone ids with at least one active sliced home owned by the rep. */
   slicedZoneIds: number[];
@@ -682,6 +683,28 @@ export interface BlitzCampaign {
   completedAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export type TerritoryVisibilityMode = "shared_pool" | "exclusive_zones";
+
+export interface CampaignTerritoryImpact {
+  totalHomes: number;
+  zonedHomes: number;
+  unzonedHomes: number;
+  ownerlessZones: number;
+  ownerlessZoneHomes: number;
+}
+
+export interface CampaignTerritoryMode {
+  campaign: {
+    id: number;
+    workspaceId: number;
+    teamId: number;
+    status: CampaignStatus;
+    territoryVisibilityMode: TerritoryVisibilityMode;
+  };
+  territoryVisibilityMode: TerritoryVisibilityMode;
+  impact: CampaignTerritoryImpact;
 }
 
 export interface BlitzCampaignDetail {
@@ -1408,6 +1431,15 @@ export const api = {
 
   getCampaignTerritory: (id: number) =>
     fetchAPI<{ territory: CampaignTerritory }>(`/blitz-campaigns/${id}/territory`),
+
+  getCampaignTerritoryMode: (id: number) =>
+    fetchAPI<CampaignTerritoryMode>(`/blitz-campaigns/${id}/territory-mode`),
+
+  updateCampaignTerritoryMode: (id: number, mode: TerritoryVisibilityMode) =>
+    fetchAPI<CampaignTerritoryMode>(`/blitz-campaigns/${id}/territory-mode`, {
+      method: "PATCH",
+      body: JSON.stringify({ mode }),
+    }),
 
   getCampaignZones: (id: number) =>
     fetchAPI<{ zones: CampaignZone[] }>(`/blitz-campaigns/${id}/zones`),

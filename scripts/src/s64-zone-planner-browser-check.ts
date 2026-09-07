@@ -191,6 +191,13 @@ async function main(): Promise<void> {
     await waitFor("zone card", async () =>
       (await evalInPage(`document.body.innerText.includes(${JSON.stringify(zoneName)})`)) === true);
 
+    const assignmentControl = await evalInPage(`(() => {
+      const card = document.querySelector('[data-testid="territory-mode-control"]');
+      const select = document.querySelector('select[aria-label="Rep assignment type"]');
+      return !!card && !!select && card.textContent?.includes("Rep assignment type") === true;
+    })()`);
+    check("Rep assignment type control renders below campaign selector", assignmentControl === true);
+
     const hasDraw = await evalInPage(`(() => {
       const headings = Array.from(document.querySelectorAll("h1,h2,h3"));
       const h = headings.find(el => el.textContent?.trim() === ${JSON.stringify(zoneName)});
