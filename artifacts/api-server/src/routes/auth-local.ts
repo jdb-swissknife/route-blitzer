@@ -10,7 +10,7 @@
  *   GET  /api/auth/invite/:tokenOrCode
  */
 import { Router, type IRouter, type Request, type Response } from "express";
-import { eq, and, or, ilike, isNull, or as or_, sql } from "drizzle-orm";
+import { eq, and, or, ilike, isNull } from "drizzle-orm";
 import { db, invitesTable, teamMemberStatusEventsTable, teamMembershipsTable, usersTable } from "@workspace/db";
 import {
   issueSession,
@@ -218,10 +218,22 @@ router.post("/auth/change-password", requireAuth, async (req: Request, res: Resp
 // color them green (managers stay green per John's direction). The full
 // /manager/users endpoint is manager-only and 403s for reps, leaving
 // managerIds empty and causing managers to get palette colors.
-router.get("/auth/team-roles", requireAuth, async (_req: Request, res: Response): Promise<void> => {
+router.get("/auth/team-roles", requireAuth, async (req: Request, res: Response): Promise<void> => {
+  if (!req.teamId) {
+    res.status(409).json({ error: "Canonical team context is required" });
+    return;
+  }
   const users = await db
     .select({ id: usersTable.id, role: usersTable.role })
     .from(usersTable)
+    .innerJoin(
+      teamMembershipsTable,
+      and(
+        eq(teamMembershipsTable.userId, usersTable.id),
+        eq(teamMembershipsTable.teamId, req.teamId),
+        eq(teamMembershipsTable.status, "active"),
+      ),
+    )
     .where(isNull(usersTable.deactivatedAt));
   res.json({ users });
 });
@@ -311,20 +323,6 @@ router.post("/auth/redeem", async (req: Request, res: Response): Promise<void> =
   const username = await findAvailableUsername(baseUsername);
 
   const passwordHash = hashPassword(password);
-
-  // If this is a manager invite, enforce the 2-active-manager cap at
-  // redemption time (defense in depth -- invite creation also enforces it,
-  // but a redeem could otherwise sneak past it if invites pile up).
-  if (invite.role === "manager") {
-    const [{ count }] = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(usersTable)
-      .where(and(eq(usersTable.role, "manager"), isNull(usersTable.deactivatedAt)));
-    if (count >= 2) {
-      res.status(409).json({ error: "Maximum 2 managers. Deactivate an existing manager first." });
-      return;
-    }
-  }
 
   // Check if a user with this username already exists (e.g. seeded manager
   // with null passwordHash). If so, update their password instead of inserting.
