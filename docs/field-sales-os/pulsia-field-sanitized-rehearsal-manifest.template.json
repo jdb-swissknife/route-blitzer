@@ -11,10 +11,14 @@
     "exactAddressSetApproved": false,
     "fieldUseRightsApproved": false
   },
-  "sequence": {
-    "first": "Savannah and surrounding area",
-    "second": "Augusta and surrounding area",
-    "secondRequiresSeparateApproval": true
+  "operationPlan": {
+    "mode": "simultaneous_distinct_campaigns",
+    "campaigns": [
+      "one bounded Savannah-region campaign",
+      "one bounded Augusta-region campaign"
+    ],
+    "maximumPilotCampaigns": 2,
+    "eachCampaignRequiresSeparateApproval": true
   },
   "scope": {
     "marketLabel": null,
@@ -56,8 +60,8 @@
     "campaignName": null,
     "workspaceId": null,
     "teamId": null,
-    "startDate": null,
-    "endDate": null,
+    "startDate": "2026-09-07",
+    "endDate": "2026-10-07",
     "timezone": "America/New_York",
     "territoryMode": null,
     "targetingMode": null,
@@ -65,9 +69,23 @@
     "activationApproved": false
   },
   "participants": {
-    "managerCount": null,
-    "setterCount": null,
-    "closerCount": null,
+    "totalDistinctParticipantCount": 4,
+    "managerCapableCount": 3,
+    "setterCapableCount": 4,
+    "closerCapableCount": 4,
+    "participantNames": [
+      "John Bird",
+      "Erica Torres",
+      "Julian Rodriguez",
+      "Ilia Kaz"
+    ],
+    "roleContract": {
+      "John Bird": ["manager", "setter", "closer"],
+      "Erica Torres": ["manager", "setter", "closer"],
+      "Julian Rodriguez": ["manager", "setter", "closer"],
+      "Ilia Kaz": ["setter", "closer"]
+    },
+    "roleApprovalReference": "Speko session 736768d1-c884-410f-9d02-41ecf7e98c29",
     "participantIdentityEvidenceReference": null
   },
   "evidence": {
@@ -86,6 +104,9 @@
   ],
   "notes": [
     "Template only; null or false approval fields mean NO-GO.",
+    "Prepare one manifest per campaign; the Savannah-region and Augusta-region campaigns may operate simultaneously only after each receives its own exact approval.",
+    "There is no arbitrary numeric address cap; every record must remain inside the approved boundary and match the approved aggregate count and checksum reference.",
+    "Voice notes are limited to synthetic or tester-authored private field notes until third-party consent language and compliance review are approved.",
     "Never add raw parcel, owner, address, phone, recording, transcript, credential, or customer-note data to this manifest or Git."
   ]
 }

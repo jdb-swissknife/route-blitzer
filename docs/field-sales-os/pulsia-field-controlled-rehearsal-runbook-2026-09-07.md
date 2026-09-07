@@ -5,12 +5,12 @@ Readiness tracker: https://github.com/jdb-swissknife/route-blitzer/issues/22
 Package issue: https://github.com/jdb-swissknife/route-blitzer/issues/30
 Product name: Pulsia Field
 Repository/code name: Route Blitzer
-Current main: `2ceac38fc28ba5913ea0a0b02a9cc2fa9889151d`
+Preparation base: `865443dd71a37127555dfcfa359ac789252c7493`
 Disposition: PREPARED, NOT AUTHORIZED TO RELEASE
 
 ## 1. Objective
 
-Run one bounded, observable rehearsal of the current Pulsia Field manager → setter → manager exception → closer → return visit → sale/attribution loop before any Georgia field test.
+Prepare and rehearse one bounded, observable manager → setter → manager exception → closer → return visit → sale/attribution loop for each of two distinct campaign tracks: one Savannah-region campaign and one Augusta-region campaign. After every separate release gate passes, the two campaigns are intended to operate simultaneously; this runbook does not authorize creating or activating either campaign.
 
 Data Router V1 is a separate development track. It is not a prerequisite for this current-state workflow rehearsal or a separately approved bounded field test.
 
@@ -29,31 +29,32 @@ Repository CI is not configured. The linked PRs and audit files contain the loca
 
 The rehearsal remains NO-GO until John separately confirms every applicable item:
 
-- exact Savannah-area boundary or ZIP list;
-- exact Augusta-area boundary or ZIP list;
+- exact bounded Savannah-region neighborhood, ZIP, polygon, or address set;
+- exact bounded Augusta-region neighborhood, ZIP, polygon, or address set;
 - exact address set and aggregate record count;
 - source provenance and legal/contractual field-use rights;
 - sanitized manifest and checksums, with no raw parcel, owner, address, or phone data committed to Git;
-- named HomeRun manager, setter, closer, and support contacts;
+- the four intended participants—John Bird, Erica Torres, Julian Rodriguez, and Ilia Kaz—with isolated proof that the first three can perform manager, setter, and closer functions and Ilia can perform setter and closer functions as a rep without manager access;
 - intended environment, URL, deployment commit, and rollback owner;
 - backup-health PASS and a demonstrated restore/rollback path before a production-impacting change;
-- rehearsal time window and stop authority;
+- the target 2026-09-07 through 2026-10-07 window in `America/New_York`, plus exact daily time/shift duration and stop authority;
 - actual iOS/Safari and representative Android checks;
-- recording-consent language approved for the operating context.
+- recording-consent language approved for the operating context; until then, voice notes are limited to synthetic audio or a tester's self-authored private field note and must never record a homeowner, prospect, customer conversation, or other third party.
 
-Savannah and surrounding area is first. Augusta and surrounding area is second. Minnesota campaign `242`, Tampa campaign `363`, and the completed/mixed Atlanta campaign `312` are prohibited substitutes.
+Prepare exactly one Savannah-region campaign and one Augusta-region campaign for simultaneous operation. Each geography, source package, manifest, campaign creation, and activation remains separately approval-gated. “Region” is not permission for an unbounded multi-county import. Minnesota campaign `242`, Tampa campaign `363`, the completed/mixed Atlanta campaign `312`, and the empty Route Erica prototype are prohibited substitutes.
 
 ## 4. Roles
 
-Assign names before starting. One person may perform multiple roles only when intentionally validating that supported manager/setter/closer workflow.
+The intended participants are fixed below. John Bird, Erica Torres, and Julian Rodriguez must intentionally validate manager, setter, and closer functions. Ilia Kaz must intentionally validate setter and closer functions as a rep and must not receive manager access. No participant may receive cross-team access. Private emails, phone numbers, passwords, invite links/codes, cookies, and tokens are collected only during a separately approved provisioning step and never belong in this runbook or evidence.
 
 | Role | Named person | Responsibility |
 | --- | --- | --- |
 | Approval owner | John Bird | Final go/no-go and any scope change |
-| Rehearsal controller | ______ | Reads steps, records evidence, calls STOP |
-| HomeRun manager | ______ | Creates campaign through UI, roster/territory, assigns closer |
-| Setter | ______ | Mobile door workflow, note, consented recording, appointment/callback |
-| Closer | ______ | Reads handoff, runs return visit, records outcome/sale |
+| Rehearsal controller | John Bird or named delegate: ______ | Reads steps, records evidence, calls STOP |
+| Manager-capable participants | John Bird; Erica Torres; Julian Rodriguez | Each proves same-team manager controls and remains isolated from foreign teams |
+| Rep participant | Ilia Kaz | Active `rep`; no manager access |
+| Setter-capable participants | John Bird; Erica Torres; Julian Rodriguez; Ilia Kaz | Each proves the mobile door workflow, note, appointment/callback, and no-recording fallback |
+| Closer-capable participants | John Bird; Erica Torres; Julian Rodriguez; Ilia Kaz | Each proves handoff, return visit, and outcome/attribution behavior |
 | Technical observer | ______ | Monitors errors/latency and executes approved rollback |
 
 Never use a first-client account as a substitute HomeRun identity.
@@ -85,6 +86,8 @@ At every tested, PR-ready, release, approval, or continuation junction:
 
 - [ ] HomeRun has an explicit workspace and explicit team.
 - [ ] Every participant has exactly the intended active membership and campaign role.
+- [ ] John Bird, Erica Torres, and Julian Rodriguez have manager, setter, and closer capabilities without weakening `requireManager` or `requireTeamManager`.
+- [ ] Ilia Kaz has active rep membership, setter and closer capabilities, and manager denial.
 - [ ] No HomeRun user inherited the Route Erica/first-client team.
 - [ ] A foreign-team account receives 404 or an empty scoped list for campaign, home, visit, appointment, alert, attribution, and media probes.
 - [ ] No shared test credentials are placed in Git, chat, screenshots, or the evidence package.
@@ -120,7 +123,7 @@ Use unmistakably synthetic records in an isolated non-live environment.
 6. Setter verifies pan/zoom is stable, locate works, actions are reachable, and there is no horizontal overflow.
 7. Setter opens `Log This Door`.
 8. Controller confirms `Record Conversation` is disabled before consent.
-9. For a synthetic/private recap only, setter confirms consent and records a short synthetic note with no real person or address.
+9. For a synthetic or tester-authored private recap only, setter confirms consent and records a short note with no real person, address, or third-party conversation.
 10. Setter stops recording, selects the agreed synthetic outcome, adds a text note, and submits.
 11. Setter refreshes and confirms visit, text note, and audio playback persist.
 12. For a booked outcome, setter chooses `manager assigns` and does not silently self-assign unless that is the intended scenario.
@@ -131,19 +134,21 @@ Use unmistakably synthetic records in an isolated non-live environment.
 17. If testing sale attribution, closer records a synthetic closed-won value explicitly labeled nonfinancial/test.
 18. Manager verifies setter attribution, closer attribution, visit history, appointment history, and final outcome.
 19. Foreign-team observer repeats denial probes.
-20. Controller removes synthetic users/data/files and verifies zero residue.
+20. Rotate John Bird, Erica Torres, and Julian Rodriguez through manager, setter, and closer actions; have Ilia Kaz perform setter and closer actions as a rep and confirm manager denial; confirm paused/deactivated restrictions and repeat the foreign-team denial probes.
+21. Controller proves invite creation/redemption, username/password login, session invalidation, and logout without retaining credentials or invite material.
+22. Controller removes synthetic users/data/files and verifies zero residue.
 
 ## 8. Phase B — approved bounded rehearsal
 
 Phase B is separately approved. Do not infer authorization from completion of Phase A.
 
-1. John confirms the exact approved manifest identifier and checksum.
-2. Manager creates the Savannah-area campaign through the manager UI. Do not bypass the customer workflow administratively.
-3. Manager reads back campaign name, exact region, dates, product scope, roster, and assignment mode.
-4. Controller compares campaign preview count and boundary against the approved manifest.
-5. Manager activates only after John gives a recorded go decision.
-6. Run the same setter/manager/closer loop on the minimum approved records necessary.
-7. Do not begin Augusta until Savannah has a documented pass and John separately approves continuation.
+1. John confirms both exact approved manifest identifiers and checksum references, one for Savannah and one for Augusta.
+2. A manager creates no more than one campaign for each geography through the manager UI. Do not bypass the customer workflow administratively.
+3. For each campaign, the manager reads back its name, exact bounded region, dates, product scope, roster, and assignment mode.
+4. For each campaign, the controller compares preview count and boundary against its own approved manifest and confirms zero cross-campaign or cross-team leakage.
+5. The manager activates neither campaign until John gives a recorded GO for that exact geography, source package, environment, commit, and rollback card.
+6. Only after both exact campaign decisions are GO, verify that the two campaigns can remain available simultaneously while users see only their permitted work.
+7. Run the same setter/manager/closer loop on the minimum approved records necessary in each campaign. A failure in either campaign triggers STOP without treating the other campaign as automatically approved.
 
 ## 9. Evidence capture
 
@@ -192,4 +197,4 @@ Never invent or improvise production rollback commands during an incident.
 
 ## 12. Completion standard
 
-A rehearsal passes only when every required step passes, cleanup/read-back succeeds, no stop condition occurs, and John records GO on the decision card. A technically successful synthetic run does not authorize deployment, data loading, campaign activation, customer communication, or field release.
+A rehearsal passes only when every required step passes, cleanup/read-back succeeds, no stop condition occurs, and John records the applicable GO on each campaign's decision card. The bounded limit is exactly four participants—John Bird, Erica Torres, Julian Rodriguez, and Ilia Kaz—and at most two active pilot campaigns. There is no arbitrary numeric address cap, but every address must fall inside its explicitly approved boundary and source package, and the aggregate count/checksum must match its approved manifest. A technically successful synthetic run does not authorize deployment, data loading, campaign activation, customer communication, or field release.
