@@ -9,7 +9,9 @@
  */
 import { randomBytes, scryptSync } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
+import { access, unlink } from "node:fs/promises";
 import { createServer } from "node:net";
+import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium, type Browser, type BrowserContext } from "playwright-core";
 
@@ -64,8 +66,11 @@ async function main(): Promise<void> {
 
   const managerUsername = `Synthetic Mobile Leader ${TAG}`;
   const repUsername = `Synthetic Mobile Rep ${TAG}`;
+  const foreignUsername = `Synthetic Foreign Manager ${TAG}`;
   const workspaceSlug = `s65-mobile-${TAG.toLowerCase()}`;
   const teamSlug = `s65-mobile-team-${TAG.toLowerCase()}`;
+  const foreignWorkspaceSlug = `s65-foreign-${TAG.toLowerCase()}`;
+  const foreignTeamSlug = `s65-foreign-team-${TAG.toLowerCase()}`;
   const campaignName = `Synthetic Mobile Campaign ${TAG}`;
   const neighborhoodName = `Synthetic Mobile Neighborhood ${TAG}`;
   const syntheticAddress = `1 Synthetic Mobile Way ${TAG}`;
@@ -73,14 +78,21 @@ async function main(): Promise<void> {
   const ids: {
     managerUserId?: number;
     repUserId?: number;
+    foreignUserId?: number;
     workspaceId?: number;
     teamId?: number;
+    foreignWorkspaceId?: number;
+    foreignTeamId?: number;
     managerMembershipId?: number;
     repMembershipId?: number;
+    foreignMembershipId?: number;
     campaignId?: number;
     neighborhoodId?: number;
     homeId?: number;
+    visitId?: number;
+    mediaId?: number;
   } = {};
+  let mediaStorageName: string | null = null;
 
   const results: Array<[string, boolean]> = [];
   const check = (name: string, ok: boolean) => {
@@ -152,6 +164,38 @@ async function main(): Promise<void> {
            ($1, NULL, 'active', 'Synthetic disposable S65 fixture', $3),
            ($2, NULL, 'active', 'Synthetic disposable S65 fixture', $3)`,
         [ids.managerMembershipId, ids.repMembershipId, ids.managerUserId],
+      );
+
+      const foreignUserRow = await client.query<{ id: number }>(
+        `INSERT INTO users (username, first_name, last_name, role, password_hash, must_reset)
+         VALUES ($1, 'Synthetic', 'Foreign Manager', 'manager', $2, false)
+         RETURNING id`,
+        [foreignUsername, hashPassword(PASSWORD)],
+      );
+      ids.foreignUserId = foreignUserRow.rows[0].id;
+      const foreignWorkspaceRow = await client.query<{ id: number }>(
+        `INSERT INTO workspaces (name, slug, timezone)
+         VALUES ($1, $2, 'America/New_York') RETURNING id`,
+        [`Synthetic foreign S65 workspace ${TAG}`, foreignWorkspaceSlug],
+      );
+      ids.foreignWorkspaceId = foreignWorkspaceRow.rows[0].id;
+      const foreignTeamRow = await client.query<{ id: number }>(
+        `INSERT INTO teams (workspace_id, name, slug, leader_user_id, status)
+         VALUES ($1, $2, $3, $4, 'active') RETURNING id`,
+        [ids.foreignWorkspaceId, `Synthetic foreign S65 team ${TAG}`, foreignTeamSlug, ids.foreignUserId],
+      );
+      ids.foreignTeamId = foreignTeamRow.rows[0].id;
+      const foreignMembershipRow = await client.query<{ id: number }>(
+        `INSERT INTO team_memberships (team_id, user_id, role, status, status_reason)
+         VALUES ($1, $2, 'leader', 'active', 'Synthetic disposable S65 foreign fixture') RETURNING id`,
+        [ids.foreignTeamId, ids.foreignUserId],
+      );
+      ids.foreignMembershipId = foreignMembershipRow.rows[0].id;
+      await client.query(
+        `INSERT INTO team_member_status_events
+           (team_membership_id, from_status, to_status, reason, changed_by_user_id)
+         VALUES ($1, NULL, 'active', 'Synthetic disposable S65 foreign fixture', $2)`,
+        [ids.foreignMembershipId, ids.foreignUserId],
       );
 
       const campaignRow = await client.query<{ id: number }>(
@@ -226,6 +270,10 @@ async function main(): Promise<void> {
         PORT: String(port),
         DATABASE_URL: dbUrl,
         SESSION_SECRET: "s65-disposable-local-only-session-secret",
+        // A synthetic microphone stream is enough for storage/playback
+        // acceptance. Never send harness audio to an external transcription
+        // provider.
+        SPEKO_ROUTER_API_KEY: "",
       },
       stdio: ["ignore", "ignore", "ignore"],
     });
@@ -241,12 +289,19 @@ async function main(): Promise<void> {
     browser = await chromium.launch({
       executablePath: "/usr/bin/google-chrome",
       headless: true,
-      args: ["--no-sandbox", "--disable-gpu", "--enable-unsafe-swiftshader", "--use-angle=swiftshader"],
+      args: [
+        "--no-sandbox",
+        "--disable-gpu",
+        "--enable-unsafe-swiftshader",
+        "--use-angle=swiftshader",
+        "--use-fake-device-for-media-stream",
+        "--use-fake-ui-for-media-stream",
+      ],
     });
     context = await browser.newContext({
       viewport: { width: 390, height: 844 },
       geolocation: { latitude: 32.0809, longitude: -81.0912, accuracy: 12 },
-      permissions: ["geolocation"],
+      permissions: ["geolocation", "microphone"],
       locale: "en-US",
     });
     const page = await context.newPage();
@@ -414,6 +469,90 @@ async function main(): Promise<void> {
       scrollWidth: document.documentElement.scrollWidth,
     }));
     check("mobile visit sheet has no horizontal page overflow", formLayout.scrollWidth <= formLayout.viewportWidth + 1);
+
+    const consent = page.getByRole("checkbox", { name: "Occupant explicitly consented to this recording" });
+    const recordConversation = page.getByRole("button", { name: "Record Conversation" });
+    check("conversation recording is disabled before explicit consent", await recordConversation.isDisabled());
+    await consent.check();
+    check("explicit consent enables conversation recording", await recordConversation.isEnabled());
+    await recordConversation.click();
+    const stopRecording = page.getByRole("button", { name: /^Stop \(/ });
+    await stopRecording.waitFor({ state: "visible", timeout: 10_000 });
+    check("synthetic microphone recording starts", await stopRecording.isVisible());
+    await delay(2_500);
+    await stopRecording.click();
+    await page.getByText("Ready — will save with this visit", { exact: true }).waitFor({ timeout: 10_000 });
+    check("stopped synthetic recording is buffered for post-visit upload", true);
+
+    await page.getByRole("button", { name: "Not Home", exact: true }).click();
+    await page.getByRole("button", { name: "Log Visit" }).click();
+    await page.getByText("Visit logged", { exact: true }).waitFor({ timeout: 20_000 });
+    check("visit saves before its buffered conversation upload", true);
+    await page.locator("audio[controls]").waitFor({ state: "visible", timeout: 20_000 });
+    check("uploaded conversation renders an audio playback control", await page.locator("audio[controls]").isVisible());
+
+    const uploaded = await pool.query<{
+      visit_id: number;
+      media_id: number;
+      url: string;
+      size_bytes: number;
+      mime_type: string;
+    }>(
+      `SELECT hv.id AS visit_id, m.id AS media_id, m.url, m.size_bytes, m.mime_type
+       FROM home_visits hv
+       JOIN media m ON m.home_visit_id = hv.id
+       WHERE hv.home_id = $1 AND hv.rep_user_id = $2 AND m.type = 'audio'
+       ORDER BY m.id DESC
+       LIMIT 1`,
+      [ids.homeId, ids.repUserId],
+    );
+    const uploadedRow = uploaded.rows[0];
+    if (uploadedRow) {
+      ids.visitId = uploadedRow.visit_id;
+      ids.mediaId = uploadedRow.media_id;
+      mediaStorageName = basename(uploadedRow.url);
+    }
+    check(
+      "audio upload persists a nontrivial authorized visit-scoped media record",
+      Boolean(uploadedRow && uploadedRow.size_bytes >= 1000 && uploadedRow.mime_type.startsWith("audio/")),
+    );
+    const mediaResponses = await page.evaluate(async (visitId) => {
+      const list = await fetch(`/api/visits/${visitId}/media`);
+      const rows = await list.json() as Array<{ type?: string; url?: string }>;
+      const audio = rows.find((row) => row.type === "audio");
+      const file = audio?.url ? await fetch(audio.url) : null;
+      return { listStatus: list.status, fileStatus: file?.status ?? 0, mediaCount: rows.length };
+    }, ids.visitId);
+    check(
+      "authorized rep can retrieve media metadata and playback bytes",
+      mediaResponses.listStatus === 200 && mediaResponses.fileStatus === 200 && mediaResponses.mediaCount === 1,
+    );
+    const foreignContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    try {
+      const foreignPage = await foreignContext.newPage();
+      await foreignPage.goto(`${base}/login`, { waitUntil: "domcontentloaded" });
+      const foreignResult = await foreignPage.evaluate(async ({ username, password, visitId, mediaUrl }) => {
+        const login = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ username, password }),
+        });
+        const list = await fetch(`/api/visits/${visitId}/media`);
+        const file = await fetch(mediaUrl);
+        return { loginStatus: login.status, listStatus: list.status, fileStatus: file.status };
+      }, {
+        username: foreignUsername,
+        password: PASSWORD,
+        visitId: ids.visitId,
+        mediaUrl: uploadedRow?.url ?? "/api/media/file/missing",
+      });
+      check(
+        "foreign team cannot list or retrieve the visit audio",
+        foreignResult.loginStatus === 200 && foreignResult.listStatus === 404 && foreignResult.fileStatus === 404,
+      );
+    } finally {
+      await foreignContext.close();
+    }
     check("no unexpected page or local API errors", pageErrors.length === 0 && apiFailures.length === 0);
 
     for (const [name, ok] of results) console.log(`${ok ? "PASS" : "FAIL"} ${name}`);
@@ -428,6 +567,8 @@ async function main(): Promise<void> {
 
     const client = await pool.connect();
     try {
+      if (ids.mediaId) await client.query("DELETE FROM media WHERE id = $1", [ids.mediaId]);
+      if (ids.visitId) await client.query("DELETE FROM home_visits WHERE id = $1", [ids.visitId]);
       if (ids.homeId) await client.query("DELETE FROM homes WHERE id = $1", [ids.homeId]);
       if (ids.neighborhoodId) {
         await client.query("DELETE FROM neighborhood_assignments WHERE neighborhood_id = $1", [ids.neighborhoodId]);
@@ -438,28 +579,48 @@ async function main(): Promise<void> {
         await client.query("DELETE FROM blitz_campaign_regions WHERE blitz_campaign_id = $1", [ids.campaignId]);
         await client.query("DELETE FROM blitz_campaigns WHERE id = $1", [ids.campaignId]);
       }
-      if (ids.managerMembershipId || ids.repMembershipId) {
-        const membershipIds = [ids.managerMembershipId, ids.repMembershipId].filter((id): id is number => id != null);
+      if (ids.managerMembershipId || ids.repMembershipId || ids.foreignMembershipId) {
+        const membershipIds = [ids.managerMembershipId, ids.repMembershipId, ids.foreignMembershipId]
+          .filter((id): id is number => id != null);
         await client.query("DELETE FROM team_member_status_events WHERE team_membership_id = ANY($1::int[])", [membershipIds]);
         await client.query("DELETE FROM team_memberships WHERE id = ANY($1::int[])", [membershipIds]);
       }
       if (ids.teamId) await client.query("DELETE FROM teams WHERE id = $1", [ids.teamId]);
+      if (ids.foreignTeamId) await client.query("DELETE FROM teams WHERE id = $1", [ids.foreignTeamId]);
       if (ids.workspaceId) await client.query("DELETE FROM workspaces WHERE id = $1", [ids.workspaceId]);
+      if (ids.foreignWorkspaceId) await client.query("DELETE FROM workspaces WHERE id = $1", [ids.foreignWorkspaceId]);
       if (ids.neighborhoodId) await client.query("DELETE FROM neighborhoods WHERE id = $1", [ids.neighborhoodId]);
-      const userIds = [ids.managerUserId, ids.repUserId].filter((id): id is number => id != null);
+      const userIds = [ids.managerUserId, ids.repUserId, ids.foreignUserId].filter((id): id is number => id != null);
       if (userIds.length > 0) await client.query("DELETE FROM users WHERE id = ANY($1::int[])", [userIds]);
 
       const residue = await client.query<{ count: string }>(
         `SELECT count(*)::text AS count
          FROM (
-           SELECT id FROM users WHERE username IN ($1, $2)
+           SELECT id FROM users WHERE username IN ($1, $2, $10)
            UNION ALL SELECT id FROM workspaces WHERE slug = $3
+           UNION ALL SELECT id FROM workspaces WHERE slug = $11
            UNION ALL SELECT id FROM teams WHERE slug = $4
+           UNION ALL SELECT id FROM teams WHERE slug = $12
            UNION ALL SELECT id FROM blitz_campaigns WHERE name = $5
            UNION ALL SELECT id FROM neighborhoods WHERE name = $6
            UNION ALL SELECT id FROM homes WHERE normalized_address = $7
+           UNION ALL SELECT id FROM home_visits WHERE id = COALESCE($8::int, -1)
+           UNION ALL SELECT id FROM media WHERE id = COALESCE($9::int, -1)
          ) residue`,
-        [managerUsername, repUsername, workspaceSlug, teamSlug, campaignName, neighborhoodName, syntheticAddress.toLowerCase()],
+        [
+          managerUsername,
+          repUsername,
+          workspaceSlug,
+          teamSlug,
+          campaignName,
+          neighborhoodName,
+          syntheticAddress.toLowerCase(),
+          ids.visitId ?? null,
+          ids.mediaId ?? null,
+          foreignUsername,
+          foreignWorkspaceSlug,
+          foreignTeamSlug,
+        ],
       );
       check("synthetic mobile fixture cleanup leaves zero residue", residue.rows[0]?.count === "0");
       const cleanupResult = results.at(-1);
@@ -468,6 +629,16 @@ async function main(): Promise<void> {
     } finally {
       client.release();
       await pool.end();
+    }
+    if (mediaStorageName) {
+      const storagePath = join(ROOT, "data", "uploads", mediaStorageName);
+      await unlink(storagePath).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
+      });
+      const stillExists = await access(storagePath).then(() => true).catch(() => false);
+      check("synthetic audio object cleanup removes the uploaded file", !stillExists);
+      console.log(`${stillExists ? "FAIL" : "PASS"} synthetic audio object cleanup removes the uploaded file`);
+      if (stillExists) throw new Error("S65 synthetic audio file cleanup failed");
     }
   }
 }
