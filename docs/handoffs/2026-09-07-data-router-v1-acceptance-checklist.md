@@ -5,7 +5,7 @@ Status: `Blocked`
 Controlling contract: `/root/business/planning/pulsia-homerun-48-hour-launch-contract-2026-09-07.md`
 Approved branch base: `676f83b4bf1c2441262d840ccb7c578bd644f6c2`
 
-This checklist converts the current launch contract's Data Router V1 acceptance gate into reviewable PR evidence. It does not declare V1 complete.
+This checklist converts the current Data Router V1 acceptance contract into reviewable PR evidence. It does not declare V1 complete and does not gate a separately approved current-state Pulsia Field test.
 
 ## Baseline and authority evidence
 
@@ -18,7 +18,7 @@ This checklist converts the current launch contract's Data Router V1 acceptance 
 - [ ] `docs/plans/2026-09-05-license-verification-memo.md` is present and reviewed. It is currently absent.
 - [ ] Non-sensitive validation artifacts referenced by the plan are present and checksum-verifiable. `data/datazapp-validation/` is currently absent.
 
-Controlling-contract resolution: older documents discuss loading phone data, a solar score, and treating single-customer Datazapp use as allowed. The 2026-09-07 launch contract is newer and controlling: solar/third-party propensity is outside V1, and phone serving remains unavailable until written license, DNC/TCPA controls, QA evidence, and John acceptance are present.
+Controlling-contract resolution: older documents discuss loading phone data, a solar score, and treating single-customer Datazapp use as allowed. The amended 2026-09-07 launch contract is newer and controlling: Data Router V1 proceeds separately and does not gate the current-state field test; solar/third-party propensity is outside V1; and phone serving remains unavailable until written license, DNC/TCPA controls, QA evidence, and John acceptance are present.
 
 ## Slice identity
 
