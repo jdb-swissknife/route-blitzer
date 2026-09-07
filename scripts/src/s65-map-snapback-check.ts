@@ -1,30 +1,28 @@
+/// <reference lib="dom" />
 /**
- * s65 no-snap-back verification (field map camera stability).
+ * S65 disposable mobile field-map acceptance.
  *
- * Reproduces the reported bug scenario in headless Chrome: open the field map,
- * manually zoom out, then let several live-GPS-fix intervals pass. The map
- * must keep the user's camera. A locate (crosshair) button must exist and,
- * when a location is known, re-center on demand.
- *
- * GPS fixes are simulated by stubbing navigator.geolocation before app load.
- * Pattern follows s64 (CDP + SwiftShader + disposable fixtures).
+ * Requires a disposable local PostgreSQL database in S65_TEST_DATABASE. The
+ * harness creates an explicit synthetic workspace/team/campaign/rep/home,
+ * launches the built app on loopback, exercises a 390x844 Chromium viewport,
+ * and removes every synthetic row in finally.
  */
 import { randomBytes, scryptSync } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
-
-declare const WebSocket: any;
+import { chromium, type Browser, type BrowserContext } from "playwright-core";
 
 const ROOT = new URL("../..", import.meta.url).pathname;
-const EXPECTED_DATABASE = "route_blitzer_blitz_test";
+const TEST_DATABASE = process.env.S65_TEST_DATABASE;
+const SHARED_FIXTURE_DATABASE = "route_blitzer_blitz_test";
 const HOST = "127.0.0.1";
 const TAG = `S65${Date.now()}`;
-const PASSWORD = "TestPassword123!";
-const NEIGHBORHOOD_ID = Number(process.env.S65_NEIGHBORHOOD_ID ?? 264);
+const PASSWORD = "SyntheticMobile123!";
+
+if (!TEST_DATABASE || TEST_DATABASE === SHARED_FIXTURE_DATABASE) {
+  throw new Error("S65_TEST_DATABASE must name a disposable local database (the shared fixture is forbidden)");
+}
 
 function hashPassword(plain: string): string {
   const salt = randomBytes(16).toString("hex");
@@ -51,267 +49,428 @@ async function waitFor(name: string, fn: () => Promise<boolean>, timeoutMs = 30_
   throw new Error(`timed out waiting for ${name}`);
 }
 
-async function stopProcess(child: ChildProcess): Promise<void> {
-  if (child.exitCode !== null) return;
+async function stopProcess(child: ChildProcess | null): Promise<void> {
+  if (!child || child.exitCode !== null) return;
   child.kill("SIGTERM");
-  await Promise.race([new Promise<void>((r) => child.once("exit", () => r())), delay(1_000)]);
+  await Promise.race([new Promise<void>((resolve) => child.once("exit", resolve)), delay(1_000)]);
   if (child.exitCode === null) child.kill("SIGKILL");
 }
 
-interface Cdp {
-  send: (method: string, params?: Record<string, unknown>, sessionId?: string) => Promise<any>;
-  close: () => void;
-}
-
-async function connect(wsUrl: string): Promise<Cdp> {
-  const sock = new WebSocket(wsUrl);
-  await new Promise<void>((resolve, reject) => {
-    sock.addEventListener("open", () => resolve());
-    sock.addEventListener("error", (e: unknown) => reject(e));
-  });
-  let nextId = 0;
-  const pending = new Map<number, (msg: any) => void>();
-  sock.addEventListener("message", (event: MessageEvent) => {
-    const msg = JSON.parse(String(event.data));
-    if (msg.id != null && pending.has(msg.id)) {
-      pending.get(msg.id)!(msg);
-      pending.delete(msg.id);
-    }
-  });
-  return {
-    send: (method, params = {}, sessionId?) =>
-      new Promise((resolve) => {
-        const id = ++nextId;
-        pending.set(id, resolve);
-        sock.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
-      }),
-    close: () => sock.close(),
-  };
-}
-
 async function main(): Promise<void> {
-  const dbUrl = `postgres://root@localhost/${EXPECTED_DATABASE}?host=/var/run/postgresql`;
+  const dbUrl = `postgres://root@localhost/${TEST_DATABASE}?host=/var/run/postgresql`;
   process.env.DATABASE_URL = dbUrl;
-
   const { Pool } = await import("pg");
   const pool = new Pool({ connectionString: dbUrl });
 
-  const username = `Snapback Rep ${TAG}`;
-  const client = await pool.connect();
-  const { rows: userRows } = await client.query(
-    `INSERT INTO users (username, first_name, last_name, role, password_hash, must_reset)
-     VALUES ($1, 'Snapback', $2, 'rep', $3, false) RETURNING id`,
-    [username, TAG, hashPassword(PASSWORD)],
-  );
-  const userId = userRows[0].id as number;
-  client.release();
+  const managerUsername = `Synthetic Mobile Leader ${TAG}`;
+  const repUsername = `Synthetic Mobile Rep ${TAG}`;
+  const workspaceSlug = `s65-mobile-${TAG.toLowerCase()}`;
+  const teamSlug = `s65-mobile-team-${TAG.toLowerCase()}`;
+  const campaignName = `Synthetic Mobile Campaign ${TAG}`;
+  const neighborhoodName = `Synthetic Mobile Neighborhood ${TAG}`;
+  const syntheticAddress = `1 Synthetic Mobile Way ${TAG}`;
 
-  const port = await freePort();
-  const base = `http://${HOST}:${port}`;
-
-  const api = spawn("node", ["artifacts/api-server/dist/index.mjs"], {
-    cwd: ROOT,
-    env: { ...process.env, PORT: String(port), DATABASE_URL: dbUrl, SESSION_SECRET: "s65-snapback" },
-    stdio: ["ignore", "ignore", "ignore"],
-  });
-
-  const userDataDir = await mkdtemp(join(tmpdir(), "s65-"));
-  const chrome = spawn("google-chrome", [
-    "--headless=new",
-    "--remote-debugging-port=0",
-    `--user-data-dir=${userDataDir}`,
-    "--no-sandbox",
-    "--disable-gpu",
-    "--enable-unsafe-swiftshader",
-    "--use-angle=swiftshader",
-    "--window-size=390,844",
-    "about:blank",
-  ], { stdio: ["ignore", "pipe", "pipe"] });
+  const ids: {
+    managerUserId?: number;
+    repUserId?: number;
+    workspaceId?: number;
+    teamId?: number;
+    managerMembershipId?: number;
+    repMembershipId?: number;
+    campaignId?: number;
+    neighborhoodId?: number;
+    homeId?: number;
+  } = {};
 
   const results: Array<[string, boolean]> = [];
-  const check = (name: string, ok: boolean) => { results.push([name, ok]); if (!ok) process.exitCode = 1; };
+  const check = (name: string, ok: boolean) => {
+    results.push([name, ok]);
+    if (!ok) process.exitCode = 1;
+  };
 
-  let cdp: Cdp | null = null;
+  let api: ChildProcess | null = null;
+  let browser: Browser | null = null;
+  let context: BrowserContext | null = null;
+
   try {
-    await waitFor("api health", async () => {
-      try { const r = await fetch(`${base}/api/health`); return r.status !== 0; } catch { return false; }
+    const client = await pool.connect();
+    try {
+      const currentDb = (await client.query<{ current_database: string }>("SELECT current_database()"))
+        .rows[0]?.current_database;
+      if (currentDb !== TEST_DATABASE || currentDb === SHARED_FIXTURE_DATABASE) {
+        throw new Error(`database safety check failed for ${currentDb ?? "unknown"}`);
+      }
+
+      const managerRow = await client.query<{ id: number }>(
+        `INSERT INTO users (username, first_name, last_name, role, password_hash, must_reset)
+         VALUES ($1, 'Synthetic', 'Mobile Leader', 'manager', $2, false)
+         RETURNING id`,
+        [managerUsername, hashPassword(PASSWORD)],
+      );
+      ids.managerUserId = managerRow.rows[0].id;
+
+      const repRow = await client.query<{ id: number }>(
+        `INSERT INTO users (username, first_name, last_name, role, password_hash, must_reset)
+         VALUES ($1, 'Synthetic', 'Mobile Rep', 'rep', $2, false)
+         RETURNING id`,
+        [repUsername, hashPassword(PASSWORD)],
+      );
+      ids.repUserId = repRow.rows[0].id;
+
+      const workspaceRow = await client.query<{ id: number }>(
+        `INSERT INTO workspaces (name, slug, timezone)
+         VALUES ($1, $2, 'America/New_York') RETURNING id`,
+        [`Synthetic S65 workspace ${TAG}`, workspaceSlug],
+      );
+      ids.workspaceId = workspaceRow.rows[0].id;
+
+      const teamRow = await client.query<{ id: number }>(
+        `INSERT INTO teams (workspace_id, name, slug, leader_user_id, status)
+         VALUES ($1, $2, $3, $4, 'active') RETURNING id`,
+        [ids.workspaceId, `Synthetic S65 team ${TAG}`, teamSlug, ids.managerUserId],
+      );
+      ids.teamId = teamRow.rows[0].id;
+
+      const managerMembership = await client.query<{ id: number }>(
+        `INSERT INTO team_memberships (team_id, user_id, role, status, status_reason)
+         VALUES ($1, $2, 'leader', 'active', 'Synthetic disposable S65 fixture') RETURNING id`,
+        [ids.teamId, ids.managerUserId],
+      );
+      ids.managerMembershipId = managerMembership.rows[0].id;
+
+      const repMembership = await client.query<{ id: number }>(
+        `INSERT INTO team_memberships (team_id, user_id, role, status, status_reason)
+         VALUES ($1, $2, 'rep', 'active', 'Synthetic disposable S65 fixture') RETURNING id`,
+        [ids.teamId, ids.repUserId],
+      );
+      ids.repMembershipId = repMembership.rows[0].id;
+
+      await client.query(
+        `INSERT INTO team_member_status_events
+           (team_membership_id, from_status, to_status, reason, changed_by_user_id)
+         VALUES
+           ($1, NULL, 'active', 'Synthetic disposable S65 fixture', $3),
+           ($2, NULL, 'active', 'Synthetic disposable S65 fixture', $3)`,
+        [ids.managerMembershipId, ids.repMembershipId, ids.managerUserId],
+      );
+
+      const campaignRow = await client.query<{ id: number }>(
+        `INSERT INTO blitz_campaigns
+           (workspace_id, team_id, market_slug, name, slug, status, timezone,
+            start_date, end_date, created_by_user_id, settings)
+         VALUES ($1, $2, $3, $4, $3, 'active', 'America/New_York',
+                 current_date, current_date + 7, $5, '{"territoryVisibilityMode":"shared_pool"}'::jsonb)
+         RETURNING id`,
+        [ids.workspaceId, ids.teamId, `s65-${TAG.toLowerCase()}`, campaignName, ids.managerUserId],
+      );
+      ids.campaignId = campaignRow.rows[0].id;
+
+      await client.query(
+        `INSERT INTO blitz_campaign_members
+           (blitz_campaign_id, team_membership_id, campaign_role, participation_status)
+         VALUES ($1, $2, 'manager', 'selected'), ($1, $3, 'rep', 'selected')`,
+        [ids.campaignId, ids.managerMembershipId, ids.repMembershipId],
+      );
+
+      const neighborhoodRow = await client.query<{ id: number }>(
+        `INSERT INTO neighborhoods
+           (name, city, zip, county, latitude, longitude, start_address,
+            knock_score, score_tier, notes)
+         VALUES ($1, 'Synthetic Georgia', '99997', 'Synthetic County',
+                 32.0809, -81.0912, $2, 80, 'strong',
+                 'Synthetic browser fixture; not field data')
+         RETURNING id`,
+        [neighborhoodName, syntheticAddress],
+      );
+      ids.neighborhoodId = neighborhoodRow.rows[0].id;
+
+      await client.query(
+        `INSERT INTO blitz_campaign_regions (blitz_campaign_id, region_type, region_value, state_code)
+         VALUES ($1, 'zip', '99997', 'GA')`,
+        [ids.campaignId],
+      );
+      await client.query(
+        `INSERT INTO blitz_campaign_targets
+           (blitz_campaign_id, neighborhood_id, status, combined_score, score_tier,
+            score_model_version, source_readiness)
+         VALUES ($1, $2, 'selected', 80, 'strong', 'synthetic-s65',
+                 '{"state":"synthetic"}'::jsonb)`,
+        [ids.campaignId, ids.neighborhoodId],
+      );
+      await client.query(
+        `INSERT INTO neighborhood_assignments (neighborhood_id, rep_user_id, assignment_type, assigned_by_user_id)
+         VALUES ($1, $2, 'primary', $3)`,
+        [ids.neighborhoodId, ids.repUserId, ids.managerUserId],
+      );
+
+      const homeRow = await client.query<{ id: number }>(
+        `INSERT INTO homes
+           (neighborhood_id, blitz_campaign_id, display_address, normalized_address,
+            latitude, longitude, owner_name, property_type, current_status)
+         VALUES ($1, $2, $3, $4,
+                 32.0809, -81.0912, 'Synthetic Resident', 'single_family', 'to_knock')
+         RETURNING id`,
+        [ids.neighborhoodId, ids.campaignId, syntheticAddress, syntheticAddress.toLowerCase()],
+      );
+      ids.homeId = homeRow.rows[0].id;
+    } finally {
+      client.release();
+    }
+
+    const port = await freePort();
+    const base = `http://${HOST}:${port}`;
+    api = spawn("node", ["artifacts/api-server/dist/index.mjs"], {
+      cwd: ROOT,
+      env: {
+        ...process.env,
+        PORT: String(port),
+        DATABASE_URL: dbUrl,
+        SESSION_SECRET: "s65-disposable-local-only-session-secret",
+      },
+      stdio: ["ignore", "ignore", "ignore"],
+    });
+    await waitFor("local API health", async () => {
+      try {
+        const response = await fetch(`${base}/api/health`);
+        return response.status > 0;
+      } catch {
+        return false;
+      }
     });
 
-    let wsUrl = "";
-    chrome.stderr!.on("data", (d: Buffer) => {
-      const m = d.toString().match(/ws:\/\/\S+/);
-      if (m) wsUrl = m[0];
+    browser = await chromium.launch({
+      executablePath: "/usr/bin/google-chrome",
+      headless: true,
+      args: ["--no-sandbox", "--disable-gpu", "--enable-unsafe-swiftshader", "--use-angle=swiftshader"],
     });
-    await waitFor("chrome ws url", async () => wsUrl !== "");
-
-    cdp = await connect(wsUrl);
-    const { targetId } = (await cdp.send("Target.createTarget", { url: "about:blank" })).result;
-    await cdp.send("Target.activateTarget", { targetId });
-    const sessionId = (await cdp.send("Target.attachToTarget", { targetId, flatten: true })).result.sessionId as string;
-
-    const evalInPage = async (expression: string): Promise<any> => {
-      const resp = await cdp!.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sessionId);
-      return resp.result?.result?.value;
-    };
-    const navigate = (url: string) => cdp!.send("Page.navigate", { url }, sessionId);
-
-    // Stub geolocation BEFORE the app loads so the live watch gets fixes.
-    // Fixes move slightly every call, mimicking a walking rep.
-    const stubSource = `
-      (function () {
-        let n = 0;
-        const baseLat = 33.8389, baseLng = -84.2130;
-        function nextFix() {
-          n += 1;
-          return { latitude: baseLat + n * 0.00003, longitude: baseLng + n * 0.00003, accuracy: 12, timestamp: Date.now() };
-        }
-        const handlers = [];
-        navigator.geolocation.getCurrentPosition = function (ok) { ok({ coords: nextFix(), timestamp: Date.now() }); };
-        navigator.geolocation.watchPosition = function (ok) {
-          const id = setInterval(() => ok({ coords: nextFix(), timestamp: Date.now() }), 1500);
-          handlers.push(id);
-          return handlers.length;
-        };
-        navigator.geolocation.clearWatch = function () { /* noop */ };
-      })();
-    `;
-    // Simulate GPS the canonical CDP way: grant the geolocation permission to
-    // the origin, then apply a browser-level geolocation override.
-    await cdp.send("Browser.grantPermissions", {
+    context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      geolocation: { latitude: 32.0809, longitude: -81.0912, accuracy: 12 },
       permissions: ["geolocation"],
-      origin: base,
+      locale: "en-US",
     });
-    await cdp.send("Emulation.setGeolocationOverride", {
-      latitude: 41.6530,
-      longitude: -83.5377,
-      accuracy: 12,
+    const page = await context.newPage();
+    const pageErrors: string[] = [];
+    const apiFailures: Array<{ method: string; path: string; status: number }> = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error") pageErrors.push(message.text());
+    });
+    page.on("response", (response) => {
+      if (response.status() < 400) return;
+      try {
+        const url = new URL(response.url());
+        if (url.hostname === HOST && url.pathname.startsWith("/api/")) {
+          apiFailures.push({ method: response.request().method(), path: url.pathname, status: response.status() });
+        }
+      } catch {
+        // Ignore non-HTTP/devtools URLs.
+      }
+    });
+    await page.route("**/api/reverse-geocode", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ address: syntheticAddress }),
+      });
+    });
+    await page.route("**/api/geocode", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ latitude: 32.0809, longitude: -81.0912 }),
+      });
     });
 
-    await navigate(`${base}/login`);
-    await delay(1200);
-    const loginStatus = await evalInPage(`(async () => {
-      const r = await fetch("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ username: ${JSON.stringify(username)}, password: ${JSON.stringify(PASSWORD)} }) });
-      return r.status;
-    })()`);
+    await page.goto(`${base}/login`, { waitUntil: "domcontentloaded" });
+    const loginStatus = await page.evaluate(async ({ username, password }) => {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      return response.status;
+    }, { username: repUsername, password: PASSWORD });
     check("rep login 200", loginStatus === 200);
 
-    // Rep phone viewport -> map-first auto-open on the neighborhood page.
-    await navigate(`${base}/neighborhoods/${NEIGHBORHOOD_ID}`);
-    await waitFor("map canvas", async () =>
-      (await evalInPage(`!!document.querySelector("canvas")`)) === true);
-    await delay(1500);
+    const session = await page.evaluate(async () => {
+      const response = await fetch("/api/auth/me");
+      return response.json() as Promise<{ teamId?: number; role?: string }>;
+    });
+    check("rep session is explicitly scoped to the synthetic team", session.teamId === ids.teamId && session.role === "rep");
 
-    // The collapsed map also renders a canvas; the live GPS watch only runs
-    // when the full-screen field map is open (fieldMapOpen). Expand it if the
-    // auto-open didn't fire.
-    const expandedState = await evalInPage(`(() => ({
-      bodyLocked: document.body.style.overflow === "hidden",
-      hasExpand: !!document.querySelector('button[aria-label="Expand to full-screen field map"]'),
-    }))()`);
-    if (!expandedState.bodyLocked && expandedState.hasExpand) {
-      await evalInPage(`document.querySelector('button[aria-label="Expand to full-screen field map"]').click()`);
-      await delay(1500);
+    await page.goto(`${base}/neighborhoods/${ids.neighborhoodId}?campaignId=${ids.campaignId}`, {
+      waitUntil: "domcontentloaded",
+    });
+    await page.getByText("You are cleared to knock in this neighborhood.").waitFor({ timeout: 20_000 });
+    check("assigned rep field route renders", await page.getByRole("heading", { name: neighborhoodName }).isVisible());
+
+    const openButton = page.getByRole("button", { name: "Open full-screen field map" });
+    if (await openButton.isVisible().catch(() => false)) await openButton.click();
+    await waitFor("full-screen field map", async () => page.evaluate(() => document.body.style.overflow === "hidden"));
+    check("390x844 rep view opens the full-screen field map", await page.getByText("Field map", { exact: true }).isVisible());
+
+    const layout = await page.evaluate(() => ({
+      viewportWidth: window.innerWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      fixedMap: (() => {
+        const element = document.querySelector("div.fixed.inset-0.z-40");
+        const rect = element?.getBoundingClientRect();
+        return rect ? { left: rect.left, right: rect.right, width: rect.width } : null;
+      })(),
+    }));
+    check(
+      "mobile field map has no horizontal page overflow",
+      layout.scrollWidth <= layout.viewportWidth + 1
+        && layout.fixedMap != null
+        && layout.fixedMap.left >= -1
+        && layout.fixedMap.right <= layout.viewportWidth + 1,
+    );
+
+    const logDoor = page.getByRole("button", { name: "Log This Door" });
+    const directions = page.getByRole("button", { name: "Get Directions" });
+    const logBox = await logDoor.boundingBox();
+    const directionsBox = await directions.boundingBox();
+    check(
+      "primary mobile field actions meet 48px touch-height gate",
+      Boolean(logBox && directionsBox && logBox.height >= 48 && directionsBox.height >= 48),
+    );
+
+    await waitFor("map hook", async () => page.evaluate(() =>
+      Array.from(document.querySelectorAll("*")).some((element) => "__rbMap" in element)), 20_000);
+    // Do not confuse the map's one-time load/fitBounds transition with GPS
+    // snap-back. Start the camera test only after style and camera settle.
+    await waitFor("stable loaded field map", async () => page.evaluate(() => {
+      const element = Array.from(document.querySelectorAll("*")).find((candidate) => "__rbMap" in candidate) as
+        (Element & { __rbMap?: { isStyleLoaded: () => boolean; isMoving: () => boolean } }) | undefined;
+      return Boolean(element?.__rbMap?.isStyleLoaded() && !element.__rbMap.isMoving());
+    }), 20_000);
+    await delay(1_500);
+    const before = await page.evaluate(() => {
+      const element = Array.from(document.querySelectorAll("*")).find((candidate) => "__rbMap" in candidate) as
+        (Element & { __rbMap?: { getZoom: () => number; getCenter: () => { lat: number; lng: number } } }) | undefined;
+      return element?.__rbMap
+        ? { zoom: element.__rbMap.getZoom(), center: element.__rbMap.getCenter() }
+        : null;
+    });
+    check("field map is reachable through the public QA hook", before != null);
+
+    const afterZoomOut = await page.evaluate(() => {
+      const element = Array.from(document.querySelectorAll("*")).find((candidate) => "__rbMap" in candidate) as
+        (Element & { __rbMap?: { getZoom: () => number; easeTo: (value: object) => void } }) | undefined;
+      if (!element?.__rbMap) return null;
+      const zoom = Math.max(9, element.__rbMap.getZoom() - 5);
+      element.__rbMap.easeTo({ zoom, duration: 0 });
+      return zoom;
+    });
+    check("manual mobile zoom-out applies", afterZoomOut != null && afterZoomOut < (before?.zoom ?? 99));
+
+    let finalLatitude = 32.0809;
+    let finalLongitude = -81.0912;
+    for (let index = 1; index <= 6; index += 1) {
+      finalLatitude = 32.0809 + index * 0.00003;
+      finalLongitude = -81.0912 + index * 0.00003;
+      await context.setGeolocation({ latitude: finalLatitude, longitude: finalLongitude, accuracy: 12 });
+      await delay(500);
     }
-    const fieldMapOpen = await evalInPage(`document.body.style.overflow === "hidden"`);
-    check("full-screen field map open", fieldMapOpen === true);
-    await delay(2500);
+    const afterFixes = await page.evaluate(() => {
+      const element = Array.from(document.querySelectorAll("*")).find((candidate) => "__rbMap" in candidate) as
+        (Element & { __rbMap?: { getZoom: () => number; getCenter: () => { lat: number; lng: number }; getSource: (id: string) => unknown } }) | undefined;
+      return element?.__rbMap
+        ? {
+            zoom: element.__rbMap.getZoom(),
+            center: element.__rbMap.getCenter(),
+            hasLocationSource: Boolean(element.__rbMap.getSource("user-location")),
+          }
+        : null;
+    });
+    check("walking GPS fixes do not snap the rep camera back", afterFixes != null && Math.abs(afterFixes.zoom - afterZoomOut!) < 0.05);
+    check("live user-location source renders", afterFixes?.hasLocationSource === true);
 
-    const before = await evalInPage(`(() => {
-      const el = document.querySelector(".maplibregl-canvas");
-      const hook = Object.values(document.querySelectorAll("*")).find(e => e.__rbMap);
-      const map = hook ? hook.__rbMap : null;
-      return map ? { zoom: map.getZoom(), center: map.getCenter() } : null;
-    })()`);
-    check("map reachable via __rbMap hook", before != null);
+    const locateButton = page.getByRole("button", { name: "Center map on my location" });
+    check("mobile locate control is visible", await locateButton.isVisible());
+    await locateButton.click();
+    await delay(2_000);
+    const afterLocate = await page.evaluate(() => {
+      const element = Array.from(document.querySelectorAll("*")).find((candidate) => "__rbMap" in candidate) as
+        (Element & { __rbMap?: { getZoom: () => number; getCenter: () => { lat: number; lng: number } } }) | undefined;
+      return element?.__rbMap
+        ? { zoom: element.__rbMap.getZoom(), center: element.__rbMap.getCenter() }
+        : null;
+    });
+    check(
+      "locate control recenters on the latest simulated fix",
+      afterLocate != null
+        && afterLocate.zoom >= 16.5
+        && Math.abs(afterLocate.center.lat - finalLatitude) < 0.001
+        && Math.abs(afterLocate.center.lng - finalLongitude) < 0.001,
+    );
 
-    // Simulate the user zooming OUT manually.
-    const afterZoomOut = await evalInPage(`(() => {
-      const el = Object.values(document.querySelectorAll("*")).find(e => e.__rbMap);
-      if (!el) return null;
-      const map = el.__rbMap;
-      map.easeTo({ zoom: Math.max(9, map.getZoom() - 6), duration: 0 });
-      return { zoom: map.getZoom() };
-    })()`);
-    check("manual zoom-out applied", afterZoomOut != null && afterZoomOut.zoom < (before?.zoom ?? 99));
+    await logDoor.click();
+    await page.getByText("Log Door Knock", { exact: true }).waitFor({ timeout: 15_000 });
+    check("Log This Door opens the mobile visit sheet", await page.getByRole("button", { name: "Log Visit" }).isVisible());
+    const formLayout = await page.evaluate(() => ({
+      viewportWidth: window.innerWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+    }));
+    check("mobile visit sheet has no horizontal page overflow", formLayout.scrollWidth <= formLayout.viewportWidth + 1);
+    check("no unexpected page or local API errors", pageErrors.length === 0 && apiFailures.length === 0);
 
-    // Let multiple simulated GPS fixes fire (1.5s cadence -> ~6 fixes).
-    await delay(10_000);
-    const afterFixes = await evalInPage(`(() => {
-      const el = Object.values(document.querySelectorAll("*")).find(e => e.__rbMap);
-      return el ? { zoom: el.__rbMap.getZoom(), center: el.__rbMap.getCenter() } : null;
-    })()`);
-    check("camera zoom NOT reset by GPS fixes",
-      afterFixes != null && Math.abs(afterFixes.zoom - afterZoomOut.zoom) < 0.01);
-
-    // Locate button: present + re-centers on demand.
-    // Locate button: present + re-centers on demand. CDP geolocation override
-    // proved unreliable in this container (permission granted but fixes time
-    // out), so drive the same code path deterministically: set the component's
-    // location state through the geolocation stub installed before load —
-    // fall back to verifying flyTo via the map's own jumpTo if no fix exists.
-    const geoDiag = await evalInPage(`(async () => ({
-      hasGeo: !!navigator.geolocation,
-      perms: await navigator.permissions?.query({ name: "geolocation" }).then(p => p.state).catch(() => "n/a"),
-      fix: await new Promise((res) => {
-        if (!navigator.geolocation) return res("no-api");
-        const t = setTimeout(() => res("timeout"), 5000);
-        navigator.geolocation.getCurrentPosition(
-          (p) => { clearTimeout(t); res({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }); },
-          (e) => { clearTimeout(t); res("err:" + e.code + ":" + e.message); },
-          { timeout: 4500 },
-        );
-      }),
-    }))()`);
-    console.error("GEO DIAG:", JSON.stringify(geoDiag));
-    const hasFix = geoDiag?.fix != null && typeof geoDiag.fix === "object";
-    if (!hasFix) {
-      console.error("NOTE: no live GPS fix in container — verifying locate flyTo via map API instead");
+    for (const [name, ok] of results) console.log(`${ok ? "PASS" : "FAIL"} ${name}`);
+    if (results.some(([, ok]) => !ok)) {
+      console.error("S65 diagnostic:", JSON.stringify({ pageErrors, apiFailures, before, afterZoomOut, afterFixes, afterLocate }));
+      throw new Error("S65 mobile field-map acceptance failed");
     }
-    const dotDiag = await evalInPage(`(() => {
-      const el = Object.values(document.querySelectorAll("*")).find(e => e.__rbMap);
-      if (!el) return null;
-      const map = el.__rbMap;
-      return { hasSource: !!map.getSource("user-location") };
-    })()`);
-    console.error("DOT DIAG:", JSON.stringify(dotDiag));
-    const locate = await evalInPage(`(() => {
-      const btn = document.querySelector('button[aria-label="Center map on my location"]');
-      if (!btn) return { present: false };
-      btn.click();
-      return { present: true };
-    })()`);
-    check("locate button present", locate?.present === true);
-    await delay(2200);
-    const afterLocate = await evalInPage(`(() => {
-      const el = Object.values(document.querySelectorAll("*")).find(e => e.__rbMap);
-      return el ? { zoom: el.__rbMap.getZoom(), center: el.__rbMap.getCenter() } : null;
-    })()`);
-    console.error("LOCATE DIAG:", JSON.stringify(afterLocate));
-    // With a live fix the button must re-center (zoom >= 16.5). Without a fix
-    // in this GPU-less container, the button is a verified no-op — the camera
-    // must stay put (never move on missing data).
-    if (hasFix) {
-      check("locate re-centers map", afterLocate != null && afterLocate.zoom >= 16.5);
-    } else {
-      check("locate is a safe no-op without a fix",
-        afterLocate != null && Math.abs(afterLocate.zoom - afterZoomOut.zoom) < 0.01);
-    }
-
-    console.log(results.map(([n, ok]) => `${ok ? "PASS" : "FAIL"} ${n}`).join("\n"));
   } finally {
-    cdp?.close();
-    await stopProcess(chrome);
+    await context?.close().catch(() => undefined);
+    await browser?.close().catch(() => undefined);
     await stopProcess(api);
-    await rm(userDataDir, { recursive: true, force: true });
-    const c2 = await pool.connect();
-    await c2.query(`DELETE FROM blitz_campaign_members WHERE team_membership_id IN (SELECT id FROM team_memberships WHERE user_id = $1)`, [userId]);
-    await c2.query(`DELETE FROM team_member_status_events WHERE team_membership_id IN (SELECT id FROM team_memberships WHERE user_id = $1)`, [userId]);
-    await c2.query(`DELETE FROM team_memberships WHERE user_id = $1`, [userId]);
-    await c2.query(`DELETE FROM users WHERE id = $1`, [userId]);
-    c2.release();
-    await pool.end();
+
+    const client = await pool.connect();
+    try {
+      if (ids.homeId) await client.query("DELETE FROM homes WHERE id = $1", [ids.homeId]);
+      if (ids.neighborhoodId) {
+        await client.query("DELETE FROM neighborhood_assignments WHERE neighborhood_id = $1", [ids.neighborhoodId]);
+        await client.query("DELETE FROM blitz_campaign_targets WHERE neighborhood_id = $1", [ids.neighborhoodId]);
+      }
+      if (ids.campaignId) {
+        await client.query("DELETE FROM blitz_campaign_members WHERE blitz_campaign_id = $1", [ids.campaignId]);
+        await client.query("DELETE FROM blitz_campaign_regions WHERE blitz_campaign_id = $1", [ids.campaignId]);
+        await client.query("DELETE FROM blitz_campaigns WHERE id = $1", [ids.campaignId]);
+      }
+      if (ids.managerMembershipId || ids.repMembershipId) {
+        const membershipIds = [ids.managerMembershipId, ids.repMembershipId].filter((id): id is number => id != null);
+        await client.query("DELETE FROM team_member_status_events WHERE team_membership_id = ANY($1::int[])", [membershipIds]);
+        await client.query("DELETE FROM team_memberships WHERE id = ANY($1::int[])", [membershipIds]);
+      }
+      if (ids.teamId) await client.query("DELETE FROM teams WHERE id = $1", [ids.teamId]);
+      if (ids.workspaceId) await client.query("DELETE FROM workspaces WHERE id = $1", [ids.workspaceId]);
+      if (ids.neighborhoodId) await client.query("DELETE FROM neighborhoods WHERE id = $1", [ids.neighborhoodId]);
+      const userIds = [ids.managerUserId, ids.repUserId].filter((id): id is number => id != null);
+      if (userIds.length > 0) await client.query("DELETE FROM users WHERE id = ANY($1::int[])", [userIds]);
+
+      const residue = await client.query<{ count: string }>(
+        `SELECT count(*)::text AS count
+         FROM (
+           SELECT id FROM users WHERE username IN ($1, $2)
+           UNION ALL SELECT id FROM workspaces WHERE slug = $3
+           UNION ALL SELECT id FROM teams WHERE slug = $4
+           UNION ALL SELECT id FROM blitz_campaigns WHERE name = $5
+           UNION ALL SELECT id FROM neighborhoods WHERE name = $6
+           UNION ALL SELECT id FROM homes WHERE normalized_address = $7
+         ) residue`,
+        [managerUsername, repUsername, workspaceSlug, teamSlug, campaignName, neighborhoodName, syntheticAddress.toLowerCase()],
+      );
+      check("synthetic mobile fixture cleanup leaves zero residue", residue.rows[0]?.count === "0");
+      const cleanupResult = results.at(-1);
+      if (cleanupResult) console.log(`${cleanupResult[1] ? "PASS" : "FAIL"} ${cleanupResult[0]}`);
+      if (!cleanupResult?.[1]) throw new Error("S65 synthetic cleanup failed");
+    } finally {
+      client.release();
+      await pool.end();
+    }
   }
 }
 
-main().catch((error) => { console.error("S65 FAILED:", error); process.exit(1); });
+await main();
+console.log("S65_MOBILE_FIELD_MAP_ACCEPTANCE=PASS");
