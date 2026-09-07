@@ -52,7 +52,7 @@
     "enabled": false,
     "enableOnlyWhen": [
       "selectedBoundary is populated with an owner-approved exact boundary and official geometry",
-      "writtenConsentReference is populated and reviewed for hosted three-user pilot use",
+      "writtenConsentReference is populated and reviewed for hosted four-user pilot use",
       "retention and deletion terms are recorded",
       "execution occurs only in the isolated Pulsia Field pilot environment"
     ],

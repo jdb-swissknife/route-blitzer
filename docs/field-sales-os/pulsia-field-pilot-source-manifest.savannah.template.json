@@ -61,7 +61,7 @@
     "enabled": false,
     "enableOnlyWhen": [
       "selectedBoundary is populated with an owner-approved exact boundary and official geometry",
-      "dataSharingAgreementReference is populated and reviewed for hosted three-user pilot use",
+      "dataSharingAgreementReference is populated and reviewed for hosted four-user pilot use",
       "item-level terms for the selected boundary are captured",
       "retention and deletion terms are recorded",
       "execution occurs only in the isolated Pulsia Field pilot environment"
