@@ -25,10 +25,10 @@ window.addEventListener("unhandledrejection", (event) => {
   reportClientError("unhandled-rejection", event.reason);
 });
 
-// The Toledo hostname is a live testing door, not an offline PWA target yet.
-// Remove any older service worker/cache so mobile tests cannot stay on a
-// stale crashing bundle. Erica's separate hostname keeps its PWA behavior.
-if (window.location.hostname === "route-blitzer.trustmvs.com" && "serviceWorker" in navigator) {
+// Route Blitzer is a live testing surface, not an offline PWA target yet.
+// Remove any older service worker/cache on every served origin so local, VPS,
+// and Cloudflare test sessions always load the current bundle.
+if ("serviceWorker" in navigator) {
   void navigator.serviceWorker.getRegistrations().then((registrations) => Promise.all(registrations.map((registration) => registration.unregister())));
   if ("caches" in window) {
     void caches.keys().then((keys) => Promise.all(keys.map((key) => caches.delete(key))));

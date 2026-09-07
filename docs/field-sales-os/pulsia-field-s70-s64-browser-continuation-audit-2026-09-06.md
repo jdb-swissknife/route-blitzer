@@ -128,4 +128,24 @@ Read-only live metadata inventory found no ready HomeRun/Route Erica campaign da
 - campaign 363, `JB Tampa test`, is active with 17,442 homes but also belongs to the Toledo pilot workspace/team;
 - campaign 312, `Route Erica Atlanta Prototype`, is completed, has zero campaign homes, and its region list contains mixed historical/test ZIPs rather than a clean field-test boundary.
 
-No campaign or dataset was activated, imported, enriched, or mutated during this inventory. John must approve an exact existing campaign/dataset and geography before field activation; copying Toledo-pilot data into HomeRun or treating the completed Atlanta prototype as ready is not authorized.
+No campaign or dataset was activated, imported, enriched, or mutated during this inventory. John must approve exact ZIP/area boundaries, actual addresses, and source rights before either Georgia field-test campaign is loaded or activated; copying Toledo-pilot data into HomeRun or treating the completed Atlanta prototype as ready is not authorized.
+
+## Post-main integration verification — 2026-09-07
+
+After the S70 safety commit was created, current `origin/main` was merged into the isolated branch. `main` added campaign territory assignment-mode controls and overlapped four S70 paths. Three paths merged automatically. `scripts/src/s64-zone-planner-browser-check.ts` was resolved manually by preserving the safer Playwright/disposable-database harness and adding deterministic checks for the new Campaigns-page and Territory-page assignment controls.
+
+Fresh post-merge verification used separate disposable database clones and a test-only `SESSION_SECRET`:
+
+- full API suite: `111` passed, `0` failed;
+- API typecheck: passed;
+- scripts typecheck: passed;
+- sales-outreach typecheck: passed;
+- API production build: passed;
+- sales-outreach production build: passed with only the existing sourcemap and chunk-size warnings;
+- S64 Chromium/Playwright browser gate: `15` checks passed, including both assignment controls, a real pointer-drawn polygon, persistence, and cleanup;
+- disposable-database cleanup read-back: `0` matching `pfbrowser*`, `pfmerge*`, or `pulsia_field_*` databases remain;
+- `git diff --check` and staged diff check: passed.
+
+The first merged-suite attempt omitted `SESSION_SECRET` and failed at the current local-auth startup guard. Rerunning with a test-only secret passed all `111` tests. Early browser reruns also exposed that campaign integration can render two map canvases. The harness now scopes pointer input to the map inside the open full-screen planner; the final run passed all `15` checks. These were test-harness integration corrections only. No live database, application process, deployment, DNS/tunnel, customer data, or production service was changed.
+
+John confirmed by Speko call that the first HomeRun test geographies are Savannah and surrounding area plus Augusta and surrounding area. Geography approval does not yet approve exact ZIP boundaries, address data, source rights, data loading, campaign activation, or deployment.

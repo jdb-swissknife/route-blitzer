@@ -15,6 +15,7 @@ import {
   type RepZoneTint,
   type RoutePlan,
   type TerritoryCoverage,
+  type TerritoryVisibilityMode,
 } from "@/lib/api";
 import { useSession } from "@/lib/use-session";
 import { ZoneBoundaryEditor } from "@/components/zone-planner/zone-boundary-editor";
@@ -1032,7 +1033,34 @@ function CampaignZonePlanner({
   const [newZoneName, setNewZoneName] = useState("");
   const [newZoneOwner, setNewZoneOwner] = useState<string>("__unassigned__");
   const [createError, setCreateError] = useState<string | null>(null);
+  const [modeSaveNotice, setModeSaveNotice] = useState<string | null>(null);
   const mapSectionRef = useRef<HTMLDivElement>(null);
+
+  const territoryModeQuery = useQuery({
+    queryKey: ["campaign-territory-mode", campaignId],
+    queryFn: () => api.getCampaignTerritoryMode(campaignId),
+  });
+  const territoryModeMutation = useMutation({
+    mutationFn: (mode: TerritoryVisibilityMode) => api.updateCampaignTerritoryMode(campaignId, mode),
+    onSuccess: async (result) => {
+      setModeSaveNotice(`Saved ${result.territoryVisibilityMode === "exclusive_zones" ? "Exclusive Zones" : "Shared Pool"}.`);
+      queryClient.setQueryData(["campaign-territory-mode", campaignId], result);
+      await queryClient.invalidateQueries({ queryKey: ["campaigns"] });
+      await queryClient.invalidateQueries({ queryKey: ["active-campaign"] });
+    },
+    onError: (error: Error) => setModeSaveNotice(error.message),
+  });
+  const territoryVisibilityMode = territoryModeQuery.data?.territoryVisibilityMode ?? "shared_pool";
+  const territoryModeError = territoryModeQuery.error instanceof Error ? territoryModeQuery.error.message : null;
+  const territoryImpact = territoryModeQuery.data?.impact ?? {
+    totalHomes: 0,
+    zonedHomes: 0,
+    unzonedHomes: 0,
+    ownerlessZones: 0,
+    ownerlessZoneHomes: 0,
+  };
+  const selectedCampaign = campaigns.find((campaign) => campaign.id === campaignId);
+  const territoryModeEditable = !["completed", "archived"].includes(selectedCampaign?.status ?? "");
 
   // Home dots: a single giant neighborhood renders as one centroid circle, so
   // the planner fetches compact home coordinates to draw real home dots to
@@ -1122,8 +1150,10 @@ function CampaignZonePlanner({
   const summary = useMemo(() => ({
     zones: sortedZones.length,
     assigned: sortedZones.filter((z) => z.ownerRep).length,
+    ownerless: sortedZones.filter((z) => !z.ownerRep).length,
     slicedHomes: sortedZones.reduce((sum, z) => sum + z.homeCount, 0),
-  }), [sortedZones]);
+    unzonedHomes: Math.max(0, homePoints.length - sortedZones.reduce((sum, z) => sum + z.homeCount, 0)),
+  }), [sortedZones, homePoints]);
 
   return (
     <div className="space-y-5" data-testid="campaign-zone-planner">
@@ -1152,6 +1182,54 @@ function CampaignZonePlanner({
           New zone — draw on map
         </button>
       </div>
+
+      <Card className="border-slate-200 p-4" data-testid="territory-mode-control">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <p className="text-sm font-medium text-slate-900">Rep assignment type</p>
+            <p className="mt-1 text-sm text-slate-600">
+              {territoryVisibilityMode === "exclusive_zones"
+                ? "Reps see only homes inside zones assigned to them."
+                : "Reps see homes in their assigned zones plus homes that have not yet been placed into a zone."}
+            </p>
+          </div>
+          <select
+            aria-label="Rep assignment type"
+            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+            value={territoryVisibilityMode}
+            disabled={territoryModeQuery.isLoading || territoryModeMutation.isPending || !territoryModeEditable}
+            onChange={(event) => {
+              const nextMode = event.target.value as TerritoryVisibilityMode;
+              if (nextMode === "exclusive_zones" && !window.confirm(
+                `Switch to Exclusive Zones? ${territoryImpact.unzonedHomes} unzoned home${territoryImpact.unzonedHomes === 1 ? "" : "s"} and ${territoryImpact.ownerlessZones} ownerless zone${territoryImpact.ownerlessZones === 1 ? "" : "s"} will not be rep-operational until assigned.`,
+              )) return;
+              setModeSaveNotice(null);
+              territoryModeMutation.mutate(nextMode);
+            }}
+          >
+            <option value="shared_pool">Shared Pool</option>
+            <option value="exclusive_zones">Exclusive Zones</option>
+          </select>
+        </div>
+        {territoryVisibilityMode === "exclusive_zones" && (
+          <>
+            <p className="mt-3 text-sm text-slate-500">
+              Configuration saved. Exclusive rep visibility enforcement is active for campaign home lists and map tint.
+            </p>
+            {(territoryImpact.unzonedHomes > 0 || territoryImpact.ownerlessZones > 0) && (
+              <p className="mt-2 text-sm text-amber-700">
+                Exclusive Zones needs attention: {territoryImpact.unzonedHomes} unzoned home{territoryImpact.unzonedHomes === 1 ? "" : "s"} and {territoryImpact.ownerlessZones} ownerless zone{territoryImpact.ownerlessZones === 1 ? "" : "s"} are manager/unassigned work until placed and assigned.
+              </p>
+            )}
+          </>
+        )}
+        {territoryModeMutation.isPending && <p className="mt-3 text-sm text-slate-500">Saving territory mode…</p>}
+        {!territoryModeMutation.isPending && modeSaveNotice && (
+          <p className={`mt-3 text-sm ${territoryModeMutation.isError ? "text-red-600" : "text-emerald-700"}`}>{modeSaveNotice}</p>
+        )}
+        {territoryModeError && <p className="mt-3 text-sm text-red-600">Unable to load territory mode: {territoryModeError}</p>}
+        {!territoryModeEditable && <p className="mt-3 text-sm text-slate-500">Completed and archived campaigns are read-only.</p>}
+      </Card>
 
       <div className="grid gap-3 sm:grid-cols-3">
         <Card className="p-4">
@@ -1315,7 +1393,7 @@ function CampaignZonePlanner({
   );
 }
 
-function ManagerTerritoryControl() {
+function ManagerTerritoryControl({ initialCampaignId = null }: { initialCampaignId?: number | null }) {
   const queryClient = useQueryClient();
   const { data, isLoading } = useQuery({
     queryKey: ["manager-territory"],
@@ -1342,7 +1420,7 @@ function ManagerTerritoryControl() {
   // campaign; the manager can switch among the team's campaigns.
   const campaigns = campaignsData?.campaigns ?? [];
   const activeCampaignId = activeCampaignData?.campaign?.id ?? null;
-  const [selectedCampaignId, setSelectedCampaignId] = useState<number | null>(null);
+  const [selectedCampaignId, setSelectedCampaignId] = useState<number | null>(initialCampaignId);
   const campaignId = selectedCampaignId ?? activeCampaignId ?? campaigns[0]?.id ?? null;
 
   const { data: campaignZonesData, isLoading: campaignZonesLoading } = useQuery({
@@ -2230,15 +2308,13 @@ export default function Territory({ forcedCampaignId }: { forcedCampaignId?: num
     ).get("zones") === "1";
   if (wantsZonePlannerEarly) return <ManagerTerritoryControl />;
 
+  if (session?.role === "manager") return <ManagerTerritoryControl initialCampaignId={campaignId} />;
+
   if (!campaignId && resolvedDefaultId && (activeCampaignQuery.isLoading || activeCampaign)) {
     return <Skeleton className="h-96 w-full" />;
   }
 
   if (campaignId) return <CampaignTerritoryExplorer campaignId={campaignId} />;
-
-  if (session?.role === "manager") {
-    return <CampaignSelectionRequired />;
-  }
 
   return <RepTerritoryExplorer />;
 }

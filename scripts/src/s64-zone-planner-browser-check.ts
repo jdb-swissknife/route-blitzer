@@ -73,6 +73,7 @@ async function main(): Promise<void> {
   const pool = new Pool({ connectionString: dbUrl });
   const username = `Planner Manager ${TAG}`;
   const zoneName = `Planner Zone ${TAG}`;
+  const campaignName = `Planner Campaign ${TAG}`;
   const results: Array<[string, boolean]> = [];
   const check = (name: string, ok: boolean) => {
     results.push([name, ok]);
@@ -81,6 +82,7 @@ async function main(): Promise<void> {
 
   let userId: number | null = null;
   let zoneId: number | null = null;
+  let fixtureCampaignId: number | null = null;
   let fixtureWorkspaceId: number | null = null;
   let fixtureTeamId: number | null = null;
   let createdLegacyFixture = false;
@@ -147,6 +149,16 @@ async function main(): Promise<void> {
          VALUES ($1, NULL, 'active', 'Explicit S64 isolated fixture onboarding', NULL)`,
         [membershipRows[0].id],
       );
+      const { rows: campaignRows } = await client.query(
+        `INSERT INTO blitz_campaigns
+           (workspace_id, team_id, market_slug, name, slug, status, timezone,
+            start_date, end_date, created_by_user_id)
+         VALUES ($1, $2, $4, $3, $4, 'active', 'America/New_York', current_date, current_date + 7, $5)
+         RETURNING id`,
+        [fixtureWorkspaceId ?? (await client.query(`SELECT workspace_id FROM teams WHERE id = $1`, [fixtureTeamId])).rows[0].workspace_id,
+          fixtureTeamId, campaignName, `s64-${TAG.toLowerCase()}`, userId],
+      );
+      fixtureCampaignId = campaignRows[0].id as number;
       const { rows: zoneRows } = await client.query(
         `INSERT INTO zones (name, color, planning_scope_key, status, sort_order, created_by_user_id)
          VALUES ($1, '#7c3aed', $2, 'active', 991, $3) RETURNING id`,
@@ -213,9 +225,42 @@ async function main(): Promise<void> {
     }, { username, password: PASSWORD });
     check("manager login 200", loginStatus === 200);
 
-    await page.goto(`${base}/territory?zones=1`, { waitUntil: "domcontentloaded" });
+    const campaignId = await page.evaluate(async (expectedName) => {
+      const response = await fetch("/api/blitz-campaigns");
+      const body = (await response.json()) as { campaigns?: Array<{ id?: number; name?: string }> };
+      return body.campaigns?.find((campaign) => campaign.name === expectedName)?.id ?? null;
+    }, campaignName);
+    check("campaign available for manager Campaigns-page check", campaignId === fixtureCampaignId);
+    if (Number.isInteger(campaignId)) {
+      await page.goto(`${base}/campaigns`, { waitUntil: "domcontentloaded" });
+      const campaignControlVisible = await page.locator('[data-testid="campaign-assignment-type-control"]')
+        .waitFor({ state: "visible", timeout: 10_000 })
+        .then(() => true)
+        .catch(() => false);
+      if (!campaignControlVisible) {
+        const session = await page.evaluate(async () => fetch("/api/auth/me").then((response) => response.json()));
+        console.error("S64 Campaigns-page diagnostic:", JSON.stringify({
+          url: page.url(),
+          text: (await page.locator("body").innerText()).slice(0, 800),
+          session,
+        }));
+      }
+      const campaignAssignmentControl = page.locator('select[aria-label="Rep assignment type"]');
+      check(
+        "Rep assignment type control renders on Campaigns page",
+        campaignControlVisible && await campaignAssignmentControl.count() === 1,
+      );
+    }
+
+    await page.goto(`${base}/territory?campaignId=${fixtureCampaignId}&zones=1`, { waitUntil: "domcontentloaded" });
     await page.getByText(zoneName, { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
     check("Territory and synthetic zone card render", true);
+
+    const territoryAssignmentControl = page.locator('[data-testid="territory-mode-control"] select[aria-label="Rep assignment type"]');
+    check(
+      "Rep assignment type control renders below campaign selector",
+      await territoryAssignmentControl.count() === 1,
+    );
 
     const allDrawButtons = page.getByRole("button", { name: "Draw boundary", exact: true });
     const syntheticDrawButtonIndex = await allDrawButtons.evaluateAll((buttons, expectedZoneName) => buttons.findIndex((button) =>
@@ -237,7 +282,9 @@ async function main(): Promise<void> {
     const saveButton = page.getByRole("button", { name: "Save boundary", exact: true });
     check("Save boundary initially disabled", await saveButton.isDisabled());
 
-    const canvas = page.locator("canvas.maplibregl-canvas").first();
+    // Scope pointer input to the map inside the open full-screen planner. The
+    // territory page may also render a campaign overview map behind it.
+    const canvas = page.locator("div.fixed.inset-0.z-40 canvas.maplibregl-canvas").first();
     await canvas.waitFor({ state: "visible", timeout: 15_000 });
     const canvasBox = await canvas.boundingBox();
     check("map canvas present", canvasBox != null && canvasBox.width > 0 && canvasBox.height > 0);
@@ -306,6 +353,9 @@ async function main(): Promise<void> {
     if (userId != null || zoneId != null) {
       const client = await pool.connect();
       try {
+        if (fixtureCampaignId != null) {
+          await client.query(`DELETE FROM blitz_campaigns WHERE id = $1`, [fixtureCampaignId]);
+        }
         if (userId != null) {
           await client.query(`DELETE FROM blitz_campaign_members WHERE team_membership_id IN (SELECT id FROM team_memberships WHERE user_id = $1)`, [userId]);
           await client.query(`DELETE FROM team_member_status_events WHERE team_membership_id IN (SELECT id FROM team_memberships WHERE user_id = $1)`, [userId]);
@@ -326,6 +376,7 @@ async function main(): Promise<void> {
              (SELECT count(*) FROM zones WHERE id = $2) AS zones,
              (SELECT count(*) FROM team_memberships WHERE user_id = $1) AS memberships,
              (SELECT count(*) FROM team_member_status_events WHERE team_membership_id IN (SELECT id FROM team_memberships WHERE user_id = $1)) AS status_events,
+             (SELECT count(*) FROM blitz_campaigns WHERE id = $5) AS fixture_campaign,
              (SELECT count(*) FROM teams WHERE id = $3) AS fixture_team,
              (SELECT count(*) FROM workspaces WHERE id = $4) AS fixture_workspace`,
           [
@@ -333,6 +384,7 @@ async function main(): Promise<void> {
             zoneId,
             createdLegacyFixture ? fixtureTeamId : null,
             createdLegacyFixture ? fixtureWorkspaceId : null,
+            fixtureCampaignId,
           ],
         );
         const row = cleanup.rows[0] as Record<string, string>;
