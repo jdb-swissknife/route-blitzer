@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "manifestId": "pulsia-field-savannah-pilot-2026-09-07",
+  "status": "blocked_pending_owner_and_rights",
+  "purpose": "Zero-record, auditable preparation for one bounded Savannah-area Pulsia Field pilot source",
+  "containsPublicPropertyRecords": false,
+  "targetRecordCount": 0,
+  "expectedAvailableRecordCount": null,
+  "expectedAvailableRecordCountStatus": "not_queried_while_data_sharing_agreement_is_missing",
+  "firstApprovedBatchCapRecommendation": 250,
+  "selectedBoundary": null,
+  "boundaryOptions": [
+    {
+      "optionId": "S1",
+      "exactName": "Windsor Forest",
+      "type": "official_city_sagis_neighborhood_candidate",
+      "officialSourceUrl": "https://neighborhood.sagis.org/",
+      "machineGeometryStatus": "exact_label_layer_id_geometry_modified_time_and_item_terms_must_be_verified_before_selection",
+      "recommended": true,
+      "failClosedRule": "If the official layer does not contain this exact label, stop and request a new owner selection."
+    },
+    {
+      "optionId": "S2",
+      "exactName": "Savannah ZIP 31419",
+      "type": "official_sagis_zip_boundary",
+      "officialSourceUrl": "https://pub.sagis.org/arcgis/rest/services/OpenData/Boundaries/FeatureServer/5",
+      "machineGeometryStatus": "reverify_current_layer_metadata_and_geometry_before_execution",
+      "recommended": false
+    },
+    {
+      "optionId": "S3",
+      "exactName": null,
+      "type": "owner_selected_savannah_aldermanic_district",
+      "officialSourceUrl": "https://pub.sagis.org/arcgis/rest/services/OpenData/Boundaries/FeatureServer/7",
+      "machineGeometryStatus": "district_number_owner_selection_and_geometry_required",
+      "recommended": false
+    }
+  ],
+  "source": {
+    "sourceId": "SAGIS-ADDR-01",
+    "name": "SAGIS Master Address Database",
+    "authority": "Savannah Area GIS / Metropolitan Planning Commission / City of Savannah",
+    "layerMetadataUrl": "https://pub.sagis.org/arcgis/rest/services/Savannah/CitizenServe/MapServer/0?f=pjson",
+    "queryUrlTemplate": "https://pub.sagis.org/arcgis/rest/services/Savannah/CitizenServe/MapServer/0/query",
+    "access": "public_metadata_returned_without_token",
+    "authenticationRequiredForObservedMetadata": false,
+    "rightsStatus": "blocked",
+    "rightsReason": "Official layer description says do not distribute and that a data sharing agreement is required.",
+    "rightsEvidenceUrls": [
+      "https://pub.sagis.org/arcgis/rest/services/Savannah/CitizenServe/MapServer/0?f=pjson",
+      "https://www.chathamcountyga.gov/Meta/Terms"
+    ],
+    "dataSharingAgreementReference": null,
+    "explicitlyExcludedSource": {
+      "sourceId": "SAGIS-PARCEL-01",
+      "layerMetadataUrl": "https://pub.sagis.org/arcgis/rest/services/Savannah/CitizenServe/MapServer/2?f=pjson",
+      "reason": "Official description says FOR INTERNAL GOVERNMENT USE ONLY. DO NOT DISTRIBUTE."
+    }
+  },
+  "disabledExtractionPlan": {
+    "enabled": false,
+    "enableOnlyWhen": [
+      "selectedBoundary is populated with an owner-approved exact boundary and official geometry",
+      "dataSharingAgreementReference is populated and reviewed for hosted three-user pilot use",
+      "item-level terms for the selected boundary are captured",
+      "retention and deletion terms are recorded",
+      "execution occurs only in the isolated Pulsia Field pilot environment"
+    ],
+    "requestMethod": "GET",
+    "format": "geojson",
+    "where": "VERIFIED = 'YES'",
+    "outFields": [
+      "ADD_ID",
+      "FULL_ADDRESS",
+      "MUNICPLT",
+      "NEI_NUM",
+      "NEI_NAME",
+      "ALDER",
+      "CENSUS_TRACK",
+      "CENSUS_BLOCK",
+      "ZIP",
+      "SOURCE",
+      "VERIFIED",
+      "EDIT_DATE"
+    ],
+    "returnGeometry": true,
+    "spatialRelation": "esriSpatialRelIntersects",
+    "pagination": {
+      "required": true,
+      "resultRecordCount": 1000,
+      "orderByFields": "ADD_ID ASC",
+      "stopAfterRecords": 250
+    },
+    "deduplicationKey": "sourceId + ADD_ID",
+    "normalization": "trim and collapse address whitespace; preserve original value; no parcel-owner or mailing enrichment",
+    "checksumAlgorithm": "sha256",
+    "records": []
+  },
+  "fieldMapping": {
+    "sourceRecordId": "ADD_ID",
+    "displayAddress": "FULL_ADDRESS",
+    "municipality": "MUNICPLT",
+    "zip": "ZIP",
+    "sourceNeighborhood": "NEI_NAME",
+    "latitudeLongitude": "source_geometry_transformed_from_EPSG_2239_to_EPSG_4326",
+    "parcelId": null,
+    "ownerName": null,
+    "mailingAddress": null,
+    "saleData": null
+  },
+  "provenanceRequiredPerBatch": [
+    "manifestId",
+    "sourceId",
+    "source layer URL",
+    "source edit/modified timestamp",
+    "boundary option and geometry checksum",
+    "data-sharing agreement reference",
+    "extraction timestamp",
+    "query parameters",
+    "record count",
+    "payload sha256",
+    "normalization version",
+    "import batch ID",
+    "rollback batch ID"
+  ],
+  "verification": {
+    "verifiedOn": "2026-09-07",
+    "deepApiRequestIds": [
+      "93d1fbd3-e4ea-42c3-ab7e-87401afaca88",
+      "4f06c973-ef4a-45a2-924c-a5f5e2f88c13",
+      "2a7874fa-3853-40ac-84ca-278708b04b19",
+      "62d4c650-07d9-46fc-a07c-80eae2bea44f"
+    ]
+  }
+}

@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "manifestId": "pulsia-field-augusta-pilot-2026-09-07",
+  "status": "blocked_pending_owner_and_rights",
+  "purpose": "Zero-record, auditable preparation for one bounded Augusta-area Pulsia Field pilot source",
+  "containsPublicPropertyRecords": false,
+  "targetRecordCount": 0,
+  "expectedAvailableRecordCount": null,
+  "expectedAvailableRecordCountStatus": "not_queried_while_reproduction_rights_are_blocked",
+  "firstApprovedBatchCapRecommendation": 250,
+  "selectedBoundary": null,
+  "boundaryOptions": [
+    {
+      "optionId": "A1",
+      "exactName": "Augusta Commission District 1",
+      "type": "official_local_legislative_district",
+      "officialSourceUrl": "https://www.augustaga.gov/524/District-Maps",
+      "machineGeometryStatus": "must_obtain_official_polygon_before_execution",
+      "recommended": true
+    },
+    {
+      "optionId": "A2",
+      "exactName": "Augusta ZIP 30901",
+      "type": "official_published_zip_boundary",
+      "officialArcgisItemId": "f6270f41e967467fb72df247a76ae7e1",
+      "officialSourceUrl": "https://www.arcgis.com/home/item.html?id=f6270f41e967467fb72df247a76ae7e1",
+      "machineGeometryStatus": "reverify_item_layer_and_zip_vs_zcta_semantics_before_execution",
+      "recommended": false
+    }
+  ],
+  "source": {
+    "sourceId": "AUG-ADDR-01",
+    "name": "Augusta Open Data - Addressing",
+    "authority": "Augusta IT-GIS",
+    "arcgisOwner": "AugustaGAgis",
+    "arcgisItemId": "b39fff7ffdde48bd858dc2496ff26cc9",
+    "itemMetadataUrl": "https://www.arcgis.com/sharing/rest/content/items/b39fff7ffdde48bd858dc2496ff26cc9?f=pjson",
+    "serviceUrl": "https://services1.arcgis.com/UKYQy2KtG5YhYPTp/arcgis/rest/services/OpenData_Addressing_view/FeatureServer",
+    "authoritativeLayerMetadataUrl": "https://gismap.augustaga.gov/arcgis/rest/services/Map_LayersTS/MapServer/296?f=pjson",
+    "queryUrlTemplate": "https://gismap.augustaga.gov/arcgis/rest/services/Map_LayersTS/MapServer/296/query",
+    "access": "public_metadata_returned_without_token",
+    "authenticationRequiredForObservedMetadata": false,
+    "rightsStatus": "blocked",
+    "rightsReason": "Official item licenseInfo says sale or reproduction is strictly forbidden without written consent of the Augusta-Richmond County Commission.",
+    "rightsEvidenceUrls": [
+      "https://www.arcgis.com/sharing/rest/content/items/b39fff7ffdde48bd858dc2496ff26cc9?f=pjson",
+      "https://www.augustaga.gov/1020/MapData-Guidelines"
+    ],
+    "writtenConsentReference": null
+  },
+  "disabledExtractionPlan": {
+    "enabled": false,
+    "enableOnlyWhen": [
+      "selectedBoundary is populated with an owner-approved exact boundary and official geometry",
+      "writtenConsentReference is populated and reviewed for hosted three-user pilot use",
+      "retention and deletion terms are recorded",
+      "execution occurs only in the isolated Pulsia Field pilot environment"
+    ],
+    "requestMethod": "GET",
+    "format": "geojson",
+    "where": "STATUS <> 'Retired'",
+    "outFields": [
+      "SITEADDID",
+      "SITEADDRESS",
+      "CITY_ST_ZIP",
+      "PIN",
+      "STATUS"
+    ],
+    "returnGeometry": true,
+    "spatialRelation": "esriSpatialRelIntersects",
+    "pagination": {
+      "required": true,
+      "resultRecordCount": 1000,
+      "orderByFields": "SITEADDID ASC",
+      "stopAfterRecords": 250
+    },
+    "deduplicationKey": "sourceId + SITEADDID",
+    "normalization": "trim and collapse address whitespace; preserve original value; no owner-name enrichment",
+    "checksumAlgorithm": "sha256",
+    "records": []
+  },
+  "fieldMapping": {
+    "sourceRecordId": "SITEADDID",
+    "displayAddress": "SITEADDRESS",
+    "cityStateZip": "CITY_ST_ZIP",
+    "parcelId": "PIN_if_permission_covers_it",
+    "latitudeLongitude": "source_geometry_transformed_to_EPSG_4326",
+    "ownerName": null,
+    "mailingAddress": null,
+    "saleData": null
+  },
+  "provenanceRequiredPerBatch": [
+    "manifestId",
+    "sourceId",
+    "source item and layer URL",
+    "source item modified timestamp",
+    "boundary option and geometry checksum",
+    "written consent reference",
+    "extraction timestamp",
+    "query parameters",
+    "record count",
+    "payload sha256",
+    "normalization version",
+    "import batch ID",
+    "rollback batch ID"
+  ],
+  "verification": {
+    "verifiedOn": "2026-09-07",
+    "deepApiRequestIds": [
+      "0516572d-3d71-4bc6-b1bb-0fee3e70fd7f",
+      "33899da4-b412-4c12-b6db-7f45055f2f92",
+      "dce76810-7234-4640-89bc-737b9e6623aa",
+      "62d4c650-07d9-46fc-a07c-80eae2bea44f"
+    ]
+  }
+}
