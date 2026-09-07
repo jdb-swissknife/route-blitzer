@@ -69,15 +69,23 @@
     "activationApproved": false
   },
   "participants": {
-    "totalDistinctParticipantCount": 3,
+    "totalDistinctParticipantCount": 4,
     "managerCapableCount": 3,
-    "setterCapableCount": 3,
-    "closerCapableCount": 3,
+    "setterCapableCount": 4,
+    "closerCapableCount": 4,
     "participantNames": [
       "John Bird",
       "Erica Torres",
-      "Julian Rodriguez"
+      "Julian Rodriguez",
+      "Ilia Kaz"
     ],
+    "roleContract": {
+      "John Bird": ["manager", "setter", "closer"],
+      "Erica Torres": ["manager", "setter", "closer"],
+      "Julian Rodriguez": ["manager", "setter", "closer"],
+      "Ilia Kaz": ["setter", "closer"]
+    },
+    "roleApprovalReference": "Speko session 736768d1-c884-410f-9d02-41ecf7e98c29",
     "participantIdentityEvidenceReference": null
   },
   "evidence": {

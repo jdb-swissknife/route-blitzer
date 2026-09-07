@@ -25,8 +25,10 @@ This card must be completed for each environment and each geography. Blank field
 ## Participants
 
 - Manager-capable participants: John Bird; Erica Torres; Julian Rodriguez
-- Setter-capable participants: John Bird; Erica Torres; Julian Rodriguez
-- Closer-capable participants: John Bird; Erica Torres; Julian Rodriguez
+- Rep participant: Ilia Kaz (`rep`; no manager capability)
+- Setter-capable participants: John Bird; Erica Torres; Julian Rodriguez; Ilia Kaz
+- Closer-capable participants: John Bird; Erica Torres; Julian Rodriguez; Ilia Kaz
+- Participant-scope approval: Speko session `736768d1-c884-410f-9d02-41ecf7e98c29`
 - Technical observer: ____________________
 - Support contact and channel: ____________________
 - Target date window: 2026-09-07 through 2026-10-07, `America/New_York`
@@ -43,7 +45,8 @@ This card must be completed for each environment and each geography. Blank field
 - [ ] Explicit HomeRun workspace/team and participant memberships verified
 - [ ] Foreign-team denial probes passed
 - [ ] Manager unassigned-closer alert reached only the intended team
-- [ ] All three intended participants proved manager, setter, and closer actions in their own team
+- [ ] John Bird, Erica Torres, and Julian Rodriguez proved manager, setter, and closer actions in their own team
+- [ ] Ilia Kaz proved setter and closer actions as `rep` and received manager denial
 - [ ] Paused/deactivated membership, invite/redeem, login, session invalidation, and logout checks passed
 
 ### Data and rights
@@ -88,7 +91,7 @@ If these are not written and tested for the intended environment, the decision r
 
 - Maximum active pilot campaigns: 2 total—one Savannah-region and one Augusta-region campaign
 - Maximum approved records: no arbitrary numeric cap; exactly the boundary-approved, rights-cleared, minimized, counted, and checksummed records in the applicable approved manifest
-- Maximum concurrent participants: 3—John Bird, Erica Torres, and Julian Rodriguez
+- Maximum concurrent participants: 4—John Bird, Erica Torres, Julian Rodriguez, and Ilia Kaz
 - Target test duration: 2026-09-07 through 2026-10-07; exact daily time/shift duration remains unapproved
 - Stop authority: John Bird and ____________________
 - Each geography requires its own decision and may operate simultaneously only after both are GO: [ ] acknowledged

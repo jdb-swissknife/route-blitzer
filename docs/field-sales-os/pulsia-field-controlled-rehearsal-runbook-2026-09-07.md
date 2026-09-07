@@ -34,7 +34,7 @@ The rehearsal remains NO-GO until John separately confirms every applicable item
 - exact address set and aggregate record count;
 - source provenance and legal/contractual field-use rights;
 - sanitized manifest and checksums, with no raw parcel, owner, address, or phone data committed to Git;
-- the three intended participants—John Bird, Erica Torres, and Julian Rodriguez—with isolated proof that each can perform manager, setter, and closer functions;
+- the four intended participants—John Bird, Erica Torres, Julian Rodriguez, and Ilia Kaz—with isolated proof that the first three can perform manager, setter, and closer functions and Ilia can perform setter and closer functions as a rep without manager access;
 - intended environment, URL, deployment commit, and rollback owner;
 - backup-health PASS and a demonstrated restore/rollback path before a production-impacting change;
 - the target 2026-09-07 through 2026-10-07 window in `America/New_York`, plus exact daily time/shift duration and stop authority;
@@ -45,15 +45,16 @@ Prepare exactly one Savannah-region campaign and one Augusta-region campaign for
 
 ## 4. Roles
 
-The intended participants are fixed below. Each person must intentionally validate manager, setter, and closer functions without receiving cross-team access. Private emails, phone numbers, passwords, invite links/codes, cookies, and tokens are collected only during a separately approved provisioning step and never belong in this runbook or evidence.
+The intended participants are fixed below. John Bird, Erica Torres, and Julian Rodriguez must intentionally validate manager, setter, and closer functions. Ilia Kaz must intentionally validate setter and closer functions as a rep and must not receive manager access. No participant may receive cross-team access. Private emails, phone numbers, passwords, invite links/codes, cookies, and tokens are collected only during a separately approved provisioning step and never belong in this runbook or evidence.
 
 | Role | Named person | Responsibility |
 | --- | --- | --- |
 | Approval owner | John Bird | Final go/no-go and any scope change |
 | Rehearsal controller | John Bird or named delegate: ______ | Reads steps, records evidence, calls STOP |
 | Manager-capable participants | John Bird; Erica Torres; Julian Rodriguez | Each proves same-team manager controls and remains isolated from foreign teams |
-| Setter-capable participants | John Bird; Erica Torres; Julian Rodriguez | Each proves the mobile door workflow, note, appointment/callback, and no-recording fallback |
-| Closer-capable participants | John Bird; Erica Torres; Julian Rodriguez | Each proves handoff, return visit, and outcome/attribution behavior |
+| Rep participant | Ilia Kaz | Active `rep`; no manager access |
+| Setter-capable participants | John Bird; Erica Torres; Julian Rodriguez; Ilia Kaz | Each proves the mobile door workflow, note, appointment/callback, and no-recording fallback |
+| Closer-capable participants | John Bird; Erica Torres; Julian Rodriguez; Ilia Kaz | Each proves handoff, return visit, and outcome/attribution behavior |
 | Technical observer | ______ | Monitors errors/latency and executes approved rollback |
 
 Never use a first-client account as a substitute HomeRun identity.
@@ -85,7 +86,8 @@ At every tested, PR-ready, release, approval, or continuation junction:
 
 - [ ] HomeRun has an explicit workspace and explicit team.
 - [ ] Every participant has exactly the intended active membership and campaign role.
-- [ ] All three participants have the intended manager, setter, and closer capabilities without weakening `requireManager` or `requireTeamManager`.
+- [ ] John Bird, Erica Torres, and Julian Rodriguez have manager, setter, and closer capabilities without weakening `requireManager` or `requireTeamManager`.
+- [ ] Ilia Kaz has active rep membership, setter and closer capabilities, and manager denial.
 - [ ] No HomeRun user inherited the Route Erica/first-client team.
 - [ ] A foreign-team account receives 404 or an empty scoped list for campaign, home, visit, appointment, alert, attribution, and media probes.
 - [ ] No shared test credentials are placed in Git, chat, screenshots, or the evidence package.
@@ -132,7 +134,7 @@ Use unmistakably synthetic records in an isolated non-live environment.
 17. If testing sale attribution, closer records a synthetic closed-won value explicitly labeled nonfinancial/test.
 18. Manager verifies setter attribution, closer attribution, visit history, appointment history, and final outcome.
 19. Foreign-team observer repeats denial probes.
-20. Rotate the three synthetic participants through manager, setter, and closer actions; confirm paused/deactivated restrictions and repeat the foreign-team denial probes.
+20. Rotate John Bird, Erica Torres, and Julian Rodriguez through manager, setter, and closer actions; have Ilia Kaz perform setter and closer actions as a rep and confirm manager denial; confirm paused/deactivated restrictions and repeat the foreign-team denial probes.
 21. Controller proves invite creation/redemption, username/password login, session invalidation, and logout without retaining credentials or invite material.
 22. Controller removes synthetic users/data/files and verifies zero residue.
 
@@ -195,4 +197,4 @@ Never invent or improvise production rollback commands during an incident.
 
 ## 12. Completion standard
 
-A rehearsal passes only when every required step passes, cleanup/read-back succeeds, no stop condition occurs, and John records the applicable GO on each campaign's decision card. The bounded limit is exactly three participants and at most two active pilot campaigns. There is no arbitrary numeric address cap, but every address must fall inside its explicitly approved boundary and source package, and the aggregate count/checksum must match its approved manifest. A technically successful synthetic run does not authorize deployment, data loading, campaign activation, customer communication, or field release.
+A rehearsal passes only when every required step passes, cleanup/read-back succeeds, no stop condition occurs, and John records the applicable GO on each campaign's decision card. The bounded limit is exactly four participants—John Bird, Erica Torres, Julian Rodriguez, and Ilia Kaz—and at most two active pilot campaigns. There is no arbitrary numeric address cap, but every address must fall inside its explicitly approved boundary and source package, and the aggregate count/checksum must match its approved manifest. A technically successful synthetic run does not authorize deployment, data loading, campaign activation, customer communication, or field release.
