@@ -180,6 +180,23 @@ async function main(): Promise<void> {
     })()`);
     check("manager login 200", loginStatus === 200);
 
+    const campaignId = await evalInPage(`(async () => {
+      const r = await fetch("/api/blitz-campaigns");
+      const body = await r.json();
+      return body.campaigns?.[0]?.id ?? null;
+    })()`);
+    check("campaign available for manager campaign-page check", Number.isInteger(campaignId));
+    if (Number.isInteger(campaignId)) {
+      await navigate(`${base}/campaigns/${campaignId}`);
+      await waitFor("campaign-page assignment control", async () =>
+        (await evalInPage(`(() => {
+          const card = document.querySelector('[data-testid="campaign-assignment-type-control"]');
+          const select = document.querySelector('select[aria-label="Rep assignment type"]');
+          return !!card && !!select && card.textContent?.includes("Rep assignment type") === true;
+        })()`)) === true);
+      check("Rep assignment type control renders on campaign detail", true);
+    }
+
     await navigate(`${base}/territory?zones=1`);
     await delay(3000);
     const diag = await evalInPage(`(() => ({
