@@ -401,7 +401,11 @@ router.post("/appointments", async (req, res): Promise<void> => {
   // them (status -> acted) the moment a closer is assigned.
   if (!closerUserId) {
     try {
-      // Team-scoped managers of the booker's team (req.teamId from session).
+      // Team-scoped leaders/managers of the booker's team (req.teamId from
+      // session). A canonical team leader is a manager in the product UI and
+      // must receive the same exception alert. If a scoped team has no active
+      // leader/manager, fail closed instead of falling back to unrelated global
+      // manager accounts.
       const managerRows = req.teamId
         ? await db
             .select({ id: usersTable.id, username: usersTable.username })
@@ -409,13 +413,14 @@ router.post("/appointments", async (req, res): Promise<void> => {
             .innerJoin(usersTable, eq(teamMembershipsTable.userId, usersTable.id))
             .where(and(
               eq(teamMembershipsTable.teamId, req.teamId),
-              eq(teamMembershipsTable.role, "manager"),
+              inArray(teamMembershipsTable.role, ["leader", "manager"]),
               eq(teamMembershipsTable.status, "active"),
               isNull(usersTable.deactivatedAt),
             ))
         : [];
-      // Fallback for legacy sessions without a team context: any active manager.
-      const managers = managerRows.length > 0
+      // Fallback is restricted to legacy sessions that genuinely have no team
+      // context. Never cross tenant boundaries for a canonical team session.
+      const managers = req.teamId
         ? managerRows
         : await db
             .select({ id: usersTable.id, username: usersTable.username })
