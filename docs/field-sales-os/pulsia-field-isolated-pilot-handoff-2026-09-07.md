@@ -2,8 +2,8 @@
 
 Date: 2026-09-07
 Base: `origin/main` at `865443dd71a37127555dfcfa359ac789252c7493`
-Tracking issue: `#32`
-Status: planning and capability verification in progress; no deployment or import
+Tracking issue: `#34` (capability correction is tracked separately in `#33`)
+Status: public-data planning ready for review; no deployment or import
 
 ## Owner-readable outcome
 
