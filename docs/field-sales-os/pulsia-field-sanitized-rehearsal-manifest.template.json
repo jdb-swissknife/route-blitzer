@@ -1,0 +1,91 @@
+{
+  "schemaVersion": "pulsia-field.sanitized-rehearsal-manifest.v1",
+  "manifestStatus": "template_not_approved",
+  "createdAt": null,
+  "createdBy": null,
+  "approval": {
+    "decisionOwner": "John Bird",
+    "approvedAt": null,
+    "approvalReference": null,
+    "exactBoundaryApproved": false,
+    "exactAddressSetApproved": false,
+    "fieldUseRightsApproved": false
+  },
+  "sequence": {
+    "first": "Savannah and surrounding area",
+    "second": "Augusta and surrounding area",
+    "secondRequiresSeparateApproval": true
+  },
+  "scope": {
+    "marketLabel": null,
+    "stateCode": "GA",
+    "boundaryType": null,
+    "approvedBoundaryReference": null,
+    "approvedZipCount": null,
+    "approvedAddressCount": null,
+    "outOfBoundaryRecordCount": null,
+    "suppressedRecordCount": null
+  },
+  "source": {
+    "sourceName": null,
+    "sourceVersionOrDate": null,
+    "provenanceEvidenceReference": null,
+    "rightsEvidenceReference": null,
+    "permittedPurpose": null,
+    "retentionLimit": null,
+    "limitations": []
+  },
+  "integrity": {
+    "hashAlgorithm": "sha256",
+    "inputChecksumReference": null,
+    "sanitizedAggregateReportChecksum": null,
+    "recordCountVerified": false
+  },
+  "privacy": {
+    "rawCustomerRowsIncluded": false,
+    "rawParcelDataIncluded": false,
+    "ownerNamesIncluded": false,
+    "addressesIncluded": false,
+    "phoneNumbersIncluded": false,
+    "recordingsIncluded": false,
+    "transcriptsIncluded": false,
+    "credentialsOrTokensIncluded": false
+  },
+  "campaign": {
+    "campaignId": null,
+    "campaignName": null,
+    "workspaceId": null,
+    "teamId": null,
+    "startDate": null,
+    "endDate": null,
+    "timezone": "America/New_York",
+    "territoryMode": null,
+    "targetingMode": null,
+    "status": "not_created",
+    "activationApproved": false
+  },
+  "participants": {
+    "managerCount": null,
+    "setterCount": null,
+    "closerCount": null,
+    "participantIdentityEvidenceReference": null
+  },
+  "evidence": {
+    "readinessIssue": "https://github.com/jdb-swissknife/route-blitzer/issues/22",
+    "rehearsalPackageIssue": "https://github.com/jdb-swissknife/route-blitzer/issues/30",
+    "deploymentCommit": null,
+    "backupHealthReference": null,
+    "rollbackDrillReference": null,
+    "deviceRehearsalReference": null,
+    "sanitizedResultsReference": null
+  },
+  "prohibitedSubstitutions": [
+    "Minnesota campaign 242",
+    "Tampa campaign 363",
+    "completed/mixed Atlanta campaign 312"
+  ],
+  "notes": [
+    "Template only; null or false approval fields mean NO-GO.",
+    "Never add raw parcel, owner, address, phone, recording, transcript, credential, or customer-note data to this manifest or Git."
+  ]
+}
