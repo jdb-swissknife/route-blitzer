@@ -13,7 +13,7 @@ import { zonesTable, zoneNeighborhoodsTable } from "../../../../lib/db/src/schem
 import { buildCompatibleManagerZoneRows, type ManagerZoneSummary } from "../lib/zones";
 import { getNeighborhoodHull } from "../lib/parcel-hulls";
 import { requireReadableCampaign } from "../lib/blitz-campaign-territory";
-import { visibleNeighborhoodIdsForTeam } from "../lib/team-scoping";
+import { neighborhoodScopeCondition, visibleNeighborhoodIdsForTeam } from "../lib/team-scoping";
 import { requireAuth, requireManager } from "../middlewares/local-auth";
 
 const router: IRouter = Router();
@@ -49,13 +49,9 @@ router.get("/neighborhoods", async (req, res): Promise<void> => {
     }
     conditions.push(inArray(neighborhoodsTable.id, assignedIds));
   } else if (req.userRole === "manager" && req.teamId) {
-    // Multi-team scoping (S66): managers no longer see neighborhoods claimed
-    // exclusively by another team's campaign. Team targets + untargeted
-    // legacy pool stay visible.
     const scope = await visibleNeighborhoodIdsForTeam(req.teamId);
-    if (scope.scoped && scope.excludeIds?.length) {
-      conditions.push(sql`${neighborhoodsTable.id} <> ALL(${sql.raw(`ARRAY[${scope.excludeIds.join(",")}]::int[]`)})`);
-    }
+    const scopeCondition = neighborhoodScopeCondition(neighborhoodsTable.id, scope);
+    if (scopeCondition) conditions.push(scopeCondition);
   }
 
   const neighborhoods = await db

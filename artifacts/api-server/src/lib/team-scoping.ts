@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
-import { db, blitzCampaignsTable, blitzCampaignTargetsTable } from "@workspace/db";
+import { db, blitzCampaignsTable, blitzCampaignTargetsTable, teamsTable, workspacesTable } from "@workspace/db";
 
 /**
  * Multi-team scoping for the legacy operational surfaces (homes, visits,
@@ -8,11 +8,25 @@ import { db, blitzCampaignsTable, blitzCampaignTargetsTable } from "@workspace/d
  *
  *   - rows linked to a campaign (blitz_campaign_id set) are visible/writable
  *     only by members of that campaign's team;
- *   - rows with NULL blitz_campaign_id are the pre-canonical legacy pool,
- *     attributed to no team, and remain visible to managers (residual risk
- *     documented in .hermes/multi-team-audit-2026-09-02.md — migrate legacy
- *     rows into a team campaign before onboarding team #2).
+ *   - NULL-campaign legacy rows are not inherited by a newly onboarded team.
+ *     They remain readable only to the explicit Route Erica legacy owner team
+ *     (or legacy auth with no canonical team) until an owner-controlled data
+ *     migration can attribute them. No rows are relabeled by this policy.
  */
+
+const LEGACY_OWNER_WORKSPACE_SLUG = "route-erica";
+const LEGACY_OWNER_TEAM_SLUG = "route-erica-sales";
+
+export async function legacyDataVisibleToTeam(teamId: number | undefined): Promise<boolean> {
+  if (!teamId) return true; // Compatibility for databases still using legacy auth.
+  const [team] = await db
+    .select({ workspaceSlug: workspacesTable.slug, teamSlug: teamsTable.slug })
+    .from(teamsTable)
+    .innerJoin(workspacesTable, eq(teamsTable.workspaceId, workspacesTable.id))
+    .where(eq(teamsTable.id, teamId))
+    .limit(1);
+  return team?.workspaceSlug === LEGACY_OWNER_WORKSPACE_SLUG && team.teamSlug === LEGACY_OWNER_TEAM_SLUG;
+}
 
 export async function campaignIdsForTeam(teamId: number | undefined): Promise<number[]> {
   if (!teamId) return [];
@@ -43,11 +57,11 @@ export function campaignScopeCondition(
   column: Parameters<typeof inArray>[0],
   teamCampaignIds: number[],
   hasTeam: boolean,
+  includeLegacy = true,
 ): SQL | undefined {
   if (!hasTeam) return undefined;
-  // Empty team campaign list: only legacy rows remain visible.
-  if (teamCampaignIds.length === 0) return isNull(column) as SQL;
-  return or(isNull(column), inArray(column, teamCampaignIds)) as SQL;
+  if (teamCampaignIds.length === 0) return includeLegacy ? isNull(column) as SQL : sql`false`;
+  return includeLegacy ? or(isNull(column), inArray(column, teamCampaignIds)) as SQL : inArray(column, teamCampaignIds) as SQL;
 }
 
 /**
@@ -74,6 +88,23 @@ export async function visibleNeighborhoodIdsForTeam(teamId: number | undefined):
     .where(sql`${blitzCampaignTargetsTable.neighborhoodId} is not null`);
   const claimed = new Set(claimedRows.map((row) => row.neighborhoodId));
   const includeIds = [...new Set(teamTargetRows.map((row) => row.neighborhoodId))];
+  if (!(await legacyDataVisibleToTeam(teamId))) {
+    // Second and later teams see only their own attributed territory. This is
+    // containment, not a data migration: NULL-campaign records stay untouched.
+    return { scoped: true, includeIds };
+  }
   const excludeIds = [...claimed].filter((id) => !includeIds.includes(id));
   return { scoped: true, includeIds, excludeIds };
+}
+
+export function neighborhoodScopeCondition(
+  column: Parameters<typeof inArray>[0],
+  scope: Awaited<ReturnType<typeof visibleNeighborhoodIdsForTeam>>,
+): SQL | undefined {
+  if (!scope.scoped) return undefined;
+  if (scope.excludeIds?.length) return sql`${column} <> ALL(${sql.raw(`ARRAY[${scope.excludeIds.join(",")}]::int[]`)})`;
+  if (scope.includeIds !== undefined) {
+    return scope.includeIds.length ? inArray(column, scope.includeIds) as SQL : sql`false`;
+  }
+  return undefined;
 }

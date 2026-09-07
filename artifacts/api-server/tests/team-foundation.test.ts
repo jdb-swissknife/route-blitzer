@@ -10,7 +10,7 @@ d("canonical team foundation", () => {
   let baseUrl = "";
   let pool: { query: (sql: string, params?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }> };
   let hashPassword: (password: string) => string;
-  let backfillRouteEricaTeam: () => Promise<{
+  let bootstrapLegacyRouteEricaTeam: (input: { members: Array<{ userId: number; role: "leader" | "manager" | "rep"; status?: "active" | "paused" | "deactivated" }> }) => Promise<{
     workspaceId: number;
     teamId: number;
     membershipsCreated: number;
@@ -67,7 +67,7 @@ d("canonical team foundation", () => {
     ]);
     pool = dbm.pool;
     hashPassword = passwordMod.hashPassword;
-    backfillRouteEricaTeam = teamMembershipsMod.backfillRouteEricaTeam;
+    bootstrapLegacyRouteEricaTeam = teamMembershipsMod.bootstrapLegacyRouteEricaTeam;
 
     for (const [username, firstName, role, deactivated] of [
       [`Erica Manager ${TAG}`, "Erica", "manager", false],
@@ -88,8 +88,14 @@ d("canonical team foundation", () => {
 
     [managerUserId, activeUserId, pausedUserId, deactivatedUserId] = userIds;
 
-    const firstBackfill = await backfillRouteEricaTeam();
-    const secondBackfill = await backfillRouteEricaTeam();
+    const explicitMembers = [
+      { userId: managerUserId, role: "manager" as const },
+      { userId: activeUserId, role: "rep" as const },
+      { userId: pausedUserId, role: "rep" as const },
+      { userId: deactivatedUserId, role: "rep" as const, status: "deactivated" as const },
+    ];
+    const firstBackfill = await bootstrapLegacyRouteEricaTeam({ members: explicitMembers });
+    const secondBackfill = await bootstrapLegacyRouteEricaTeam({ members: explicitMembers });
     teamId = firstBackfill.teamId;
     assert.equal(secondBackfill.membershipsCreated, 0, "backfill rerun must not create duplicate memberships");
     assert.equal(secondBackfill.statusEventsCreated, 0, "backfill rerun must not create duplicate status events");

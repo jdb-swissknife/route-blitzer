@@ -6,7 +6,7 @@ import {
   usersTable,
 } from "@workspace/db";
 import { zoneNeighborhoodsTable, zonesTable } from "../../../../lib/db/src/schema/zones";
-import { campaignIdsForTeam, campaignScopeCondition } from "./team-scoping";
+import { campaignIdsForTeam, campaignScopeCondition, legacyDataVisibleToTeam } from "./team-scoping";
 import { getNeighborhoodHulls } from "./parcel-hulls";
 
 export interface ZoneOwnerSummary {
@@ -136,12 +136,16 @@ export async function buildManagerZoneRows(options?: {
   if (options?.planningScopeKey) {
     filters.push(eq(zonesTable.planningScopeKey, options.planningScopeKey));
   }
-  // Multi-team scoping (S62/S66): zones linked to a campaign are visible
-  // only to the owning campaign's team; legacy (campaign-null) zones remain
-  // visible to everyone. No teamId (legacy auth) leaves behavior unchanged.
+  // Campaign zones are team-bound. Legacy zones remain available only to the
+  // explicit Route Erica owner team; no new team inherits them.
   if (options?.teamId) {
     const teamCampaignIds = await campaignIdsForTeam(options.teamId);
-    const scopeCondition = campaignScopeCondition(zonesTable.blitzCampaignId, teamCampaignIds, true);
+    const scopeCondition = campaignScopeCondition(
+      zonesTable.blitzCampaignId,
+      teamCampaignIds,
+      true,
+      await legacyDataVisibleToTeam(options.teamId),
+    );
     if (scopeCondition) filters.push(scopeCondition);
   }
 

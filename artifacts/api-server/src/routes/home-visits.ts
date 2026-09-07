@@ -19,12 +19,13 @@ import { computeConditionScore, calcTier } from "../lib/scoring";
 import { matchParcel } from "../lib/parcel-match";
 import { forwardGeocode } from "../lib/geocode";
 import { canSeeAllReps } from "../middlewares/local-auth";
-import { campaignIdsForTeam, visibleNeighborhoodIdsForTeam } from "../lib/team-scoping";
+import { campaignIdsForTeam, legacyDataVisibleToTeam, visibleNeighborhoodIdsForTeam } from "../lib/team-scoping";
 import { ensureNeighborhoodAccess } from "./neighborhood-assignments";
 import { runCoachingForVisit } from "../lib/coaching-runner";
 import { getCampaignTerritoryMode, resolveActiveCampaignForVisit, resolveCampaignForVisit, type CampaignContext } from "../lib/blitz-campaigns";
 import { requireReadableCampaign, isHomeZoneSliced, repOwnsHomeZone } from "../lib/blitz-campaign-territory";
 import { canAccessVisit } from "../lib/visit-access";
+import { canAccessAppointment } from "../lib/appointment-access";
 import { createJobStageForAppointment, defaultStageScheduledAt } from "./job-stages";
 import { ensureDealForClosedWon } from "../lib/deal-attribution";
 
@@ -112,14 +113,18 @@ router.get("/visits", async (req, res): Promise<void> => {
   if (canSeeAllReps(req.userRole) && req.teamId && requestedCampaignId === undefined) {
     const teamCampaignIds = await campaignIdsForTeam(req.teamId);
     const neighborhoodScope = await visibleNeighborhoodIdsForTeam(req.teamId);
-    const legacyParts: SQL[] = [isNull(homeVisitsTable.blitzCampaignId)];
-    if (neighborhoodScope.scoped && neighborhoodScope.excludeIds?.length) {
-      legacyParts.push(sql`${homeVisitsTable.neighborhoodId} <> ALL(${sql.raw(`ARRAY[${neighborhoodScope.excludeIds.join(",")}]::int[]`)})`);
-    }
     const campaignPart = teamCampaignIds.length
       ? inArray(homeVisitsTable.blitzCampaignId, teamCampaignIds)
       : sql`false`;
-    teamScopeCondition = or(campaignPart, and(...legacyParts)) as SQL;
+    if (await legacyDataVisibleToTeam(req.teamId)) {
+      const legacyParts: SQL[] = [isNull(homeVisitsTable.blitzCampaignId)];
+      if (neighborhoodScope.scoped && neighborhoodScope.excludeIds?.length) {
+        legacyParts.push(sql`${homeVisitsTable.neighborhoodId} <> ALL(${sql.raw(`ARRAY[${neighborhoodScope.excludeIds.join(",")}]::int[]`)})`);
+      }
+      teamScopeCondition = or(campaignPart, and(...legacyParts)) as SQL;
+    } else {
+      teamScopeCondition = campaignPart;
+    }
   }
 
   const visits = await db
@@ -453,6 +458,10 @@ router.post("/visits", async (req, res): Promise<void> => {
       .where(eq(appointmentsTable.id, requestedAppointmentId))
       .limit(1);
     if (!appointment) {
+      res.status(404).json({ error: "Appointment not found" });
+      return;
+    }
+    if (!(await canAccessAppointment(req, requestedAppointmentId))) {
       res.status(404).json({ error: "Appointment not found" });
       return;
     }

@@ -30,7 +30,7 @@ import {
   type BlitzCampaignStatus,
 } from "@workspace/db";
 import { calcTier } from "./scoring";
-import { backfillRouteEricaTeam } from "./team-memberships";
+import { bootstrapLegacyRouteEricaTeam } from "./team-memberships";
 
 const PRODUCT_CATALOG = [
   { code: "hvac", name: "HVAC", category: "home_services" },
@@ -771,8 +771,9 @@ export async function ensureCampaignProductCatalog() {
   return db.select().from(productsTable).where(inArray(productsTable.code, PRODUCT_CATALOG.map((product) => product.code))).orderBy(asc(productsTable.code));
 }
 
-export async function backfillRouteEricaCampaignFoundation() {
-  const teamBackfill = await backfillRouteEricaTeam();
+/** Owner-controlled companion to the explicit legacy team bootstrap; never run at startup. */
+export async function bootstrapRouteEricaCampaignFoundation(input: Parameters<typeof bootstrapLegacyRouteEricaTeam>[0]) {
+  const teamBackfill = await bootstrapLegacyRouteEricaTeam(input);
   const catalog = await ensureCampaignProductCatalog();
   const hvac = catalog.find((product) => product.code === "hvac");
   if (!hvac) throw new Error("HVAC catalog seed failed");
@@ -848,6 +849,15 @@ export async function backfillRouteEricaCampaignFoundation() {
   });
 
   return { campaignId: campaign.id, workspaceId: workspaceTeam.workspaceId, teamId: workspaceTeam.teamId };
+}
+
+/**
+ * Compatibility entry point for historical regression fixtures. This only
+ * creates the Route Erica shell/campaign foundation; it never enrolls users,
+ * rewrites invites, or runs during application startup.
+ */
+export async function backfillRouteEricaCampaignFoundation() {
+  return bootstrapRouteEricaCampaignFoundation({ members: [] });
 }
 
 export async function createCampaign(context: CampaignContext, input: Required<Pick<CampaignWriteInput, "name" | "startDate">> & CampaignWriteInput) {
