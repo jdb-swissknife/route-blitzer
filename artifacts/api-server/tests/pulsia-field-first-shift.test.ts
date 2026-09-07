@@ -14,8 +14,7 @@ d("Pulsia Field integrated first-shift acceptance", () => {
   const tag = `PF-FIRST-SHIFT-${Date.now()}`;
   const password = "TestPassword123!";
   const managerUsername = `PF Manager ${tag}`;
-  const setterUsername = `PF Setter ${tag}`;
-  const closerUsername = `PF Closer ${tag}`;
+  const setterUsername = `Ilia Kaz ${tag}`;
   const foreignManagerUsername = `PF Foreign Manager ${tag}`;
 
   let server: Server;
@@ -38,7 +37,6 @@ d("Pulsia Field integrated first-shift acceptance", () => {
   let foreignManagerUserId = 0;
   let managerMembershipId = 0;
   let setterMembershipId = 0;
-  let closerMembershipId = 0;
   let campaignId = 0;
   let neighborhoodId = 0;
   let homeId = 0;
@@ -96,17 +94,16 @@ d("Pulsia Field integrated first-shift acceptance", () => {
 
     const users = await pool.query(
       `INSERT INTO users (username, first_name, last_name, role, password_hash, must_reset)
-       VALUES ($1, 'PF', $5, 'manager', $6, false),
-              ($2, 'PF', $5, 'rep', $6, false),
-              ($3, 'PF', $5, 'rep', $6, false),
-              ($4, 'PF Foreign', $5, 'manager', $6, false)
+       VALUES ($1, 'PF', $4, 'manager', $5, false),
+              ($2, 'Ilia', 'Kaz', 'rep', $5, false),
+              ($3, 'PF Foreign', $4, 'manager', $5, false)
        RETURNING id, username`,
-      [managerUsername, setterUsername, closerUsername, foreignManagerUsername, tag, hashPassword(password)],
+      [managerUsername, setterUsername, foreignManagerUsername, tag, hashPassword(password)],
     );
     const byUsername = new Map(users.rows.map((row) => [String(row.username), Number(row.id)]));
     managerUserId = byUsername.get(managerUsername)!;
     setterUserId = byUsername.get(setterUsername)!;
-    closerUserId = byUsername.get(closerUsername)!;
+    closerUserId = setterUserId;
     foreignManagerUserId = byUsername.get(foreignManagerUsername)!;
 
     const first = await onboardExplicitTeam({
@@ -120,7 +117,6 @@ d("Pulsia Field integrated first-shift acceptance", () => {
       members: [
         { userId: managerUserId, role: "leader" },
         { userId: setterUserId, role: "rep" },
-        { userId: closerUserId, role: "rep" },
       ],
     });
     firstWorkspaceId = first.workspaceId;
@@ -146,7 +142,6 @@ d("Pulsia Field integrated first-shift acceptance", () => {
     const byUserId = new Map(memberships.rows.map((row) => [Number(row.user_id), Number(row.id)]));
     managerMembershipId = byUserId.get(managerUserId)!;
     setterMembershipId = byUserId.get(setterUserId)!;
-    closerMembershipId = byUserId.get(closerUserId)!;
 
     const scoreBreakdown = JSON.stringify({
       model: "parcel-tract-8factor",
@@ -179,10 +174,10 @@ d("Pulsia Field integrated first-shift acceptance", () => {
     baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   });
 
-  it("runs the manager -> setter -> manager exception -> closer return-visit loop without cross-team leakage", async () => {
+  it("runs the manager -> Ilia setter -> manager exception -> Ilia closer return-visit loop without cross-team leakage", async () => {
     const manager = await login(managerUsername);
     const setter = await login(setterUsername);
-    const closer = await login(closerUsername);
+    const closer = await login(setterUsername);
     const foreignManager = await login(foreignManagerUsername);
     for (const session of [manager, setter, closer, foreignManager]) {
       assert.equal(session.status, 200, JSON.stringify(session.body));
@@ -202,7 +197,7 @@ d("Pulsia Field integrated first-shift acceptance", () => {
       timezone: "America/New_York",
       regions: [{ type: "zip", value: "99998", stateCode: "GA" }],
       products: [{ code: "hvac", role: "targeting", weight: 100 }],
-      teamMembershipIds: [managerMembershipId, setterMembershipId, closerMembershipId],
+      teamMembershipIds: [managerMembershipId, setterMembershipId],
       targetDoorsPerRepDay: 1,
       targetingMode: "scored",
     });
@@ -372,6 +367,7 @@ d("Pulsia Field integrated first-shift acceptance", () => {
       [appointmentId, returnVisitId, firstVisitId],
     );
     assert.equal(Number(persisted.rows[0]?.setter_user_id), setterUserId);
+    assert.equal(setterUserId, closerUserId, "Ilia Kaz performs both setter and closer actions in this fixture");
     assert.match(String(persisted.rows[0]?.setter_notes), /text note persisted/);
     assert.equal(Number(persisted.rows[0]?.closer_user_id), closerUserId);
     assert.equal(persisted.rows[0]?.appointment_status, "completed");

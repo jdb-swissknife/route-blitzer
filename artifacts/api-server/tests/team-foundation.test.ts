@@ -70,8 +70,8 @@ d("canonical team foundation", () => {
     bootstrapLegacyRouteEricaTeam = teamMembershipsMod.bootstrapLegacyRouteEricaTeam;
 
     for (const [username, firstName, role, deactivated] of [
-      [`John Pilot Manager ${TAG}`, "John", "manager", false],
-      [`Active Rep ${TAG}`, "Active", "rep", false],
+      [`John Bird Pilot Manager ${TAG}`, "John", "manager", false],
+      [`Ilia Kaz Pilot ${TAG}`, "Ilia", "rep", false],
       [`Paused Rep ${TAG}`, "Paused", "rep", false],
       [`Deactivated Rep ${TAG}`, "Deactivated", "rep", true],
     ] as const) {
@@ -155,7 +155,7 @@ d("canonical team foundation", () => {
   });
 
   it("exposes the canonical team and roster through membership-scoped APIs", async () => {
-    const managerLogin = await login(`John Pilot Manager ${TAG}`);
+    const managerLogin = await login(`John Bird Pilot Manager ${TAG}`);
     assert.equal(managerLogin.status, 200);
     assert.ok(managerLogin.cookie);
 
@@ -181,7 +181,7 @@ d("canonical team foundation", () => {
       [teamId, activeUserId],
     );
     const activeMembershipId = Number(activeMembership.rows[0].id);
-    const activeLogin = await login(`Active Rep ${TAG}`);
+    const activeLogin = await login(`Ilia Kaz Pilot ${TAG}`);
     assert.equal(activeLogin.status, 200);
     assert.ok(activeLogin.cookie);
 
@@ -215,25 +215,28 @@ d("canonical team foundation", () => {
     assert.equal(crossTeam.status, 404, "team IDs outside the session context are not exposed");
   });
 
-  it("onboards three active managers in one team without a global manager cap", async () => {
-    const managerLogin = await login(`John Pilot Manager ${TAG}`);
+  it("onboards three active managers plus Ilia Kaz as a rep with setter and closer access", async () => {
+    const managerLogin = await login(`John Bird Pilot Manager ${TAG}`);
     assert.equal(managerLogin.status, 200);
     assert.ok(managerLogin.cookie);
 
     const managerCookies = [managerLogin.cookie!];
-    for (const pilotName of ["Skylar", "Thomas"]) {
+    for (const pilotUser of [
+      { firstName: "Erica", lastName: "Torres" },
+      { firstName: "Julian", lastName: "Rodriguez" },
+    ]) {
       const invite = await requestJson(
         "/api/manager/invites",
         "POST",
         managerLogin.cookie!,
         {
-          firstName: pilotName,
-          lastName: `Pilot ${TAG}`,
-          email: `${pilotName.toLowerCase()}-${TAG.toLowerCase()}@example.com`,
+          firstName: pilotUser.firstName,
+          lastName: `${pilotUser.lastName} Pilot ${TAG}`,
+          email: `${pilotUser.firstName.toLowerCase()}-${TAG.toLowerCase()}@example.com`,
           role: "manager",
         },
       );
-      assert.equal(invite.status, 200, `${pilotName}'s manager invite must not be blocked by a global account count`);
+      assert.equal(invite.status, 200, `${pilotUser.firstName}'s manager invite must not be blocked by a global account count`);
       inviteIds.push(Number(invite.body?.inviteId));
 
       const redeem = await fetch(`${baseUrl}/api/auth/redeem`, {
@@ -261,7 +264,11 @@ d("canonical team foundation", () => {
       .filter((row) => row.role === "manager" && row.status === "active")
       .map((row) => Number(row.user_id));
     assert.ok(activeManagerUserIds.includes(managerUserId));
-    assert.equal(activeManagerUserIds.length, 3, "John, Skylar, and Thomas are exactly three active pilot managers");
+    assert.equal(activeManagerUserIds.length, 3, "John Bird, Erica Torres, and Julian Rodriguez are exactly three active pilot managers");
+
+    const iliaMembership = memberships.rows.find((row) => Number(row.user_id) === activeUserId);
+    assert.equal(iliaMembership?.role, "rep", "Ilia Kaz remains a rep rather than receiving manager access");
+    assert.equal(iliaMembership?.status, "active");
 
     for (const cookie of managerCookies) {
       const me = await requestJson("/api/auth/me", "GET", cookie);
@@ -273,6 +280,17 @@ d("canonical team foundation", () => {
       assert.equal((await requestJson("/api/visits", "GET", cookie)).status, 200, "setter surface");
       assert.equal((await requestJson("/api/appointments", "GET", cookie)).status, 200, "closer surface");
     }
+
+    const iliaLogin = await login(`Ilia Kaz Pilot ${TAG}`);
+    assert.equal(iliaLogin.status, 200);
+    assert.ok(iliaLogin.cookie);
+    const iliaMe = await requestJson("/api/auth/me", "GET", iliaLogin.cookie!);
+    assert.equal(iliaMe.status, 200);
+    assert.equal(iliaMe.body?.role, "rep");
+    assert.equal(iliaMe.body?.teamMembershipRole, "rep");
+    assert.equal((await requestJson("/api/manager/users", "GET", iliaLogin.cookie!)).status, 403, "Ilia has no manager surface");
+    assert.equal((await requestJson("/api/visits", "GET", iliaLogin.cookie!)).status, 200, "Ilia has setter access");
+    assert.equal((await requestJson("/api/appointments", "GET", iliaLogin.cookie!)).status, 200, "Ilia has closer access");
 
     const logout = await fetch(`${baseUrl}/api/auth/logout`, {
       method: "POST",
@@ -291,7 +309,7 @@ d("canonical team foundation", () => {
   });
 
   it("makes paused members read-only, preserves login, and records status history", async () => {
-    const managerLogin = await login(`John Pilot Manager ${TAG}`);
+    const managerLogin = await login(`John Bird Pilot Manager ${TAG}`);
     assert.equal(managerLogin.status, 200);
     assert.ok(managerLogin.cookie);
 
@@ -333,11 +351,11 @@ d("canonical team foundation", () => {
   });
 
   it("revokes deactivated authentication, supports explicit reactivation, and creates active invite memberships", async () => {
-    const managerLogin = await login(`John Pilot Manager ${TAG}`);
+    const managerLogin = await login(`John Bird Pilot Manager ${TAG}`);
     assert.equal(managerLogin.status, 200);
     assert.ok(managerLogin.cookie);
 
-    const existingRepLogin = await login(`Active Rep ${TAG}`);
+    const existingRepLogin = await login(`Ilia Kaz Pilot ${TAG}`);
     assert.equal(existingRepLogin.status, 200);
     assert.ok(existingRepLogin.cookie);
 
@@ -367,7 +385,7 @@ d("canonical team foundation", () => {
     assert.equal(deactivateActive.status, 200);
     assert.equal(deactivateActive.body?.member?.status, "deactivated");
 
-    const deniedLogin = await login(`Active Rep ${TAG}`);
+    const deniedLogin = await login(`Ilia Kaz Pilot ${TAG}`);
     assert.equal(deniedLogin.status, 401, "deactivated members cannot authenticate");
     const revokedSessionRead = await requestJson("/api/visits", "GET", existingRepLogin.cookie!);
     assert.equal(revokedSessionRead.status, 401, "existing sessions are revoked after deactivation");
