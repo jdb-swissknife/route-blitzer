@@ -17,6 +17,7 @@
     "s61:jank": "tsx ./src/s61-jank-hunt.ts",
     "s62:mnmap": "tsx ./src/s62-mn-map-qa.ts",
     "s63:fullscreen-map": "tsx ./src/s63-fullscreen-map-default-acceptance.ts",
+    "s65:mobile-map": "tsx ./src/s65-map-snapback-check.ts",
     "seed:test-zones": "tsx ./src/seed-test-zones.ts",
     "typecheck": "pnpm --filter @workspace/market-config run build && tsc -p tsconfig.json --noEmit"
   },
