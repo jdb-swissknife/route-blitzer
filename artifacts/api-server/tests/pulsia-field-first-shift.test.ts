@@ -10,6 +10,17 @@ type QueryPool = {
   query: (sql: string, params?: unknown[]) => Promise<{ rows: JsonRecord[] }>;
 };
 
+function calendarDateInTimezone(date: Date, timezone: string): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const values = new Map(parts.map((part) => [part.type, part.value]));
+  return `${values.get("year")}-${values.get("month")}-${values.get("day")}`;
+}
+
 d("Pulsia Field integrated first-shift acceptance", () => {
   const tag = `PF-FIRST-SHIFT-${Date.now()}`;
   const password = "TestPassword123!";
@@ -187,14 +198,15 @@ d("Pulsia Field integrated first-shift acceptance", () => {
     assert.equal(setter.body?.role, "rep");
     assert.equal(closer.body?.role, "rep");
 
-    const startDate = new Date().toISOString().slice(0, 10);
-    const endDate = new Date(Date.now() + 14 * 86400_000).toISOString().slice(0, 10);
+    const campaignTimezone = "America/New_York";
+    const startDate = calendarDateInTimezone(new Date(), campaignTimezone);
+    const endDate = calendarDateInTimezone(new Date(Date.now() + 14 * 86400_000), campaignTimezone);
     const created = await request("/api/blitz-campaigns", "POST", manager.cookie!, {
       name: `PF Synthetic First Shift ${tag}`,
       objective: "Verify the current first-shift workflow with synthetic data only.",
       startDate,
       endDate,
-      timezone: "America/New_York",
+      timezone: campaignTimezone,
       regions: [{ type: "zip", value: "99998", stateCode: "GA" }],
       products: [{ code: "hvac", role: "targeting", weight: 100 }],
       teamMembershipIds: [managerMembershipId, setterMembershipId],
