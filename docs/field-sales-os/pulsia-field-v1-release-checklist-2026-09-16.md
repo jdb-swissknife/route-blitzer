@@ -20,9 +20,9 @@ Default status: NO-GO until required checks are complete
 ## Repository state
 
 - [x] Local `main` fast-forwarded to `origin/main` at `42ffe942dde6c596b4f7629e9083ff9551a8aaa9` before V1 work.
-- [ ] Candidate changes committed.
-- [ ] Candidate branch pushed.
-- [ ] Pull request opened or merged.
+- [x] Candidate changes committed on `release/pulsia-field-v1`.
+- [x] Candidate branch pushed to `origin/release/pulsia-field-v1`.
+- [x] Pull request opened: https://github.com/jdb-swissknife/route-blitzer/pull/41
 - [ ] Candidate commit recorded above.
 - [ ] RC tag created from the verified candidate commit.
 
