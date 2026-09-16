@@ -31,6 +31,7 @@ export type ScoreFactorConfig = {
 export type MarketConfig = {
   app: {
     productName: string;
+    releaseName: string;
     templateName: string;
     tagline: string;
     sourceParam: string;
@@ -102,7 +103,8 @@ export const SOURCE_VERACITY_LABELS: Record<SourceVeracity, string> = {
 
 export const routeEricaMarketConfig: MarketConfig = {
   app: {
-    productName: "Route Blitzer",
+    productName: "Pulsia Field",
+    releaseName: "V1",
     templateName: "Market Route OS",
     tagline: "D2D HVAC route planning",
     sourceParam: "route-blitzer",
@@ -243,7 +245,8 @@ export const routeEricaMarketConfig: MarketConfig = {
  */
 export const toledoSolarMarketConfig: MarketConfig = {
   app: {
-    productName: "Route Blitzer",
+    productName: "Pulsia Field",
+    releaseName: "V1",
     templateName: "Toledo Solar Blitz",
     tagline: "Toledo Solar field territory and follow-up",
     sourceParam: "toledo-solar-blitz",

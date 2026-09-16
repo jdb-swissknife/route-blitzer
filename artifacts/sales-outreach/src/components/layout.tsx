@@ -18,7 +18,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { useSession } from "@/lib/use-session";
 import { CoachingFeed } from "@/components/coaching-feed";
-import { buildCoachHref, marketConfig } from "@workspace/market-config";
+import { marketConfig } from "@workspace/market-config";
 import { api } from "@/lib/api";
 
 type NavItem = {
@@ -32,16 +32,17 @@ type NavItem = {
 };
 
 const NAV_ITEMS: NavItem[] = [
-  { path: "/territory", label: "Territory", icon: MapIcon },
+  { path: "/territory", label: "Field", icon: MapIcon },
   { path: "/territory?zones=1", label: "Zones", icon: Shapes, managerOnly: true },
-  { path: "/board", label: "Board", icon: ClipboardList },
+  { path: "/board", label: "Visits", icon: ClipboardList },
   { path: "/calendar", label: "Calendar", icon: CalendarDays },
   { path: "/jobs", label: "Jobs", icon: Briefcase },
   { path: "/coaching", label: "Coaching", icon: Lightbulb },
-  { path: "/knowledge-captures", label: "Knowledge", icon: Mic },
-  { path: "/campaigns", label: "Campaigns", icon: Target },
-  { path: "/team", label: "Team", icon: Users },
-  { path: "/manager", label: "Manager", icon: BarChart3 },
+  { path: "/training", label: "Training", icon: GraduationCap },
+  { path: "/knowledge-captures", label: "Knowledge", icon: Mic, managerOnly: true },
+  { path: "/campaigns", label: "Campaigns", icon: Target, managerOnly: true },
+  { path: "/team", label: "Team", icon: Users, managerOnly: true },
+  { path: "/manager", label: "Manager", icon: BarChart3, managerOnly: true },
 ];
 
 function CampaignContextSelector() {
@@ -130,8 +131,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const { data: activeCampaignData } = useQuery({ queryKey: ["active-campaign"], queryFn: api.getActiveCampaign });
   const isManager = session?.role === "manager";
   const unassignedCount = useUnassignedAppointmentCount(isManager);
-  const coachRepName = session?.repName ?? "";
-  const coachHref = buildCoachHref(coachRepName);
+
   const queryCampaignId = new URLSearchParams(location.split("?")[1] ?? "").get("campaignId");
   const pathCampaignMatch = location.match(/^\/campaigns\/(\d+)/);
   const contextCampaignId = queryCampaignId && /^\d+$/.test(queryCampaignId)
@@ -155,6 +155,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
               <span className="hidden text-lg font-bold text-slate-900 sm:inline dark:text-white">
                 {marketConfig.app.productName}
               </span>
+              <Badge variant="outline" className="hidden border-emerald-200 bg-emerald-50 text-[10px] font-semibold text-emerald-800 sm:inline-flex">
+                {marketConfig.app.releaseName}
+              </Badge>
             </div>
           </Link>
           <nav className="flex min-w-0 flex-1 items-center justify-start gap-0 overflow-x-auto sm:gap-1">
@@ -211,16 +214,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
               );
             })}
             <CampaignContextSelector />
-            <a
-              href={coachHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-amber-50 hover:text-amber-700 dark:text-slate-400 dark:hover:bg-amber-950/30 dark:hover:text-amber-400"
-              title="Open MindVault Coach training"
-            >
-              <GraduationCap className="h-4 w-4" />
-              <span className="hidden sm:inline">Training</span>
-            </a>
             <CoachingFeed />
             <UserBadge />
           </nav>
