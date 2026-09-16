@@ -366,3 +366,216 @@ Technical:
 7. Route generation completes in <5 seconds
 8. 14 days of unique routes without neighborhood repeats
 9. Mobile-responsive on field phones
+
+---
+
+## 15. 2026-09-16 SHARED BLITZ TEAM CALENDAR EXTENSION
+
+Status: Approved planning direction; add to the operational Route Blitzer build
+
+### 15.1 Product decision
+
+The operational calendar remains the priority and the source of truth for field appointments, visits, setter/closer handoffs, deals, and appointment outcomes.
+
+Add a shared team-schedule layer so Erica and the team can coordinate a specific blitz in one place. This layer should extend the existing Route Blitzer calendar; it should not become a separate TimeTree clone or a second operational system.
+
+The unified calendar will contain two clearly distinct event classes:
+
+1. Operational appointments
+   - Linked to a home visit, homeowner, setter, closer, campaign, and downstream outcome where applicable.
+   - Remain authoritative in Route Blitzer.
+   - Continue to support assignment, handoff, rescheduling, cancellation, no-show, closed-won, lost, notes, and outcome details.
+
+2. Shared team events
+   - Not required to have a Home Visit ID.
+   - Used for blitz kickoff, daily huddles, training, coaching, travel, meetings, campaign deadlines, and other team coordination.
+   - May link to a blitz/campaign, territory, training item, route, or appointment, but must not replace the linked operational record.
+
+### 15.2 P0 shared-blitz calendar requirements
+
+#### A. Blitz-scoped shared calendar
+
+- Every active blitz/campaign can have a shared team calendar.
+- Authorized blitz members can see the calendar for that blitz.
+- Managers can create and edit team events for the blitz.
+- Reps can see all events authorized for the blitz and their own appointments.
+- Cross-tenant and unauthorized cross-team visibility is prohibited.
+- The active blitz/campaign filter must apply consistently to appointments and team events.
+
+#### B. Calendar views and filters
+
+- Preserve Rep View: only the current rep's appointments and permitted events.
+- Preserve Team View: all permitted appointments and team events for the team/blitz.
+- Add named calendar layers that can be toggled independently:
+  - Appointments
+  - Team events
+  - Training/coaching
+  - Availability
+  - Time off
+- Keep campaign/blitz filtering visible so users know which shared schedule they are viewing.
+- Use a unified day/week view while visually distinguishing appointments from team events.
+
+#### C. General team event creation
+
+Minimum fields:
+
+- Title
+- Event type
+- Start and end time, or all-day flag
+- Explicit timezone
+- Location and optional map link
+- Description
+- Organizer
+- Blitz/campaign association
+- Authorized participants or visibility scope
+- Optional reminder
+
+Initial event types:
+
+- Blitz kickoff
+- Daily huddle
+- Team meeting
+- Training
+- Coaching
+- Travel
+- Territory/route assignment
+- Campaign deadline
+- Other team event
+
+#### D. Team availability
+
+- Extend the existing personal availability and time-off model to an authorized Team Availability view.
+- Show which reps are available by day and time window.
+- Show time-off blocks and scheduling conflicts.
+- Use availability when assigning or rescheduling appointments where supported.
+- Do not expose private calendar details beyond the user's approved availability/visibility settings.
+
+#### E. Appointment coordination
+
+- Appointment assignment, reassignment, rescheduling, and cancellation must update the Team View.
+- A changed appointment must not create a duplicate calendar item.
+- Unassigned appointments remain visible in the manager assignment queue.
+- Callback appointments must retain campaign, home, rep, scheduled time, timezone, and originating visit links.
+- The calendar must clearly distinguish an operational appointment from a general team event.
+
+#### F. Basic reminders and change visibility
+
+Initial reminders should cover:
+
+- New appointment assignment
+- Appointment reassignment
+- Appointment change or cancellation
+- New team event
+- Upcoming appointment or team event
+- Unassigned appointment
+- Time-off or availability conflict
+
+Start with deterministic reminders such as event creation, 24 hours before, 2 hours before, and 30 minutes before. The Wingman may later recommend reminders, but the base calendar reminder behavior must remain explicit and auditable.
+
+#### G. Event history and lightweight collaboration
+
+- Record who created, changed, assigned, rescheduled, or cancelled an event.
+- Provide a lightweight event comment/activity thread for team events.
+- Keep structured appointment notes, handoff briefs, outcome notes, and attribution as the authoritative operational fields.
+- Do not replace structured sales data with chat messages.
+
+### 15.3 Reuse from the existing calendar
+
+The current implementation already provides the foundation for this workstream:
+
+- Rep View and Team View
+- Week strip and day timeline
+- Campaign filtering
+- Appointment creation and editing
+- Closer assignment and reassignment
+- Unassigned appointment queue
+- Appointment status and outcome flow
+- Setter/closer attribution
+- Handoff brief display
+- Conflict checking
+- Personal availability windows
+- Personal time-off blocks
+- Mobile-responsive calendar layout
+- Per-rep visual identity on appointment cards
+
+The first extension should fill the gaps rather than rebuild these capabilities:
+
+- General events not tied to a Home Visit ID
+- Blitz-scoped calendar membership and visibility
+- Toggleable calendar layers
+- Team availability view
+- Basic reminders and event-change visibility
+- Event audit history
+- Lightweight event collaboration
+
+### 15.4 Minimal data model direction
+
+Keep operational appointments in their existing model. Add separate team-calendar entities with explicit links to operational records where needed.
+
+Conceptual entities:
+
+- calendar_spaces: blitz/campaign, name, visibility, owner, membership scope
+- calendar_events: title, type, start/end, timezone, all-day flag, location, description, organizer, priority, recurrence, linked records
+- event_participants: event, user, role, visibility/response state
+- event_comments: event, author, body, created time
+- event_reminders: event, recipient, reminder type, scheduled time, delivery/read state
+- event_audit: event, actor, action, before/after summary, timestamp
+
+The implementation must preserve stable user IDs, blitz/team membership, tenant scope, source links, and auditability. Display names alone must not determine access or attribution.
+
+### 15.5 Implementation order
+
+Build this workstream in the following order:
+
+1. Verify and preserve existing appointment Rep View, Team View, campaign filtering, callback visibility, timezone behavior, and duplicate protection.
+2. Add blitz-scoped shared calendar membership and authorization.
+3. Add general team-event creation and editing without requiring a Home Visit ID.
+4. Add unified day/week rendering with appointment/team-event distinction and toggleable layers.
+5. Add team availability and time-off visibility for authorized users.
+6. Add deterministic reminders, event-change notifications, and audit history.
+7. Add lightweight event comments/activity history.
+8. Pilot with Erica and one small blitz team before adding external calendar integrations.
+
+### 15.6 Explicitly defer
+
+Do not block the operational calendar or Erica's first blitz pilot on:
+
+- Google/Apple/Outlook two-way synchronization
+- Public calendars
+- Widgets
+- Shared albums
+- Broad file-attachment support
+- Full personal-calendar replacement
+- Autonomous calendar changes by the Wingman
+
+If external calendar support is later required, start with read-only/free-busy or ICS-based integration and define timezone, privacy, and write-authority rules first.
+
+### 15.7 Shared-calendar acceptance criteria
+
+The shared blitz calendar is ready for Erica's pilot when:
+
+1. Erica can create a blitz kickoff, huddle, training event, and coaching event without a Home Visit ID.
+2. Authorized blitz members can see the same team schedule from mobile and desktop.
+3. A rep can switch between Rep View and Team View without losing the active blitz context.
+4. Users can toggle appointments, team events, training/coaching, availability, and time-off layers.
+5. Appointment assignment, rescheduling, and cancellation are reflected without duplicate calendar items.
+6. Unassigned appointments are visible to the manager and remain actionable.
+7. Team availability and time-off blocks are visible according to role and privacy rules.
+8. Event changes and reminders are attributable to a specific user and timestamp.
+9. All event and appointment visibility is restricted to the authorized tenant, team, and blitz.
+10. The calendar handles explicit timezone and scheduled-date behavior correctly for teams operating in multiple states.
+11. The routine manager action of creating a team event takes less than one minute.
+12. No team event mutation silently changes the authoritative appointment, visit, deal, or job-stage record.
+
+### 15.8 Updated priority placement
+
+The shared blitz calendar is a P0 parallel workstream to field visit logging and the operational appointment lifecycle. It should be completed before broad representative Wingman rollout because the Wingman will need reliable schedules, commitments, availability, and appointment changes to produce useful daily briefs.
+
+The priority stack is therefore:
+
+P0: Field visit logging and verified operational appointment lifecycle.
+P0: Shared blitz team calendar and authorized team availability.
+P1: Erica's read-only Wingman daily/weekly briefs and coaching workflow.
+P1: Voice capture, reminders, and governed event/knowledge updates.
+P2: Small representative Wingman cohort.
+P2: External property-data and external-calendar evaluation from pilot evidence.
