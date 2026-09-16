@@ -25,7 +25,7 @@ window.addEventListener("unhandledrejection", (event) => {
   reportClientError("unhandled-rejection", event.reason);
 });
 
-// Route Blitzer is a live testing surface, not an offline PWA target yet.
+// Pulsia Field is a live testing surface, not an offline PWA target yet.
 // Remove any older service worker/cache on every served origin so local, VPS,
 // and Cloudflare test sessions always load the current bundle.
 if ("serviceWorker" in navigator) {
@@ -43,7 +43,7 @@ void import("./App")
     root.render(
       <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 text-slate-900">
         <div className="rounded-2xl border border-red-200 bg-white p-6 shadow-sm">
-          <h1 className="text-lg font-semibold">Route Blitzer could not load</h1>
+          <h1 className="text-lg font-semibold">Pulsia Field could not load</h1>
           <p className="mt-2 text-sm text-slate-600">The error was recorded for diagnosis. Please reload this page.</p>
         </div>
       </div>,

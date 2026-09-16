@@ -68,7 +68,7 @@ export default function LoginPage() {
             <MapPin className="h-6 w-6 text-emerald-600" />
             <CardTitle>{marketConfig.app.productName}</CardTitle>
           </div>
-          <CardDescription>Sign in to continue</CardDescription>
+          <CardDescription>{marketConfig.app.releaseName} field operations · Sign in to continue</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={onSubmit} className="space-y-4">
