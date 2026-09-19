@@ -18,4 +18,4 @@ for name,digest in m['files'].items():
  p=root/name;assert p.resolve().is_relative_to(root) and not p.is_symlink() and hashlib.sha256(p.read_bytes()).hexdigest()==digest
 config=C/'environment.json';assert config.stat().st_uid==0 and not config.stat().st_mode&0o027
 env=json.loads(config.read_text());assert env['PULSIA_GEORGIA_PILOT']=='true' and 'PULSIA_CONNECTED_CONFIG' not in env and env['PULSIA_PILOT_ORIGIN']=='https://pulsia-georgia.trustmvs.com'
-os.chdir(S/'app');os.execve('/usr/local/bin/node',['node',str(root/'artifacts/api-server/dist/pilot-index.mjs')],env)
+os.chdir(S/'app');os.execve(str(O/'tools/node'),['node',str(root/'artifacts/api-server/dist/pilot-index.mjs')],env)

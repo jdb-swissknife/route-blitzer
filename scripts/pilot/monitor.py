@@ -7,7 +7,8 @@ import argparse,datetime,json,pathlib,time,urllib.request,urllib.error,hashlib,o
 def inspect(origin,receipt_path,now=None):
  now=time.time() if now is None else now;failures=[]
  try:
-  with urllib.request.urlopen(origin+'/api/healthz',timeout=10) as r:
+  request=urllib.request.Request(origin+'/api/healthz',headers={'User-Agent':'PulsiaPilotMonitor/1.0','Accept':'application/json'})
+  with urllib.request.urlopen(request,timeout=10) as r:
    if r.status!=200 or json.load(r).get('status')!='ok':failures.append('Field service/database unavailable')
  except Exception:failures.append('Field service/database unavailable')
  try:
