@@ -1,4 +1,18 @@
 PULSIA FIELD — GEORGIA PILOT OPERATING STATE
+
+LATEST OPERATIONS EXCEPTION — 2026-09-19T20:16:15Z
+  The 20:05 scheduled backup uploaded ciphertext but failed its direct Drive
+  permissions verification with HTTP 403 rateLimitExceeded on the shared OAuth
+  project. Its verified receipt did NOT advance. The last verified backup/restore
+  remains snapshot 20260919T195815Z. Do not call current hourly automation healthy
+  based solely on the earlier successful scheduled run or the freshness monitor.
+  A documented native rclone read-only permissions check was attempted but STOPPED
+  by the tool approval gate without consent. It did not execute. Do not retry that
+  command or achieve the same outcome through another route until John responds.
+  No backup-script fix, OAuth-client change, new remote or relaxed privacy check
+  was applied. Normal capture remains paused. Exact blocker and all acceptance
+  state: /root/business/planning/pulsia-georgia-final-readiness-20260919/READINESS.json
+
 Updated 2026-09-19 after final-readiness implementation and live owner bootstrap.
 This file supersedes the earlier empty-database/account-bootstrap assumptions.
 
