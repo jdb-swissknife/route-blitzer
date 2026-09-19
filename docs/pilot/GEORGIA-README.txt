@@ -1,131 +1,135 @@
 PULSIA FIELD — GEORGIA PILOT OPERATING STATE
-Updated 2026-09-19 after owner approval and deployment.
+Updated 2026-09-19 after final-readiness implementation and live owner bootstrap.
+This file supersedes the earlier empty-database/account-bootstrap assumptions.
 
-Controlling approval
-/root/business/planning/pulsia-georgia-pilot-20260919/OWNER-ACTIVATION-20260919.txt
-Separate persistent real-data pilot on existing HRN computer approved. No new
-paid providers, production/UAT restart, or fictional-staging reset approved.
-See OWNER-APPROVED-UPDATE.txt for roster, recording behavior and shift checklist.
+VERDICT
+  NOT READY for normal field capture. Technical account/campaign path is built,
+  tested and deployed. Actual participant acceptance, campaign enrollment,
+  authenticated public-HTTPS phone preflight and John's recovery-key custody
+  remain human activation gates. Login rendering is not a READY verdict.
 
-Actual deployed URL
-https://pulsia-georgia.trustmvs.com/login
-Public HTTPS login and DB-backed health verified. Invite-only; not the shared
-fictional staging password. No real accounts/invites provisioned yet. Field writes
-are PAUSED until account/campaign setup and live preflight are completed.
-The current empty real database is intentional, not a reseeded staging database.
+ACTUAL URLS
+  Daily login: https://pulsia-georgia.trustmvs.com/login
+  Manager setup after self-acceptance: https://pulsia-georgia.trustmvs.com/pilot-setup
+  Daily individual login/root route opens /my-zone, not repeated HRN confirmation.
 
-Roster and shift
-John Bird and Erica Torres: managers with setter/closer capabilities.
-Julian Rodriguez and Ilia Kvasha: rep setter/closers, no manager privileges.
-Monday September 21, 2026 at 08:00 America/New_York (EDT), 07:00 Chicago, 12:00 UTC.
-Owner said "8am est"; local Georgia wall-time interpretation disclosed.
-Private invite destinations still needed for Erica, Julian and Ilia. Do not guess
-emails or create placeholder contact details. John's verified owner channel exists.
+APPROVAL / ROSTER / SHIFT
+  Authority: /root/business/planning/pulsia-georgia-pilot-20260919/OWNER-ACTIVATION-20260919.txt
+  John Bird and Erica Torres: manager plus setter/closer.
+  Julian Rodriguez and Ilia Kvasha: setter/closer, NO manager privileges.
+  Monday September 21 at 08:00 America/New_York (EDT), 07:00 Chicago, 12:00 UTC.
+  Preflight campaign dates begin September 19 so the map can be exercised before
+  Monday; actual first shift is unchanged. Campaign end October 5; first-shift review.
 
-Product
-Regrid remains the separate reference app. Pulsia provides a fullscreen map,
-fresh GPS/manual door placement, explicit address confirmation and visit logging.
-Zero homes/zones is supported once the authorized Georgia campaign exists.
-No property dataset, paid enrichment, Regrid API or reverse geocoder dependency.
-GPS is not parcel identity or legal permission to solicit; respect local restrictions.
-Solar/detached-residential defaults remain editable; no inferred qualification.
-Team-shared status pins do not grant every rep private visit-note/audio access.
-Callback/appointment creation, manager unassigned alert, assignment and closer
-handoff use the existing workflow. Daily login goes directly to Field.
-Appointment entry is interpreted in America/New_York independently of phone timezone.
+ACTUAL INITIALIZATION — not fictional fixtures
+  At the initialized readback: 1 user (John Bird, manager/active team leader,
+  password NOT set), 1 canonical workspace/team/membership, 1 active Solar catalog
+  entry, 1 unconsumed owner invitation. ZERO campaigns, homes, visits, appointments,
+  and media. These are observed counts, not invariants to reset later progress to.
+  Owner bootstrap executed twice: second execution verified the same identity and
+  invitation without duplicates or resets. Stored approval provenance is atomic.
+  Private owner invite: /etc/pulsia-georgia/initial-owner-invitation.json on HRN,
+  root-only. It has NOT been delivered or consumed. No person was impersonated.
+  No invitations/accounts have been issued for Erica, Julian or Ilia yet.
+  Account delivery choice remains unanswered: verified private John forwarding
+  channel, or direct recipients at explicitly supplied destinations. No guessed email.
 
-Recording
-Enabled with explicit consent checkbox and per-device microphone permission.
-Private uploads/playback, server-side consent attribution, content-idempotent retry,
-5-minute UI limit, 10 MB upload limit. Camera/payment remain disabled. A failed
-recording upload retains the in-memory recording and clearly says incomplete.
-Do not close/reload until upload succeeds. No offline audio persistence claim.
-Automatic transcription/coaching/provider egress and knowledge promotion remain off;
-recording approval did not authorize new paid providers or data exports.
+MINIMUM ONBOARDING — implemented and tested, not a proposed replacement system
+  1. Deliver John's private invite; John opens it and chooses his own password.
+  2. John reaches Pilot setup. Prepare Georgia map for the acting manager.
+  3. Create each named private link in that same screen and forward it only to that
+     person. Uses ordinary manager/invite/redeem APIs; no email is needed for
+     explicit private forwarding, and the application sends nothing automatically.
+  4. Each person chooses a password. John/Erica selects accepted active members and
+     clicks Prepare / update Georgia map. Verify all four selected memberships.
+     Later redemption does not silently enroll a person; the explicit update does.
+  5. Daily full-name username + personal password -> working map.
+  The active generic draft editor remains correctly locked. The narrow manager
+  setup route adds selected members without deleting existing selections or data.
+  Actual campaign creation occurs through this authorized API after owner acceptance,
+  not by minting an owner session or setting a password on John's behalf.
 
-Host and isolation
-HRN computer 16febc14-a26c-420a-93f8-c6fd9261ca21.
-/opt/pulsia-georgia/releases/current -> ga-approved-a4694588eaeb
-App commit a4694588eaebd0fb55c8a343edb0cb12d083e03b.
-Launcher/monitor follow-up commit 238b4a1 (dedicated readable Node and monitor UA).
-No old immutable release directory was overwritten.
-/etc/pulsia-georgia/APPROVED.json and OWNER-AUTHORIZATION.txt bind owner authority.
-/etc/pulsia-georgia/environment.json is root-owned, app-group-readable only.
-/var/lib/pulsia-georgia/postgres is a separate cluster, Unix socket only, port 25439.
-Database pulsia_ga_pilot; non-owning ga_app role has DML but no DDL/other DB access.
-/var/lib/pulsia-georgia/uploads is private persistent media, outside code releases.
-Dedicated OS users: pulsia-ga-pg, pulsia-ga-app, pulsia-ga-ingress.
-Supervisor: pulsia-georgia-postgres, pulsia-georgia-field, pulsia-georgia-ingress.
-Field loopback 127.0.0.1:18439; ingress readiness 127.0.0.1:18441/ready.
-Tunnel cb149fad-5f39-41f7-a5a4-f0c49989bca0, exact Georgia hostname only.
-Wildcard/other DNS and existing staging services were not repointed.
+SAFE STATE / DEVICE PREFLIGHT
+  WRITE-PAUSED remains PRESENT. Root-controlled account-setup window expires
+  2026-09-21T11:29:35Z; only invite/password/campaign setup routes are exempt.
+  No active PREFLIGHT-WINDOW. Opening preflight for an unaccepted account was
+  tested and refused. Normal capture has never been silently unlocked.
+  scripts/pilot/maintenance-window.py on HRN manages setup/status/close and
+  at most 30-minute supervised phone preflight for explicit accepted/selected IDs.
+  WRITE-PAUSED stays present during that preflight. Expiry fails closed without a
+  remove/recreate marker race. Ordinary session, role, campaign and audio privacy
+  authorization still applies. See INITIALIZATION-RUNBOOK.txt for operator commands.
+  Actual public authenticated save/reload/recording and physical phones are NOT
+  accepted yet. Browser emulation and synthetic microphone evidence are separate.
+  Only remove normal write pause after the real gates pass. Monday is not a waiver.
 
-Stop and revocation
-/etc/pulsia-georgia/WRITE-PAUSED currently exists. It blocks mutations except
-login/logout. Removing it is an activation step after accounts/campaign/preflight,
-not permission to bypass outstanding checks. Keep it for safe setup sequencing;
-account invite/redeem operations also require an intentional maintenance unlock.
-Manager PATCH /api/manager/users/:id {deactivated:true} revokes on next request.
-John is stop owner; Erica field contact. Stop ONLY the three Georgia services for
-full shutdown; never stop shared ingress, staging, production or UAT services.
-scripts/pilot/select-code.py selects verified immutable code; restart only Field.
-Do not restore/reset the database to undo a UI release. First remote release has
-no prior live predecessor; the disposable rollback proof uses the prior candidate
-and demonstrates DB and audio preservation, not a previous real release.
+PRODUCT / RECORDING
+  Regrid stays a separate reference app. Pulsia is the mobile working map for
+  confirmed GPS/manual door/address, visits, status pins and restricted audio.
+  Whole-state Georgia. No county/ZIP choice, imported houses/zones, parcel claim,
+  Regrid API, scraping, paid enrichment, geocoder or Data Router dependency.
+  Solar and detached residential are editable defaults, not qualifications.
+  Shared map pins do not grant another rep private visit notes or audio.
+  Per-recording explicit consent AND browser microphone permission are required.
+  Recording is enabled; no covert/autostart capture. Five-minute UI / 10 MB upload.
+  A failed upload retains in-memory audio and reports incomplete save. Do not
+  close/reload before completion; there is no offline audio persistence promise.
+  Automatic transcription/coaching/provider egress and knowledge promotion remain
+  disabled. Camera/payment disabled. No customer messages or installer links.
 
-Backups and monitoring
-Remote /opt/pulsia-georgia/ops/snapshot.py produces encrypted DB+immutable-audio
-archives; no private recovery key is installed on the pilot host.
-Local /root/business/planning/pulsia-georgia-pilot-20260919/backup-live.py downloads
-ciphertext only, uploads via configured JB-5 roots to gdrive_jb_trustmvs, verifies
-owner-only permissions and downloaded bytes, then publishes exact receipts.
-Hourly cron at minute 05 UTC; five-minute monitor with owner-only Telegram failure
-notifications. /etc/cron.d/pulsia-georgia on the build/operations host, not HRN.
-Actual scheduled monitor PASS observed 2026-09-19T18:20:02Z. Hourly backup pipeline
-executed manually; first wall-clock cron backup has not yet been observed.
-Receipts/logs: /root/business/operations/pulsia-georgia/.
-Fourteen-day encrypted retention; records 30 days after pilot end unless separately
-approved. Record deletion/export must be reconciled with audio and backup expiry;
-no blind production cleanup timer was installed.
-Recovery key: /root/.config/pulsia-georgia-pilot/recovery/ (root-private). Arrange
-John's private recovery copy before real capture; never put it in chat/logs.
-Restore only into a NEW isolated target, compare DB/audio, then obtain stop-owner
-cutover approval and reconcile visits after snapshot. Hourly RPO is not zero loss.
+DEPLOYMENT / ISOLATION / ROLLBACK
+  HRN computer: 16febc14-a26c-420a-93f8-c6fd9261ca21.
+  Current immutable app: ga-readiness-56e1b2a14c05
+  App commit: 56e1b2a14c0557f4ae0b810c14e50b1260ccc7bd
+  Actual prior live release: ga-approved-a4694588eaeb.
+  Dedicated Node launcher unchanged, checksum verified. App on 127.0.0.1:18439;
+  ingress readiness 127.0.0.1:18441/ready. Existing Georgia tunnel/hostname unchanged.
+  Services: pulsia-georgia-postgres / pulsia-georgia-field / pulsia-georgia-ingress.
+  Cluster/database: pulsia_ga_pilot, socket /var/lib/pulsia-georgia/socket:25439.
+  ga_app can DML/read, not DDL or other database access. Protected environment and
+  private uploads verified. Immutable code releases contain no customer data.
+  New live code rollback -> previous release -> current reapply passed after owner
+  initialization: all 46 table digests and the private invitation file unchanged.
+  Never restore the active DB to undo a code release. Full data recovery uses a new
+  isolated target with explicit stop-owner cutover/reconciliation, not overwrite.
 
-Evidence
-/root/business/planning/pulsia-georgia-pilot-20260919/
-  LIVE-HTTPS.json — actual public HTTPS login/headers/health/auth/write-pause checks.
-  LIVE-FINAL-READBACK.json — real host isolation, immutable app, roles, empty DB.
-  STAGING-AFTER-DEPLOY.json — all 73 standing workflow tables unchanged, 35
-    production files unchanged, 4 homes/7 visits/4 appointments retained.
-  final-approved-regression/ — 66 disposable API assertions including safe
-    concurrent invite redemption/name collision, recording/retry/access/handoff.
-  BROWSER-RESULT.json — built UI, emulated phone/GPS and synthetic microphone;
-    real recording/upload/playback and lost-response retry, NOT physical phones.
-  AUDIO-RESTORE-RESULT.json — off-host encrypted fictional DB+audio restore;
-    46 tables and 2 audio references/bytes verified.
-  LIVE-EMPTY-RESTORE.json — deployed encrypted pre-account empty snapshot restored.
-  ROLLBACK-RESULT.json — current recording artifact restart/rollback/restart;
-    46 tables and 2 audio files unchanged, no resets.
-  AUTOMATION-RESULT.json — installed schedules and healthy/failure monitor checks.
-  NOTIFICATION-RESULT.json — owner Telegram transport drill, exact server-content
-    verification; not a human read receipt.
-Full standing nightly regression still passes all eight phases.
+PRESERVATION
+  Standing fictional staging unchanged: 4 homes / 7 visits / 4 appointments,
+  all 73 workflow tables and 35 production files verified after deployment/rollback.
+  Production and UAT remain EXITED. No deadline guard restarted, no data reset.
+  The unrelated dirty Route Blitzer worktree was not modified.
 
-Continuation — remaining activation work, no repeated owner-approval loop
-1. Obtain/confirm private invite destinations; safely bootstrap the initial owner
-   via an explicit scoped onboarding command, not the legacy unscoped seed script.
-   The existing generic seed-users.ts lacks canonical team setup: DO NOT run it.
-2. Use ordinary invite/redeem/manager APIs for the revised roster; verify actual
-   roles. No direct-DB promotion/demotion bypass. Initial owner bootstrap is not
-   yet implemented/exercised for this real environment; do not claim accounts ready.
-3. Provision the honest Georgia campaign via /api/field-capture/setup with selected
-   active memberships including manager, Solar catalog, dates through October 5.
-   No homes/zones import. Campaign setup and selected member updates are not yet
-   executed in the real DB. No new counties/ZIP decisions needed.
-4. Complete authenticated public HTTPS first-door/recording preflight on actual
-   reps' devices; validate Regrid switching and save/reload/playback before shift.
-5. Supply private recovery-key copy to John, verify active backup/alerts after
-   accounts change, remove write pause only under the approved activation scope.
-Verdict: environment deployed and technically verified; NOT yet ready for reps
-to knock. Missing account/campaign provisioning and physical-device acceptance.
+BACKUP / RECOVERY / SUPPORT
+  Hourly encrypted DB+immutable-audio backup at minute 05 UTC. Actual first scheduled
+  run verified at 19:07:27Z (snapshot 19:05:02Z), not just a manual schedule claim.
+  Post-initialization backup snapshot 20260919T195815Z passed: downloaded-byte
+  verification, owner-only Drive permissions, owner jb@trustmvs.com, approved
+  gdrive_jb_trustmvs remote. backup-health OVERALL PASS with that remote and owner.
+  Fresh isolated restore of that exact pre-capture passwordless-owner snapshot
+  matched all 46 tables; decrypted disposable copies were removed. No customer
+  field data was downloaded/decrypted on the build host. Once capture begins,
+  do not reuse this narrowly pinned account-only restore script.
+  Earlier fictional DB+audio restore verified exact bytes for two recordings.
+  Fourteen-day encrypted backup retention. Field records 30 days after pilot end
+  unless John approves migration/longer retention. No destructive cleanup timer.
+  Recovery key is root-private on the OPERATIONS host under
+  /root/.config/pulsia-georgia-pilot/recovery/. Usability verified; John has NOT yet
+  received/acknowledged his private copy. Do not paste the key in chat, logs, Git or
+  upload it beside ciphertext. Custody confirmation is required before real capture.
+  Five-minute scheduled monitor and owner Telegram failure channel active. Current
+  owner status message 1268 exact server content verified; no human-read claim.
+  John is stop owner; Erica field contact. No staffed 24/7 support promise.
+  Operations/build host remains disk-constrained; HRN had about 27 GB free. No
+  unrelated files, older backups or preserved fixtures were deleted for space.
+
+EVIDENCE / READBACK
+  New receipts: /root/business/planning/pulsia-georgia-final-readiness-20260919/
+    DEPLOY.json / INITIALIZATION.json / LIVE-INITIALIZED.json / PUBLIC-INVITE.json
+    regression-4/: 74 named bootstrap/roster/preflight checks + 66 capture API checks
+    browser-4/BROWSER-RESULT.json: 30 built mobile UI checks, emulated GPS/microphone
+    ACCOUNT-RESTORE.json / ROLLBACK.json / STAGING-FINAL.json / OWNER-STATUS-RESULT.json
+  Standing nightly latest: /root/business/operations/pulsia-standing-checks/LATEST.json
+    All eight phases PASS after deployment.
+  Current detailed HRN probe: scripts/pilot/live-readonly.py via existing remote.py.
+    Reports counts/roles/acceptance without asserting an empty DB or resetting it.
+  Older handoff receipts are historical, not current-zero-count claims.

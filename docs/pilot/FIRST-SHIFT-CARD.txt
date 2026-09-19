@@ -1,0 +1,63 @@
+GEORGIA — MINIMUM ONBOARDING AND FIRST-SHIFT CARD
+First shift: Monday September 21, 2026, 08:00 Georgia local time (EDT).
+Daily URL: https://pulsia-georgia.trustmvs.com/login
+Manager setup: https://pulsia-georgia.trustmvs.com/pilot-setup
+Current status: NOT released for normal capture. Follow the preflight gate below.
+
+ONE-TIME ACCOUNT SETUP
+  Open only your personal invitation. Choose your own password; do not share it.
+  Username is your full name: John Bird / Erica Torres / Julian Rodriguez / Ilia Kvasha.
+  Manager forwards each private link only to its named person. No email needed.
+  After acceptance, John/Erica explicitly selects that person in Pilot setup and
+  presses Prepare / update Georgia map. Include the acting manager. Check all four.
+  Everyone then signs in individually and reaches the working map.
+  Do not route daily sign-in through HRN or reuse a shared staging password.
+
+SUPERVISED PHONE PREFLIGHT — before normal activation
+  John/Erica arranges a bounded preflight window for accepted, selected accounts.
+  Operator keeps WRITE-PAUSED present; only those accounts get temporary capture.
+  Use the actual phone/browser each person will carry. Record device/browser,
+  local time and result privately; report visit/appointment IDs, not customer audio.
+
+  1. Open the actual HTTPS URL and sign in. Confirm the Georgia working map.
+  2. Open Regrid separately; switch back to Pulsia. Request fresh GPS. Confirm the
+     actual door and complete address; correct the pin manually if necessary.
+     Also deny GPS once and verify manual entry works. Poor GPS must not silently
+     reuse an old fix. GPS does not identify the parcel or prove qualification.
+  3. Record only after explicit per-recording consent and microphone permission.
+     Start -> stop -> choose outcome -> save -> wait for completed upload.
+     Recording is private; automatic transcription/coaching are NOT enabled.
+  4. Reload: confirm the status pin and authorized audio playback. Switching apps,
+     leaving or reloading BEFORE upload can lose unsaved audio. No offline promise.
+  5. Test callback/book. Manager sees unassigned Calendar alert, assigns a closer;
+     closer signs in separately, reads the handoff and records a return visit.
+     Julian and Ilia must exercise both setter and closer functions without any
+     manager privileges. John and Erica can set/close as managers.
+  6. Verify another rep cannot open private notes/audio merely from shared pins.
+     On network failure, expect explicit failure/incomplete status, never false
+     success. Retry the same pending form; do not create a new uncertain duplicate.
+
+  Mark any preflight records honestly and reconcile them; never wipe the database.
+  Each person's phone pass is separate from the existing automated browser tests.
+
+MANAGER GO / NO-GO
+  All four individual accounts accepted, correct roles, active team memberships,
+  selected campaign members including the acting manager.
+  Actual authenticated HTTPS and phone loop above accepted, not just login load.
+  Hourly encrypted backup fresh; restore evidence and private recovery key verified;
+  John confirms he saved his private recovery copy. Owner alert channel operational.
+  John is stop owner; Erica field contact. No staffed 24/7 support assumption.
+  Only after gates pass: close setup/preflight windows and enable normal capture.
+  If any gate fails: keep normal writes paused; report exact symptom and saved IDs.
+
+DAILY REP LOOP
+  Login -> map -> find/reference home in Regrid -> switch to Pulsia -> Log This Door
+  -> confirm/correct pin and full address -> consent/record if appropriate -> outcome
+  -> save/upload complete -> verify status. Solar/detached residential are editable
+  defaults, not inferred qualification. No imported homes or county/ZIP selection.
+  Respect local solicitation restrictions. No automatic customer messages.
+
+REPORT A PROBLEM
+  Send John/Erica the local time, phone/browser, action, expected vs actual result,
+  save/reload result and record ID. Do not send customer details or audio into chat.
+  If a save is uncertain, pause and reconcile instead of blindly making another.

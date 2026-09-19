@@ -1,6 +1,6 @@
 OWNER-APPROVED UPDATE — 2026-09-19
-This file supersedes the proposed roster, disabled-recording setting and
-unconfirmed-shift language in GEORGIA-README.txt.
+This approval/roster record remains controlling. GEORGIA-README.txt was updated
+later with actual owner bootstrap, bounded setup and remaining acceptance state.
 
 Approved separate real-data pilot environment on the existing HRN host:
   https://pulsia-georgia.trustmvs.com/login
@@ -42,8 +42,10 @@ First shift checklist:
   actual result and whether save/reload succeeded. Avoid customer details in chat;
   reference the visit ID. Do not repeat a save with a fresh form after uncertainty.
 
-Still required from humans: private invite delivery destinations for Erica,
-Julian and Ilia; actual-device GPS/microphone/Regrid-switch acceptance before shift.
+Still required from humans: select private John-forwarding delivery or provide
+direct destinations; each person accepts their own invite; actual-device public
+HTTPS GPS/microphone/Regrid-switch acceptance; John's private recovery-key custody.
+No email collection is required for the implemented private-forwarding route.
 Never describe emulated GPS or a synthetic microphone fixture as a phone test.
 
 Evidence and verbatim approval:
