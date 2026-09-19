@@ -5,6 +5,8 @@ Manager setup: https://pulsia-georgia.trustmvs.com/pilot-setup
 Current status: NOT released for normal capture. Follow the preflight gate below.
 
 ONE-TIME ACCOUNT SETUP
+  John: your personal owner invitation is in your verified private Telegram,
+  message 1269 (sent September 19). Do not forward that owner link to anyone.
   Open only your personal invitation. Choose your own password; do not share it.
   Username is your full name: John Bird / Erica Torres / Julian Rodriguez / Ilia Kvasha.
   Manager forwards each private link only to its named person. No email needed.

@@ -1,5 +1,29 @@
 GEORGIA INITIALIZATION AND BOUNDED PREFLIGHT
-Prepared 2026-09-19. Supplements GEORGIA-README; current live receipts control state.
+Updated 2026-09-19 after authorized backup/invitation follow-up.
+Supplements GEORGIA-README; current live receipts control state.
+
+Executed follow-up
+  John's invitation is delivered to his verified private Telegram (message 1269).
+  Exact server content verified, previews disabled, content protected; this does
+  not prove human reading or acceptance. Do not resend blindly or print its URL.
+  Durable root-private intent/SENT/result are in final-readiness evidence. The
+  delivery script can reconcile a known message ID; unknown send outcomes stop.
+  At 21:13Z owner still unaccepted, no campaign, WRITE-PAUSED present, no preflight.
+  Existing setup-only window expires 2026-09-21T11:29:35.014245Z. Renew only through
+  the existing bounded maintenance command if needed; never remove WRITE-PAUSED.
+
+  Backup repair is installed in the actual cron target:
+    /root/business/planning/pulsia-georgia-pilot-20260919/backup-live.py
+  Versioned source copy: scripts/pilot/backup-live.py. Native rclone read-only
+  permissions verification requires explicit owner-only My Drive ACL and rejects
+  missing/empty permissions, other owners/sharing and Shared Drive configuration.
+  Full revised pipeline passed with env -i and cron HOME/PATH/interpreter, snapshot
+  20260919T210859Z. Actual 21:05 cron passed the older verifier. Do not label the
+  revised verifier wall-clock-cron-observed until a new scheduled log proves it.
+  Keep failed-run logs; never advance a receipt on unverified upload. Continue
+  backup-health, exact ciphertext/ACL readback, SHA-256 and local/HRN receipt checks.
+  The 46-table restore evidence remains scoped to 20260919T195815Z, not a claim
+  that a later ciphertext was decrypted/restored. No customer data on build host.
 
 Scope: existing approval, dedicated pilot only. No production, standing-staging,
 SSO, recruiting, external transcription or customer-message changes.

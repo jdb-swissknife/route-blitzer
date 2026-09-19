@@ -1,17 +1,22 @@
 PULSIA FIELD — GEORGIA PILOT OPERATING STATE
 
-LATEST OPERATIONS EXCEPTION — 2026-09-19T20:16:15Z
-  The 20:05 scheduled backup uploaded ciphertext but failed its direct Drive
-  permissions verification with HTTP 403 rateLimitExceeded on the shared OAuth
-  project. Its verified receipt did NOT advance. The last verified backup/restore
-  remains snapshot 20260919T195815Z. Do not call current hourly automation healthy
-  based solely on the earlier successful scheduled run or the freshness monitor.
-  A documented native rclone read-only permissions check was attempted but STOPPED
-  by the tool approval gate without consent. It did not execute. Do not retry that
-  command or achieve the same outcome through another route until John responds.
-  No backup-script fix, OAuth-client change, new remote or relaxed privacy check
-  was applied. Normal capture remains paused. Exact blocker and all acceptance
-  state: /root/business/planning/pulsia-georgia-final-readiness-20260919/READINESS.json
+LATEST VERIFIED FOLLOW-UP — 2026-09-19T21:13:25Z
+  John authorized the read-only Drive permissions check and personal owner-invite
+  delivery. Both executed successfully; earlier unanswered-consent text is history.
+  The 20:05 quota failure and unchanged receipt remain preserved. The actual 21:05
+  cron run passed using the prior verifier (snapshot 20260919T210502Z).
+  Backup verification now uses native rclone -M --drive-metadata-permissions read,
+  requiring owned My Drive and explicit owner-only ACL; missing/empty/shared ACLs
+  fail closed. Downloaded-byte verification remains. Fifteen verifier tests pass.
+  Revised pipeline passed in a clean cron-equivalent environment, snapshot
+  20260919T210859Z, verified 21:10:48Z. Local/HRN receipts match; backup-health PASS,
+  remote=gdrive_jb_trustmvs owner=jb@trustmvs.com. Revised wall-clock cron execution
+  is NOT yet observed. No OAuth client/remote/sharing changes were made.
+  John's private Telegram owner invitation was sent as message 1269 with exact
+  server content verified, previews off and content protection on. This is NOT
+  human acceptance. No password/recovery key sent; no invitation in evidence/Git.
+  Normal capture remains paused. Detailed receipts and remaining acceptance gates:
+  /root/business/planning/pulsia-georgia-final-readiness-20260919/READINESS.json
 
 Updated 2026-09-19 after final-readiness implementation and live owner bootstrap.
 This file supersedes the earlier empty-database/account-bootstrap assumptions.
@@ -43,13 +48,14 @@ ACTUAL INITIALIZATION — not fictional fixtures
   Owner bootstrap executed twice: second execution verified the same identity and
   invitation without duplicates or resets. Stored approval provenance is atomic.
   Private owner invite: /etc/pulsia-georgia/initial-owner-invitation.json on HRN,
-  root-only. It has NOT been delivered or consumed. No person was impersonated.
+  root-only. Delivered to verified private John Telegram, message 1269. At 21:13Z
+  John remained unaccepted; no invitation was redeemed by the operator.
   No invitations/accounts have been issued for Erica, Julian or Ilia yet.
-  Account delivery choice remains unanswered: verified private John forwarding
-  channel, or direct recipients at explicitly supplied destinations. No guessed email.
+  John authorized owner delivery and the private-forwarding onboarding path. He
+  creates the other named invitations in Pilot setup. No guessed destinations.
 
 MINIMUM ONBOARDING — implemented and tested, not a proposed replacement system
-  1. Deliver John's private invite; John opens it and chooses his own password.
+  1. John opens his delivered private Telegram invite and chooses his own password.
   2. John reaches Pilot setup. Prepare Georgia map for the acting manager.
   3. Create each named private link in that same screen and forward it only to that
      person. Uses ordinary manager/invite/redeem APIs; no email is needed for
@@ -114,12 +120,13 @@ PRESERVATION
   The unrelated dirty Route Blitzer worktree was not modified.
 
 BACKUP / RECOVERY / SUPPORT
-  Hourly encrypted DB+immutable-audio backup at minute 05 UTC. Actual first scheduled
-  run verified at 19:07:27Z (snapshot 19:05:02Z), not just a manual schedule claim.
-  Post-initialization backup snapshot 20260919T195815Z passed: downloaded-byte
-  verification, owner-only Drive permissions, owner jb@trustmvs.com, approved
-  gdrive_jb_trustmvs remote. backup-health OVERALL PASS with that remote and owner.
-  Fresh isolated restore of that exact pre-capture passwordless-owner snapshot
+  Hourly encrypted DB+immutable-audio backup at minute 05 UTC. Actual scheduled
+  run 20260919T210502Z passed using the old verifier. The new native-permissions
+  verifier passed a cron-equivalent full run, snapshot 20260919T210859Z, with
+  downloaded-byte verification, explicit owner-only Drive ACL, owner jb@trustmvs.com,
+  approved gdrive_jb_trustmvs remote and backup-health OVERALL PASS. Actual cron
+  observation of the revised verifier remains distinct from this executed test.
+  Fresh isolated restore of the earlier exact 20260919T195815Z passwordless-owner snapshot
   matched all 46 tables; decrypted disposable copies were removed. No customer
   field data was downloaded/decrypted on the build host. Once capture begins,
   do not reuse this narrowly pinned account-only restore script.
@@ -131,9 +138,10 @@ BACKUP / RECOVERY / SUPPORT
   received/acknowledged his private copy. Do not paste the key in chat, logs, Git or
   upload it beside ciphertext. Custody confirmation is required before real capture.
   Five-minute scheduled monitor and owner Telegram failure channel active. Current
-  owner status message 1268 exact server content verified; no human-read claim.
+  owner invitation message 1269 exact server content verified; no human-read claim.
   John is stop owner; Erica field contact. No staffed 24/7 support promise.
-  Operations/build host remains disk-constrained; HRN had about 27 GB free. No
+  Operations/build host remains disk-constrained (446816256 free bytes); HRN had
+  26979209216 free bytes at 21:13Z. No
   unrelated files, older backups or preserved fixtures were deleted for space.
 
 EVIDENCE / READBACK
@@ -146,4 +154,13 @@ EVIDENCE / READBACK
     All eight phases PASS after deployment.
   Current detailed HRN probe: scripts/pilot/live-readonly.py via existing remote.py.
     Reports counts/roles/acceptance without asserting an empty DB or resetting it.
+  Follow-up: LIVE-FOLLOWUP-FINAL.json / STAGING-FOLLOWUP-20260919.json,
+    BACKUP-ACTUAL-CRON-2105.json / BACKUP-CRON-EQUIVALENT.json,
+    NATIVE-PERMISSIONS-TEST.json / OWNER-INVITE-RESULT.json / FOLLOWUP-VERIFICATION.json.
+  All 46 pilot table digests were unchanged during this follow-up. Standing checks
+  passed all 73 workflow tables and 35 production files. No app redeployment.
   Older handoff receipts are historical, not current-zero-count claims.
+
+  Maintenance warning: rclone reports retirement of its shared Google OAuth client
+  during 2026. Current authentication and verification pass. A future owner-approved
+  client migration is needed; this session did not create/reconfigure any client.
