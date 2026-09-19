@@ -18,6 +18,8 @@ export type LocationFix = {
 };
 
 export type WatchLocationBestFixOptions = {
+  /** Browser cache allowance. Use 0 for an explicit fresh find-me request. */
+  maximumAgeMs?: number;
   /** How long to keep listening for a better fix before resolving with the best seen. Default 8000ms. */
   convergenceMs?: number;
   /** Resolve early once accuracy is at or below this many meters. Default 25. */
@@ -154,7 +156,7 @@ export function watchLocationBestFix(
         {
           enableHighAccuracy: true,
           timeout: convergenceMs + 4_000,
-          maximumAge: DEFAULT_MAX_SAMPLE_AGE_MS,
+          maximumAge: options.maximumAgeMs ?? DEFAULT_MAX_SAMPLE_AGE_MS,
         },
       );
       timer = setTimeout(finish, convergenceMs);
