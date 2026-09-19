@@ -110,7 +110,7 @@ export function NeighborhoodDetailMap({
   // Satellite toggle: switching styles wipes all sources/layers, so the map
   // must be rebuilt. We remember the current basemap and re-create the map
   // in place when it changes (same container, same camera).
-  const [basemap, setBasemap] = useState<"street" | "satellite">("street");
+  const [basemap, setBasemap] = useState<"street" | "satellite">("satellite");
   const mapRef = useRef<maplibregl.Map | null>(null);
   const ensureUserLocationLayersRef = useRef<
     ((location: { lat: number; lng: number; accuracy: number | null }) => void) | null
