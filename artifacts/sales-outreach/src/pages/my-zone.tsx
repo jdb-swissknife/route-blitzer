@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Redirect, useSearch } from "wouter";
-import { api, type ManagerZone, type HomeRecord, type RepZoneTint } from "@/lib/api";
+import { api, fetchAPI, type Neighborhood, type ManagerZone, type HomeRecord, type RepZoneTint } from "@/lib/api";
+import { FieldCaptureMap } from "./field-capture";
 import { useSession } from "@/lib/use-session";
 import { assignedZonesForCampaign, homesForAssignedZone, nextAssignedZoneId } from "@/lib/assigned-zone-navigation";
 import { NeighborhoodDetailMap, VisitSheet, type HomeTarget } from "@/pages/neighborhood-detail";
@@ -15,12 +16,16 @@ export default function MyZone() {
   const invalidCampaign = rawCampaign !== null && (!/^[1-9]\d*$/.test(rawCampaign) || !Number.isSafeInteger(Number(rawCampaign)));
   const active = useQuery({ queryKey: ["active-campaign"], queryFn: api.getActiveCampaign, enabled: !!session && rawCampaign === null });
   const campaignId = rawCampaign && !invalidCampaign ? Number(rawCampaign) : active.data?.campaign?.id;
+  const capture = useQuery({ queryKey: ["field-capture", campaignId, session?.userId], queryFn: () => fetchAPI<{enabled: boolean; neighborhood: Neighborhood}>(`/field-capture?campaignId=${campaignId}`), enabled: !!session && !!campaignId && !invalidCampaign, retry: false });
   const zonesQuery = useQuery({ queryKey: ["my-zones", session?.userId], queryFn: api.getMyZones, enabled: session?.role === "rep", refetchInterval: 30_000 });
   const homesQuery = useQuery({ queryKey: ["homes", "my-zone", campaignId, session?.userId], queryFn: () => api.getHomes({ campaignId }), enabled: session?.role === "rep" && !!campaignId && !invalidCampaign, refetchInterval: 30_000 });
   const tintQuery = useQuery({ queryKey: ["my-zone-homes", campaignId], queryFn: () => api.getMyZoneHomes(campaignId!), enabled: session?.role === "rep" && !!campaignId && !invalidCampaign, refetchInterval: 30_000 });
   const storageKey = `pulsia:last-zone:${session?.userId}:${campaignId}`;
   const [chosenId, setChosenId] = useState<number | null>(null);
   useEffect(() => { try { const id = Number(localStorage.getItem(storageKey)); setChosenId(Number.isSafeInteger(id) && id > 0 ? id : null); } catch { setChosenId(null); } }, [storageKey]);
+  if (session?.role === "manager" && rawCampaign === null && active.isPending) return <p role="status">Opening Field map…</p>;
+  if (campaignId && capture.isPending) return <p role="status">Opening Field map…</p>;
+  if (capture.data?.enabled && new URLSearchParams(search).get("view") !== "zones") return <FieldCaptureMap campaignId={campaignId!} neighborhood={capture.data.neighborhood} />;
   if (session?.role === "manager") return <Redirect to={campaignId ? `/territory?campaignId=${campaignId}` : "/territory"} />;
   if (invalidCampaign) return <p role="alert">Invalid campaign. Open Field from your account.</p>;
   if (active.isError || zonesQuery.isError || homesQuery.isError || tintQuery.isError) return <p role="alert">Your assignments could not be verified. Reload or contact your manager.</p>;
@@ -39,7 +44,7 @@ export default function MyZone() {
     // choose from the manager's unrestricted territory listing.
     const first = [...(homesQuery.data ?? [])].sort((a, b) => a.neighborhoodId - b.neighborhoodId || a.id - b.id)[0];
     return first ? <Redirect to={`/neighborhoods/${first.neighborhoodId}?campaignId=${campaignId}&map=full`} /> :
-      <p>No mapped doors or zones assigned yet. Ask your manager to assign your working area.</p>;
+      <p>{capture.data?.enabled ? <Link href={`/my-zone?campaignId=${campaignId}`}>Open Georgia field capture — no assigned zone needed</Link> : "No mapped doors or zones assigned yet. Ask your manager to assign your working area."}</p>;
   }
   const homes = homesForAssignedZone(homesQuery.data ?? [], zone, tintQuery.data!);
   return <ZoneMap key={`${campaignId}:${zone.id}`} zone={zone} homes={homes} tint={tintQuery.data!} index={zones.findIndex(z => z.id === zone.id)} total={zones.length} onNext={nextZone} />;
@@ -69,6 +74,7 @@ function ZoneMap({ zone, homes, tint, index, total, onNext }: { zone: ManagerZon
       <div className="min-w-0"><p className="font-semibold">Field map</p><p className="truncate text-xs text-slate-600" data-testid="current-zone">{zone.name} · {index + 1} of {total}</p></div>
       <Button type="button" variant="outline" className="min-h-11 shrink-0" onClick={onNext} disabled={total < 2} aria-label={total > 1 ? "My zone — next assigned zone" : "My zone — only assigned zone"}>My zone{total > 1 ? " →" : ""}</Button>
       <Link href={`/territory?campaignId=${tint.campaignId}`} className="flex min-h-11 items-center text-sm text-emerald-800">Back</Link>
+      <Link href={`/my-zone?campaignId=${tint.campaignId}`} className="flex min-h-11 items-center text-sm text-emerald-800">Field capture</Link>
     </div>
     <div className="relative z-20 shrink-0">
       <input aria-label="Find a home in my zone" placeholder="Find a home in my zone" value={query} onChange={e => setQuery(e.target.value)} className="min-h-12 w-full rounded-lg border px-3 text-sm" />

@@ -75,7 +75,8 @@ function toFix(position: GeolocationPosition): LocationFix {
 }
 
 function isFreshSample(timestamp: number, maxSampleAgeMs: number): boolean {
-  return Date.now() - timestamp <= maxSampleAgeMs;
+  const age = Date.now() - timestamp;
+  return Number.isFinite(timestamp) && age >= -1000 && age <= maxSampleAgeMs;
 }
 
 function geolocationUnavailableError(): Error {
@@ -127,6 +128,7 @@ export function watchLocationBestFix(
         (position) => {
           if (settled) return;
           if (!Number.isFinite(position.coords.latitude) || !Number.isFinite(position.coords.longitude)) return;
+          if (Math.abs(position.coords.latitude) > 90 || Math.abs(position.coords.longitude) > 180 || (position.coords.latitude === 0 && position.coords.longitude === 0)) return;
           if (!Number.isFinite(position.coords.accuracy) || position.coords.accuracy < 0) return;
           if (!isFreshSample(position.timestamp, maxSampleAgeMs)) return;
           const fix = toFix(position);
@@ -239,16 +241,16 @@ export function describeLocationError(error: unknown): string {
 
   if (typeof error === "object" && error !== null && "code" in error) {
     const code = (error as GeolocationPositionError).code;
-    if (code === GeolocationPositionError.PERMISSION_DENIED) {
+    if (code === 1) {
       if (isIOS) {
         return "Safari is blocking location for this site (the per-site setting, not the global one). Fix: tap the aA / settings icon left of the address bar → Website Settings → Location → Allow. Also check Settings → Privacy & Security → Location Services → Safari is on. Then reload this page — Safari caches the denial until you do.";
       }
-      return "The browser is blocking location for this site (a per-site decision, separate from the global setting). Fix in Safari: Settings → Websites → Location → set route-blitzer.trustmvs.com to Allow. Then reload this page — Safari remembers the denial until you do.";
+      return "Location is blocked for this site. Open this site's browser permissions, allow Location, then reload. Or manually select the actual door on the map.";
     }
-    if (code === GeolocationPositionError.TIMEOUT) {
+    if (code === 3) {
       return "The location request timed out. Move outside or closer to a window and try again.";
     }
-    if (code === GeolocationPositionError.POSITION_UNAVAILABLE) {
+    if (code === 2) {
       return "Your location could not be determined right now. You can still choose the territory manually.";
     }
   }

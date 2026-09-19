@@ -1214,6 +1214,7 @@ export const api = {
     filename: string;
     mimeType?: string;
     caption?: string;
+    consentConfirmed?: boolean;
   }) =>
     fetchAPI<VisitMedia>(`/visits/${visitId}/media/upload`, {
       method: "POST",

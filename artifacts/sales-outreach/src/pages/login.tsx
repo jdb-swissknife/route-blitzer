@@ -51,7 +51,7 @@ export default function LoginPage() {
         ? "/change-password"
         : returnTo
           ? returnTo
-          : session.role === "rep"
+          : session.pilotMode || session.role === "rep"
             ? "/my-zone"
           : marketConfig.app.defaultCampaignId
             ? "/toledo-territory"

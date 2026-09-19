@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
 import healthRouter from "./health";
+import { fieldCaptureRouter } from "./field-capture";
 import authRouter from "./auth-local";
 import neighborhoodsRouter from "./neighborhoods";
 import routePlansRouter from "./route-plans";
@@ -42,6 +43,7 @@ router.use(authRouter);
 // All app routes below require a valid session
 router.use(requireAuth);
 router.use(requireActiveOperationalMembership);
+router.use(fieldCaptureRouter);
 router.use(suggestionsRouter);
 router.use(neighborhoodsRouter);
 router.use(routePlansRouter);

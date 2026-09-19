@@ -1,0 +1,50 @@
+OWNER-APPROVED UPDATE — 2026-09-19
+This file supersedes the proposed roster, disabled-recording setting and
+unconfirmed-shift language in GEORGIA-README.txt.
+
+Approved separate real-data pilot environment on the existing HRN host:
+  https://pulsia-georgia.trustmvs.com/login
+  Dedicated service, PostgreSQL cluster/database, session secret and media storage.
+  No production/UAT restart, shared staging reset or paid provider addition.
+
+Roster:
+  John Bird — manager, setter/closer
+  Erica Torres — manager, setter/closer
+  Julian Rodriguez — rep, setter/closer; NO manager privileges
+  Ilia Kvasha — rep, setter/closer; NO manager privileges
+
+Shift: Monday September 21, 2026, 08:00 America/New_York (EDT),
+07:00 America/Chicago, 12:00 UTC. Owner wrote "8am est"; Georgia local-wall-time
+interpretation disclosed. This is not a fixed UTC-5 booking.
+
+Recording capability ON. Consent checkbox and browser microphone permission
+required. Stop recording before saving. Five-minute UI limit; 10 MB upload limit.
+Private upload/playback authorization follows visit access; shared map pins do
+not share private recordings with every rep. Upload retry is content-idempotent.
+Audio upload failure retains the in-memory recording and shows incomplete save;
+closing/reloading before upload succeeds loses unsaved audio. No offline promise.
+Pilot audio is not automatically transcribed or exported to a knowledge corpus.
+Camera/payment remain disabled. Explicit consent is not a legal-compliance claim.
+
+Approved operating defaults: hourly encrypted DB+audio backups, 14-day rolling
+backup retention, field records 30 days after pilot end unless separately approved.
+John is stop owner; Erica field contact. Actual activation receipts, not this
+approval record, determine whether live services and automation are ready.
+
+First shift checklist:
+  Rep: individual invite -> set password -> login -> allow location. In Regrid,
+  find the home; switch to Pulsia; Log This Door; confirm/correct actual door pin
+  and full address. Obtain consent before microphone recording; stop recording;
+  choose outcome; save; wait for completion; reload and verify status/audio.
+  Manager: verify all four accounts and roles; confirm Georgia campaign membership;
+  resolve Calendar's unassigned closer alert and have closer open the handoff.
+  Report bugs to Erica/John with local time, device/browser, action, expected vs
+  actual result and whether save/reload succeeded. Avoid customer details in chat;
+  reference the visit ID. Do not repeat a save with a fresh form after uncertainty.
+
+Still required from humans: private invite delivery destinations for Erica,
+Julian and Ilia; actual-device GPS/microphone/Regrid-switch acceptance before shift.
+Never describe emulated GPS or a synthetic microphone fixture as a phone test.
+
+Evidence and verbatim approval:
+/root/business/planning/pulsia-georgia-pilot-20260919/

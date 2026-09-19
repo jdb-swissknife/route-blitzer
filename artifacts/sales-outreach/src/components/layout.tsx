@@ -139,7 +139,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     : pathCampaignMatch
       ? Number(pathCampaignMatch[1])
       : marketConfig.app.defaultCampaignId ?? activeCampaignData?.campaign?.id ?? null;
-  const territoryHref = marketConfig.app.defaultCampaignId
+  const territoryHref = session?.pilotMode ? "/my-zone" : marketConfig.app.defaultCampaignId
     ? "/toledo-territory"
     : contextCampaignId
       ? `/territory?campaignId=${contextCampaignId}`
@@ -167,7 +167,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 (item.path !== "/manager" || session?.role === "manager") &&
                 (!item.managerOnly || session?.role === "manager"),
             ).map((item) => {
-              const itemPath = item.path === "/territory" && session?.role === "rep" ? "/my-zone" : item.path;
+              const itemPath = item.path === "/territory" && (session?.pilotMode || session?.role === "rep") ? "/my-zone" : item.path;
               const itemBasePath = itemPath.split("?")[0];
               const isActive = location.split("?")[0] === itemBasePath
                 && (itemBasePath !== "/territory"

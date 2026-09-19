@@ -4,7 +4,7 @@
 import net from 'node:net';
 import { syncBuiltinESMExports } from 'node:module';
 
-if (process.env.PULSIA_CONNECTED_CONFIG) {
+if (process.env.PULSIA_CONNECTED_CONFIG || process.env.PULSIA_GEORGIA_PILOT === "true") {
  const db=new URL(process.env.DATABASE_URL||'');
  const host=db.searchParams.get('host')||'';
  const port=db.searchParams.get('port')||'5432';

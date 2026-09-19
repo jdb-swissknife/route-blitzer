@@ -831,7 +831,8 @@ export function NeighborhoodDetailMap({
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !focusLocation) return;
+    if (!map) return;
+    if (!focusLocation) { focusMarkerRef.current?.remove(); focusMarkerRef.current = null; return; }
 
     map.flyTo({
       center: [focusLocation.lng, focusLocation.lat],

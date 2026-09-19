@@ -1,4 +1,5 @@
 import express, { type Express } from "express";
+import { pilotBoundary } from "./lib/pilot-boundary";
 import cors from "cors";
 import pinoHttp from "pino-http";
 import router from "./routes";
@@ -13,6 +14,7 @@ import { connectedWorkspaceRouter } from "./routes/connected-workspace";
 export const connectedConfig = process.env.PULSIA_CONNECTED_CONFIG ? loadConnectedConfig() : null;
 
 const app: Express = express();
+app.use(pilotBoundary);
 if (connectedConfig) app.use(connectedBoundary(connectedConfig));
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -35,7 +37,7 @@ app.use(
     },
   }),
 );
-app.use(cors({ origin: connectedConfig ? connectedConfig.fieldOrigin : true, credentials: true }));
+app.use(cors({ origin: process.env.PULSIA_GEORGIA_PILOT === "true" ? process.env.PULSIA_PILOT_ORIGIN ?? false : connectedConfig ? connectedConfig.fieldOrigin : true, credentials: true }));
 app.use(express.json({ limit: "15mb" }));
 app.use(express.urlencoded({ extended: true }));
 
