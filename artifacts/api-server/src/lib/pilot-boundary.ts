@@ -1,5 +1,5 @@
 import type { RequestHandler } from "express";
-import fs from "node:fs";
+import { pilotSetupRequest, pilotWritePaused, pilotPreflightUser } from "./pilot-setup-window";
 import { captureEnabled } from "./field-capture";
 export const pilotBoundary: RequestHandler = (req, res, next) => {
   if (!captureEnabled()) return next();
@@ -15,7 +15,16 @@ export const pilotBoundary: RequestHandler = (req, res, next) => {
   if (!["GET", "HEAD", "OPTIONS"].includes(req.method)) {
     const origin = req.get("origin");
     if (origin && origin !== process.env.PULSIA_PILOT_ORIGIN) { res.status(403).json({ error: "Same-origin access required" }); return; }
-    if (process.env.PULSIA_PILOT_WRITE_PAUSE_FILE && fs.existsSync(process.env.PULSIA_PILOT_WRITE_PAUSE_FILE) && !/^\/api\/auth\/(login|logout)$/.test(req.path)) { res.status(503).json({ error: "Field writes are paused. Contact your manager; this visit was not saved." }); return; }
+
+  }
+  next();
+};
+
+// Runs after sessionContext so a bounded phone preflight is limited to explicit
+// individual accounts. WRITE-PAUSED stays present and all ordinary guards apply.
+export const pilotWriteGate: RequestHandler = (req, res, next) => {
+  if (captureEnabled() && !["GET", "HEAD", "OPTIONS"].includes(req.method) && pilotWritePaused() && !/^\/api\/auth\/(login|logout)$/.test(req.path) && !pilotSetupRequest(req.method, req.path) && !pilotPreflightUser(req.method, req.path, req.userId)) {
+    res.status(503).json({error:"Field writes are paused. Contact your manager; this change was not saved."}); return;
   }
   next();
 };

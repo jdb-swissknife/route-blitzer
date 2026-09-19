@@ -26,6 +26,7 @@ export default function MyZone() {
   if (session?.role === "manager" && rawCampaign === null && active.isPending) return <p role="status">Opening Field map…</p>;
   if (campaignId && capture.isPending) return <p role="status">Opening Field map…</p>;
   if (capture.data?.enabled && new URLSearchParams(search).get("view") !== "zones") return <FieldCaptureMap campaignId={campaignId!} neighborhood={capture.data.neighborhood} />;
+  if (session?.pilotMode && !active.isPending && !campaignId && !active.isError) return session.role === "manager" ? <Redirect to="/pilot-setup" /> : <p>Your account is active. Ask John or Erica to select you in Georgia pilot setup, then reload Field.</p>;
   if (session?.role === "manager") return <Redirect to={campaignId ? `/territory?campaignId=${campaignId}` : "/territory"} />;
   if (invalidCampaign) return <p role="alert">Invalid campaign. Open Field from your account.</p>;
   if (active.isError || zonesQuery.isError || homesQuery.isError || tintQuery.isError) return <p role="alert">Your assignments could not be verified. Reload or contact your manager.</p>;

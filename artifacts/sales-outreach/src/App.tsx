@@ -13,6 +13,7 @@ import NeighborhoodDetail from "@/pages/neighborhood-detail";
 import RepBoard from "@/pages/rep-board";
 import Territory from "@/pages/territory";
 import MyZone from "@/pages/my-zone";
+import GeorgiaSetup from "@/pages/georgia-setup";
 import ManagerDashboard from "@/pages/manager";
 import CalendarPage from "@/pages/calendar";
 import CoachingPage from "@/pages/coaching";
@@ -74,10 +75,11 @@ function AuthenticatedApp() {
     <Layout>
       <Switch>
         <Route path="/">
-          <Redirect to={session?.role === "rep" ? "/my-zone" : defaultAppPath} />
+          <Redirect to={session?.pilotMode || session?.role === "rep" ? "/my-zone" : defaultAppPath} />
         </Route>
         <Route path="/daily-route" component={DailyRoute} />
         <Route path="/my-zone" component={MyZone} />
+        <Route path="/pilot-setup" component={GeorgiaSetup} />
         <Route path="/toledo-territory">
           <Territory forcedCampaignId={marketConfig.app.defaultCampaignId ?? undefined} />
         </Route>

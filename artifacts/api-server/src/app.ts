@@ -1,5 +1,5 @@
 import express, { type Express } from "express";
-import { pilotBoundary } from "./lib/pilot-boundary";
+import { pilotBoundary, pilotWriteGate } from "./lib/pilot-boundary";
 import cors from "cors";
 import pinoHttp from "pino-http";
 import router from "./routes";
@@ -26,7 +26,7 @@ app.use(
         return {
           id: req.id,
           method: req.method,
-          url: req.url?.split("?")[0],
+          url: req.url?.split("?")[0].replace(/(\/(?:api\/auth\/)?invite\/)[^/]+/, "$1[redacted]"),
         };
       },
       res(res) {
@@ -45,6 +45,7 @@ app.use(express.urlencoded({ extended: true }));
 // req.userId/role/repName. Does NOT reject unauthenticated requests;
 // per-route requireAuth middleware does that.
 app.use("/api", clerkContext);
+app.use(pilotWriteGate);
 if (connectedConfig) app.use("/api", connectedWorkspaceRouter(connectedConfig));
 
 app.post("/api/client-errors", (req, res): void => {

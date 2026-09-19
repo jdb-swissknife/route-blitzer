@@ -1,11 +1,19 @@
 import { Router } from "express";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod/v4";
-import { db, blitzCampaignsTable, blitzCampaignMembersTable, blitzCampaignProductsTable, blitzCampaignTargetsTable, neighborhoodsTable, productsTable, teamMembershipsTable } from "@workspace/db";
+import { db, blitzCampaignsTable, blitzCampaignMembersTable, blitzCampaignProductsTable, blitzCampaignTargetsTable, neighborhoodsTable, productsTable, teamMembershipsTable, usersTable } from "@workspace/db";
 import { requireTeamManager } from "../middlewares/local-auth";
 import { captureEnabled, captureCampaign, captureContext } from "../lib/field-capture";
+import { pilotSetupWindow, pilotWritePaused, pilotPreflightUser } from "../lib/pilot-setup-window";
 
 export const fieldCaptureRouter = Router();
+fieldCaptureRouter.get("/field-capture/readiness", async (req, res) => {
+  if (!captureEnabled() || !req.teamId) { res.status(404).end(); return; }
+  const [campaign] = await db.select().from(blitzCampaignsTable).where(and(eq(blitzCampaignsTable.teamId, req.teamId), eq(blitzCampaignsTable.slug, `georgia-field-capture-team-${req.teamId}`)));
+  const members = await db.select({ id: teamMembershipsTable.id, userId: usersTable.id, name: usersTable.username, role: teamMembershipsTable.role, status: teamMembershipsTable.status }).from(teamMembershipsTable).innerJoin(usersTable, eq(usersTable.id, teamMembershipsTable.userId)).where(eq(teamMembershipsTable.teamId, req.teamId));
+  const selected = campaign ? await db.select({ id: blitzCampaignMembersTable.teamMembershipId }).from(blitzCampaignMembersTable).where(and(eq(blitzCampaignMembersTable.blitzCampaignId, campaign.id), eq(blitzCampaignMembersTable.participationStatus, "selected"))) : [];
+  res.json({ writePaused: pilotWritePaused(), preflightAllowed: pilotPreflightUser("POST", "/api/visits", req.userId), setupWindow: pilotSetupWindow(), campaignId: campaign?.id ?? null, campaignName: campaign?.name ?? "Georgia Statewide Pilot", startDate: campaign?.startDate ?? "2026-09-19", endDate: campaign?.endDate ?? "2026-10-05", members: members.map(m => ({ ...m, selected: selected.some(s => s.id === m.id) })) });
+});
 fieldCaptureRouter.get("/field-capture", async (req, res) => {
   const capture = await captureCampaign(req, Number(req.query.campaignId));
   if (!capture) { res.json({ enabled: false }); return; }
@@ -32,9 +40,20 @@ fieldCaptureRouter.post("/field-capture/setup", requireTeamManager, async (req, 
   if (!solar) { res.status(409).json({ error: "Active Solar catalog entry required" }); return; }
   const result = await db.transaction(async tx => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(${req.teamId!}, 9212026)`);
+    const lockedMembers = await tx.select().from(teamMembershipsTable).where(and(inArray(teamMembershipsTable.id, ids), eq(teamMembershipsTable.teamId, req.teamId!), eq(teamMembershipsTable.status, "active"))).for("update");
+    if (lockedMembers.length !== ids.length) return { error: "Membership changed during setup; no state was changed" };
     const slug = `georgia-field-capture-team-${req.teamId}`;
     const [existing] = await tx.select().from(blitzCampaignsTable).where(and(eq(blitzCampaignsTable.workspaceId, req.workspaceId!), eq(blitzCampaignsTable.slug, slug)));
-    if (existing) return { campaignId: existing.id, existing: true };
+    if (existing) {
+      if (existing.teamId !== req.teamId || existing.status !== "active" || existing.settings?.fieldCaptureMode !== "georgia_gps_v1" || existing.name !== input.name || existing.startDate !== input.startDate || existing.endDate !== input.endDate) return { error: "Existing campaign differs; no state was changed" };
+      // The generic draft editor correctly rejects active campaigns. This scoped
+      // manager operation adds explicitly selected active members, never removes
+      // existing participation or rewrites the campaign, targets, visits or dates.
+      for (const member of members) {
+        await tx.insert(blitzCampaignMembersTable).values({ blitzCampaignId: existing.id, teamMembershipId: member.id, campaignRole: member.role === "rep" ? "rep" : "manager", participationStatus: "selected" }).onConflictDoUpdate({ target: [blitzCampaignMembersTable.blitzCampaignId, blitzCampaignMembersTable.teamMembershipId], set: { participationStatus: "selected", campaignRole: member.role === "rep" ? "rep" : "manager" } });
+      }
+      return { campaignId: existing.id, existing: true };
+    }
     const [container] = await tx.insert(neighborhoodsTable).values({ name: "Georgia field capture (administrative container)", city: "", zip: "", county: null, latitude: null, longitude: null, knockScore: null, notes: "No imported properties or geographic neighborhood implied. Each door requires rep-confirmed complete address and pin." }).returning();
     const [campaign] = await tx.insert(blitzCampaignsTable).values({ workspaceId: req.workspaceId!, teamId: req.teamId!, marketSlug: "georgia-statewide", name: input.name, slug, objective: "Separate Regrid reference app; Pulsia confirmed GPS/manual pins and visits", status: "active", timezone: "America/New_York", startDate: input.startDate, endDate: input.endDate, createdByUserId: req.userId!, activatedAt: new Date(), settings: { fieldCaptureMode: "georgia_gps_v1", fieldCaptureNeighborhoodId: container.id, marketStateCode: "GA", hideScores: true, scoreVisibility: "hidden", routeOrdering: "neutral", targetingMode: "unscored", territoryVisibilityMode: "shared_pool", salesOfferingPolicy: "solar_first_v1", captureAcknowledgement: input.acknowledge } }).returning();
     await tx.insert(blitzCampaignTargetsTable).values({ blitzCampaignId: campaign.id, neighborhoodId: container.id, status: "selected", combinedScore: null, sourceReadiness: { source: "rep_confirmed_field_capture", importedHomes: false } });
@@ -42,5 +61,6 @@ fieldCaptureRouter.post("/field-capture/setup", requireTeamManager, async (req, 
     await tx.insert(blitzCampaignProductsTable).values({ blitzCampaignId: campaign.id, productId: solar.id, role: "offer_only", weight: 0 });
     return { campaignId: campaign.id, existing: false };
   });
+  if ("error" in result) { res.status(409).json(result); return; }
   res.status(result.existing ? 200 : 201).json(result);
 });

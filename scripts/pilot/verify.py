@@ -14,8 +14,9 @@ try:
   subprocess.run(['createdb','-h',str(socket),'-p','25439','-U','postgres','pulsia_ga_disposable'],stdout=log,stderr=log,check=True)
   subprocess.run(['pnpm','--filter','@workspace/db','exec','drizzle-kit','push','--force'],cwd=R,env=env,stdout=log,stderr=log,check=True,timeout=60)
  with (E/'tests.log').open('w') as log:
+  subprocess.run(['pnpm','--filter','@workspace/api-server','exec','tsx','--test','tests/georgia-bootstrap.test.ts'],cwd=R,env=env,stdout=log,stderr=log,check=True,timeout=90)
   subprocess.run(['pnpm','--filter','@workspace/api-server','exec','tsx','--test','tests/georgia-capture.test.ts','../../tests/georgia-gps.test.ts','../../tests/assigned-zone-navigation.test.ts','tests/connected-staging.test.ts','tests/connected-egress.test.ts','tests/campaign-product-policy.test.ts'],cwd=R,env=env,stdout=log,stderr=log,check=True,timeout=90)
- result={'status':'PASS','scope':'Fresh disposable local PostgreSQL only; no preserved staging mutation','api':json.loads((E/'API-RESULT.json').read_text())};(E/'RESULT.json').write_text(json.dumps(result,indent=2));print(json.dumps(result))
+ result={'status':'PASS','scope':'Fresh disposable local PostgreSQL only; no preserved staging mutation','api':json.loads((E/'API-RESULT.json').read_text()),'bootstrap':json.loads((E/'BOOTSTRAP-RESULT.json').read_text())};(E/'RESULT.json').write_text(json.dumps(result,indent=2));print(json.dumps(result))
 finally:
  if started:subprocess.run(['/usr/sbin/runuser','-u','postgres','--',pg+'/pg_ctl','-D',str(root/'data'),'-m','fast','stop'],capture_output=True,timeout=30,check=True)
  shutil.rmtree(root)

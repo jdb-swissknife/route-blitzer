@@ -49,6 +49,7 @@ async function requireTeamWritableLegacyZone(
   return { ok: true, blitzCampaignId: null };
 }
 import { generateShortCode, generateToken } from "../lib/password";
+import { createApprovedGeorgiaInvite } from "../lib/georgia-invites";
 import { buildCompatibleManagerZoneRows, syncZonePrimaryAssignments, parseEstimatedKnocksFromScoreBreakdown } from "../lib/zones";
 import { isValidRing, deriveMembership, pointInRing, ringArea, type Ring } from "../lib/zone-boundary";
 import { getNeighborhoodHulls } from "../lib/parcel-hulls";
@@ -350,6 +351,7 @@ interface CreateInviteBody {
   lastName?: unknown;
   email?: unknown;
   role?: unknown;
+  deliveryMode?: unknown;
 }
 
 router.post("/manager/invites", requireManager, async (req: Request, res: Response): Promise<void> => {
@@ -367,7 +369,8 @@ router.post("/manager/invites", requireManager, async (req: Request, res: Respon
     res.status(400).json({ error: "lastName must be a non-empty string, max 64 characters" });
     return;
   }
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  const manualPilotDelivery = process.env.PULSIA_GEORGIA_PILOT === "true" && body.deliveryMode === "private_forward" && !email;
+  if (!manualPilotDelivery && (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
     res.status(400).json({ error: "A valid email is required" });
     return;
   }
@@ -380,6 +383,14 @@ router.post("/manager/invites", requireManager, async (req: Request, res: Respon
     return;
   }
 
+  if (process.env.PULSIA_GEORGIA_PILOT === "true") {
+    const approved = await createApprovedGeorgiaInvite({ teamId: req.teamId, createdBy: req.userId!, firstName, lastName, role, email: email || null });
+    if (approved) {
+      if ("error" in approved) res.status(approved.status!).json({ error: approved.error });
+      else res.json(approved);
+      return;
+    }
+  }
   const username = await resolveAvailableUsername(`${firstName} ${lastName}`);
   const token = generateToken();
   const shortCode = generateShortCode();
@@ -392,7 +403,7 @@ router.post("/manager/invites", requireManager, async (req: Request, res: Respon
       shortCode,
       firstName,
       lastName,
-      email,
+      email: email || null,
       role,
       teamId: req.teamId,
       createdBy: req.userId!,
