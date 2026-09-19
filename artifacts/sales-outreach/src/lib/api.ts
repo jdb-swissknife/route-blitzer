@@ -576,6 +576,7 @@ export interface CurrentTeam {
 
 export interface CurrentTeamResponse {
   team: CurrentTeam;
+  campaignDefaults?: { solarFirst: boolean };
   membership: {
     id: number;
     role: TeamMembershipRole;
@@ -972,6 +973,7 @@ export type ReturnVisitOutcome =
   | "not_interested";
 
 export interface ReturnVisitBrief {
+  productInterests: VisitProductInterest[];
   appointment: Appointment & { sourceNeighborhoodId: number | null };
   home: (HomeRecord & { createdAt: string; updatedAt: string }) | null;
   neighborhood: { id: number; name: string } | null;

@@ -1,4 +1,6 @@
-import app from "./app";
+import "./lib/connected-egress";
+import app, { connectedConfig } from "./app";
+import { verifyConnectedDatabase } from "./lib/connected-staging";
 import { logger } from "./lib/logger";
 
 const rawPort = process.env["PORT"];
@@ -17,13 +19,20 @@ if (Number.isNaN(port) || port <= 0) {
 }
 
 async function start(): Promise<void> {
-  app.listen(port, host, (err) => {
+  if (connectedConfig) await verifyConnectedDatabase(connectedConfig);
+  const server = app.listen(port, host, (err) => {
     if (err) {
       logger.error({ err }, "Error listening on port");
       process.exit(1);
     }
     logger.info({ host, port }, "Route Blitzer API listening");
   });
+  if (connectedConfig) {
+    const stop = () => { server.close(); setTimeout(() => process.exit(0), 1000).unref(); };
+    if (connectedConfig.expiresAt !== null) setTimeout(stop, Math.max(0, Date.parse(connectedConfig.expiresAt)-Date.now()));
+    process.on("SIGTERM", stop);
+    process.on("SIGINT", stop);
+  }
 }
 
-void start();
+void start().catch(() => { logger.error("Startup verification failed"); process.exit(1); });

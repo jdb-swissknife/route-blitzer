@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useLocation } from "wouter";
+import { useSearch } from "wouter";
 import { api, type VisitMedia, type VisitProductInterestInput } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -449,8 +449,8 @@ export function VisitLogForm({
   initialOutcome?: (typeof OUTCOMES)[number]["key"];
   readOnly?: boolean;
 }) {
-  const [location] = useLocation();
-  const queryCampaignId = new URLSearchParams(location.split("?")[1] ?? "").get("campaignId");
+  const search = useSearch();
+  const queryCampaignId = new URLSearchParams(search).get("campaignId");
   const selectedCampaignId = campaignId ?? (queryCampaignId && /^\d+$/.test(queryCampaignId) ? Number(queryCampaignId) : undefined);
   const [outcome, setOutcome] = useState<string | null>(initialOutcome ?? null);
   const [address, setAddress] = useState(initialAddress);
@@ -464,7 +464,8 @@ export function VisitLogForm({
   const [hoaStatus, setHoaStatus] = useState("unknown");
   const [financingReadiness, setFinancingReadiness] = useState("unknown");
   const [shadeConcern, setShadeConcern] = useState("unknown");
-  const [propertyType, setPropertyType] = useState("unknown");
+  const [propertyType, setPropertyType] = useState("detached_residential");
+  const productFocusChosen = useRef(false);
   const [hvacAge, setHvacAge] = useState("");
   const [hvacCondition, setHvacCondition] = useState<string>("");
   const [roofCondition, setRoofCondition] = useState<string>("");
@@ -498,16 +499,22 @@ export function VisitLogForm({
   const campaignProducts = new Map(
     (campaignContextDetailQuery.data?.campaign.products ?? []).map((product) => [product.code, product.role]),
   );
+  const solarFirst = campaignContextDetailQuery.data?.campaign.campaign.settings?.salesOfferingPolicy === "solar_first_v1";
   const primaryProductCode = [...campaignProducts.entries()].find(([, role]) => role === "targeting")?.[0];
   const visitProducts = [...(productsQuery.data?.products ?? [])].sort((a, b) => {
+    if (solarFirst && (a.code === "solar" || b.code === "solar")) return Number(b.code === "solar") - Number(a.code === "solar");
     const aPrimary = campaignProducts.get(a.code) === "targeting";
     const bPrimary = campaignProducts.get(b.code) === "targeting";
     return Number(bPrimary) - Number(aPrimary) || a.name.localeCompare(b.name);
   });
 
   useEffect(() => {
-    if (primaryProductCode && productContext === "general") setProductContext(primaryProductCode);
-  }, [primaryProductCode, productContext]);
+    // Product focus is workflow context, NOT homeowner interest or qualification.
+    // Do not overwrite an explicitly chosen focus or a restored draft.
+    if (productFocusChosen.current || !draftLoaded) return;
+    if (campaignProducts.has("solar")) setProductContext("solar");
+    else if (!solarFirst && primaryProductCode) setProductContext(primaryProductCode);
+  }, [solarFirst, primaryProductCode, campaignContextDetailQuery.data, draftLoaded]);
 
   useEffect(() => {
     if (!draftKey) return;
@@ -521,7 +528,7 @@ export function VisitLogForm({
         if (typeof draft.contactFirstName === "string") setContactFirstName(draft.contactFirstName);
         if (typeof draft.contactLastName === "string") setContactLastName(draft.contactLastName);
         if (typeof draft.contactPhone === "string") setContactPhone(draft.contactPhone);
-        if (typeof draft.productContext === "string") setProductContext(draft.productContext);
+        if (typeof draft.productContext === "string") { setProductContext(draft.productContext); productFocusChosen.current = true; }
         if (typeof draft.solarDisposition === "string") setSolarDisposition(draft.solarDisposition);
         if (typeof draft.doorContactObservation === "string") setDoorContactObservation(draft.doorContactObservation);
         if (typeof draft.solarPitchStatus === "string") setSolarPitchStatus(draft.solarPitchStatus);
@@ -964,13 +971,14 @@ export function VisitLogForm({
           <Label className="text-xs">Product focus</Label>
           <select
             value={productContext}
-            onChange={(event) => setProductContext(event.target.value)}
+            aria-label="Product focus"
+            onChange={(event) => { productFocusChosen.current = true; setProductContext(event.target.value); }}
             className="mt-1 min-h-10 w-full rounded-md border border-slate-200 bg-white px-2 text-sm"
           >
             <option value="general">General D2D</option>
-            {campaignProducts.has("solar") && <option value="solar">Solar{campaignProducts.get("solar") === "targeting" ? " (primary)" : ""}</option>}
+            {campaignProducts.has("solar") && <option value="solar">Solar{campaignProducts.get("solar") === "targeting" ? " (targeting basis)" : " (sales offering)"}</option>}
             {campaignProducts.has("solar") && campaignProducts.has("hvac") && <option value="both">Solar + HVAC</option>}
-            {campaignProducts.has("hvac") && <option value="hvac">HVAC{campaignProducts.get("hvac") === "targeting" ? " (primary)" : " (offer)"}</option>}
+            {campaignProducts.has("hvac") && <option value="hvac">HVAC{campaignProducts.get("hvac") === "targeting" ? " (targeting basis)" : " (sales offering)"}</option>}
             <option value="other">Other</option>
           </select>
         </div>
@@ -980,7 +988,7 @@ export function VisitLogForm({
         <Card className="border-amber-100 bg-amber-50/50 p-4">
           <div className="mb-3">
           <Label className="text-sm font-semibold text-slate-900">Solar qualification</Label>
-          <p className="mt-0.5 text-xs text-slate-600">Door-confirmed indicators only. These do not create a neighborhood score.</p>
+          <p className="mt-0.5 text-xs text-slate-600">Record observed indicators only. Property type starts as an editable default, not a verified observation. These do not create a neighborhood score.</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           {(outcome === "callback" || outcome === "book") && (
@@ -1044,12 +1052,16 @@ export function VisitLogForm({
               <option value="unknown">Unknown / not assessed</option><option value="no">No obvious shading</option><option value="yes">Potential shading concern — needs review</option><option value="not_discussed">Not assessed</option>
             </select>
           </div>
-          <div>
-            <Label className="text-xs">Property type</Label>
-            <select value={propertyType} onChange={(event) => setPropertyType(event.target.value)} className="mt-1 min-h-10 w-full rounded-md border border-slate-200 bg-white px-2 text-sm">
+          <details className="rounded-lg border border-slate-200 bg-white/70 p-3">
+            <summary className="min-h-11 cursor-pointer text-xs font-medium text-slate-700">
+              Property type: {({ detached_residential: "Detached residential", attached_residential: "Attached / multifamily", commercial: "Commercial", other: "Other", unknown: "Unknown" } as Record<string, string>)[propertyType] ?? propertyType}
+              <span className="ml-2 text-emerald-700">Change</span>
+            </summary>
+            <p className="mb-2 text-xs text-slate-500">Detached residential is the default. Change it only if different or unknown.</p>
+            <select aria-label="Property type" value={propertyType} onChange={(event) => setPropertyType(event.target.value)} className="mt-1 min-h-10 w-full rounded-md border border-slate-200 bg-white px-2 text-sm">
               <option value="unknown">Unknown</option><option value="detached_residential">Detached residential</option><option value="attached_residential">Attached / multifamily</option><option value="commercial">Commercial</option><option value="other">Other</option>
             </select>
-          </div>
+          </details>
           </div>
         </Card>
       )}

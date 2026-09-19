@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocation, useSearch } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { api, type Neighborhood, type HomeRecord, type RepZoneTint, type TeamUser } from "@/lib/api";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -43,7 +43,7 @@ function browserSupportsWebGL(): boolean {
   }
 }
 
-type HomeTarget = {
+export type HomeTarget = {
   homeId: number;
   campaignId: number;
   neighborhoodId: number;
@@ -68,7 +68,7 @@ function makeHomeTarget(home: HomeRecord, campaignId: number): HomeTarget {
 }
 
 // ---- Street-level map with tap-to-geocode and home status pins ----
-function NeighborhoodDetailMap({
+export function NeighborhoodDetailMap({
   centerLng,
   centerLat,
   nb,
@@ -119,6 +119,7 @@ function NeighborhoodDetailMap({
   const focusMarkerRef = useRef<maplibregl.Marker | null>(null);
   const viewStateRef = useRef<{ center: [number, number]; zoom: number } | null>(null);
   const [mapUnavailable, setMapUnavailable] = useState(false);
+  const [mapUnavailableReason, setMapUnavailableReason] = useState("This browser does not provide WebGL.");
 
   // S68 rep zone tint: classification comes from the my-zone-homes payload
   // (index-aligned homeIds), NOT from per-home lookups — everything below is
@@ -165,6 +166,10 @@ function NeighborhoodDetailMap({
       return;
     }
     mapRef.current = map;
+    map.on("error", () => {
+      setMapUnavailableReason("Basemap data could not be loaded. No map imagery is being substituted.");
+      setMapUnavailable(true);
+    });
     // Explicit zoom controls: the collapsed map is short (288px) and pinch/
     // scroll zoom feels fiddly there; +/- buttons give a reliable fallback.
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
@@ -858,7 +863,7 @@ function NeighborhoodDetailMap({
         : "min-h-72 w-full rounded-xl overflow-y-auto border border-amber-200 bg-amber-50 p-3"}>
         <p className="font-semibold text-amber-900">Interactive map unavailable on this device</p>
         <p className="mt-1 text-xs text-amber-800">
-          This browser does not provide WebGL. Every campaign target home remains available below; surrounding parcels are context-only.
+          {mapUnavailableReason} Every campaign target home remains available below; surrounding parcels are context-only.
         </p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           {homes.map((home) => {
@@ -980,7 +985,7 @@ function NeighborhoodDetailMap({
 }
 
 // ---- Bottom sheet modal ----
-function VisitSheet({
+export function VisitSheet({
   open,
   onClose,
   title,
@@ -1013,6 +1018,7 @@ function VisitSheet({
             )}
             <button
               onClick={onClose}
+              aria-label="Close visit form"
               className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
             >
               <X className="h-5 w-5" />
@@ -1452,11 +1458,11 @@ export default function NeighborhoodDetail({
       return;
     }
     if (!data || !session) return;
-    if (mapMode !== "full" && session.role !== "rep") return;
+
     if (!mapCenter && !(data.latitude && data.longitude)) return;
     // Explicit ?map=full is honored on any viewport; the automatic map-first
     // default applies only to phones.
-    if (mapMode !== "full" && (typeof window === "undefined" || !window.matchMedia("(max-width: 767px)").matches)) return;
+    if (mapMode !== "full" && (typeof window === "undefined" || !window.matchMedia("(max-width: 1024px), (pointer: coarse)").matches)) return;
     autoOpenHandled.current = true;
     setFieldMapOpen(true);
   }, [data, session, mapMode, mapCenter]);
@@ -1965,6 +1971,7 @@ export default function NeighborhoodDetail({
                 <p className="font-semibold text-slate-900">Field map</p>
                 <p className="text-xs text-slate-500">{data.name} · tap an existing home to review it</p>
               </div>
+              {session?.role === "rep" && <Link href={`/my-zone${effectiveCampaignId ? `?campaignId=${effectiveCampaignId}` : ""}`} className="flex min-h-11 items-center rounded-lg border px-3 text-sm font-medium text-emerald-800">My zone</Link>}
               <Button type="button" variant="outline" size="sm" onClick={() => setFieldMapOpen(false)}>
                 Back
               </Button>

@@ -1,6 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import { Router, type IRouter, type Request, type Response } from "express";
 import { db, teamMemberStatusEventsTable, teamMembershipsTable, teamsTable, usersTable } from "@workspace/db";
+import { solarFirstForScope } from "../lib/campaign-product-policy";
 import {
   requireTeamManager,
   requireTeamMember,
@@ -72,6 +73,7 @@ router.get("/teams/current", requireTeamMember, async (req: Request, res: Respon
 
   res.json({
     team,
+    campaignDefaults: { solarFirst: solarFirstForScope({ workspaceId: team.workspaceId, teamId: team.id }) },
     membership: {
       id: req.teamMembershipId,
       role: req.teamMembershipRole,

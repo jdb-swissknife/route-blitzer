@@ -61,7 +61,7 @@ const CreateBody = z.object({
   endDate: z.string().optional(),
   timezone: z.string().optional(),
   regions: z.array(RegionSchema),
-  products: z.array(ProductSchema),
+  products: z.array(ProductSchema).optional(),
   teamMembershipIds: z.array(z.number().int()),
   targetDoorsPerRepDay: z.number().int().nullable().optional(),
   qualificationProfile: z.enum(["all_residential", "detached_residential"]).optional(),

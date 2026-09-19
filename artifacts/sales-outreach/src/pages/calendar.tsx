@@ -412,6 +412,11 @@ export default function CalendarPage() {
       .filter((a) => a.status !== "cancelled" && isSameDay(parseISO(a.scheduledAt), selectedDay))
       .sort((a, b) => parseISO(a.scheduledAt).getTime() - parseISO(b.scheduledAt).getTime());
   }, [appointments, selectedDay]);
+  // Keep the normal working-day view, but never hide an authorized appointment
+  // merely because its saved local time falls outside those default hours.
+  const scheduledHours = dayAppts.map((appointment) => parseISO(appointment.scheduledAt).getHours());
+  const timelineStartHour = Math.min(START_HOUR, ...scheduledHours);
+  const timelineEndHour = Math.max(END_HOUR, ...scheduledHours.map((hour) => hour + 1));
 
   // Count per day for the week strip badges
   const countByDay = useMemo(() => {
@@ -588,8 +593,8 @@ export default function CalendarPage() {
       {/* Day timeline */}
       <Card>
         <div className="relative">
-          {Array.from({ length: END_HOUR - START_HOUR }, (_, i) => {
-            const hour = START_HOUR + i;
+          {Array.from({ length: timelineEndHour - timelineStartHour }, (_, i) => {
+            const hour = timelineStartHour + i;
             const window = windowForHour(hour);
             const apptsAtHour = dayAppts.filter((a) => {
               const h = parseISO(a.scheduledAt).getHours();
@@ -607,7 +612,7 @@ export default function CalendarPage() {
                 {/* Hour label */}
                 <div className="w-14 shrink-0 border-r py-1 pr-2 text-right sm:w-16 dark:border-slate-800">
                   <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                    {hour === 12 ? "12 PM" : hour > 12 ? `${hour - 12} PM` : `${hour} AM`}
+                    {hour === 0 ? "12 AM" : hour === 12 ? "12 PM" : hour > 12 ? `${hour - 12} PM` : `${hour} AM`}
                   </div>
                   {window && (
                     <div
@@ -625,7 +630,7 @@ export default function CalendarPage() {
                 </div>
 
                 {/* Slot content */}
-                <div className="flex-1 py-1 pl-2">
+                <div className="min-w-0 flex-1 py-1 pl-2">
                   {apptsAtHour.length > 0 ? (
                     <div className="space-y-1">
                       {apptsAtHour.map((a) => (
