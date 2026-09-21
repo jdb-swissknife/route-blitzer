@@ -4,29 +4,26 @@ export type CampaignProduct = {
   weight: number;
 };
 
-/** Explicit deployment configuration, never inferred from a tenant/team name.
- * Empty means legacy behavior. Malformed configuration fails closed.
- * IDs use the existing authenticated canonical workspace/team identity model.
- * This policy is availability only: it grants no installer or data access.
+/** All new Pulsia Field campaigns are solar-first with HVAC logging available.
+ * The former deployment allowlist no longer controls this product default.
+ * This is offering availability, never authorization, qualification or interest.
+ * Existing campaign settings and scoring roles are not rewritten.
  */
 export function solarFirstForScope(
-  scope: { workspaceId: number; teamId: number },
-  raw = process.env.PULSIA_SOLAR_FIRST_SCOPES_JSON,
+  _scope: { workspaceId: number; teamId: number },
+  _legacyRaw = process.env.PULSIA_SOLAR_FIRST_SCOPES_JSON,
 ): boolean {
-  if (!raw) return false;
-  const scopes: unknown = JSON.parse(raw);
-  if (!Array.isArray(scopes) || scopes.some((value) => !value || typeof value !== "object"
-    || Object.keys(value).some((key) => !["workspaceId", "teamId"].includes(key))
-    || ![value.workspaceId, value.teamId].every((id) => Number.isSafeInteger(id) && id > 0))) {
-    throw new Error("Invalid PULSIA_SOLAR_FIRST_SCOPES_JSON; explicit workspaceId/teamId pairs required");
-  }
-  return scopes.some((value) => value.workspaceId === scope.workspaceId && value.teamId === scope.teamId);
+  return true;
 }
 
 export function newCampaignProducts(products: CampaignProduct[] | undefined, solarFirst: boolean): CampaignProduct[] {
   if (!solarFirst) return products ?? [];
-  if (products === undefined) return [{ code: "solar", role: "targeting", weight: 100 }];
+  if (products === undefined) return [{ code: "solar", role: "targeting", weight: 100 }, { code: "hvac", role: "offer_only", weight: 0 }];
   // An explicitly empty/invalid targeting mix must still fail normal validation.
-  if (products.length === 0 || products.some((product) => product.code === "solar")) return products;
-  return [...products, { code: "solar", role: "offer_only", weight: 0 }];
+  if (products.length === 0) return products;
+  const result = [...products];
+  for (const code of ["solar", "hvac"] as const) {
+    if (!result.some(product => product.code === code)) result.push({ code, role: "offer_only", weight: 0 });
+  }
+  return result;
 }

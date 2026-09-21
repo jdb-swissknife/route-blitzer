@@ -44,7 +44,8 @@ export default function GeorgiaSetup() {
   return <section className="mx-auto max-w-xl space-y-4 p-3">
     <h1 className="text-xl font-semibold">Georgia pilot setup</h1>
     <p>{r.writePaused ? "Field capture is paused pending device acceptance. Account setup does not unlock capture." : "Field capture is enabled. John is the stop owner."}</p>
-    <p className="text-sm">Georgia statewide · Solar / detached residential are editable defaults · Preflight from September 19; first shift September 21 at 08:00; through October 5, 2026 · America/New_York. No imported homes, county or ZIP selection.</p>
+    <p className="text-sm">Georgia statewide · Solar-first with full HVAC logging · Solar / detached residential are editable defaults, not inferred qualification · Pilot through October 5, 2026 · America/New_York. No imported homes, county or ZIP selection.</p>
+    <p className="text-sm">Solar opens first. Expand HVAC when discussed to log equipment age, condition, gas/electric service and reported HEAR eligibility. Choose Solar, HVAC or Solar + HVAC for the outcome; record product interest explicitly. Notes, consented recording, callbacks, appointments and closer handoffs support both offerings.</p>
     {r.writePaused && !r.setupWindow && <p role="alert">Setup window is closed. Contact John to arrange a bounded maintenance window.</p>}
     <h2 className="font-semibold">1. Individual invitations</h2>
     <p className="text-sm">Create a private link, then forward it only to that named person. No email is required and nothing is sent automatically. Each person chooses their own password. Do not open another person’s invite to test it.</p>

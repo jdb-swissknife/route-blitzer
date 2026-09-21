@@ -1,0 +1,45 @@
+SOLAR-FIRST + FULL HVAC LOGGING — OWNER REVISION 2026-09-21
+
+Owner instruction: all future Pulsia Field campaigns default solar-first, with
+full HVAC logging available. Georgia must be revised without resetting progress;
+the separate rep portal remains parked.
+
+Product behavior
+  New campaign creation defaults Solar targeting 100 / HVAC offer-only 0 and
+  unscored-neutral territory (no invented Solar scores). An explicitly supplied
+  score mix is retained; missing Solar/HVAC offerings are added offer-only.
+  Old deployment allowlists no longer limit this product default. This does not
+  grant tenant access, installer authority, homeowner qualification or interest.
+  Existing historical campaigns are not bulk-rewritten.
+
+  Georgia stays whole-state, GPS/manual confirmed pins, no imported-home
+  prerequisite. Its active campaign remains unscored, with Solar and HVAC both
+  offer-only. Solar is the editable initial visit focus; HVAC and Solar + HVAC
+  are selectable. HVAC equipment age, condition, gas/electric service, reported
+  HEAR eligibility, explicit interest and notes use the existing saved visit
+  flow. Consented recording, appointments and closer/return handoffs remain.
+
+Preservation and operations
+  scripts/pilot/enable-hvac.sql is a separately invoked additive revision for
+  the exact canonical Georgia pilot. It adds only missing HVAC catalog/campaign
+  rows. Do not run bootstrap or seeders on the live pilot. Test this SQL in a
+  disposable DB first; run through the pinned transport with WRITE-PAUSED and
+  fresh encrypted backup verified. Compare all pilot table digests, excluding
+  exactly the added catalog/product membership; verify prior rows separately.
+  Keep pause/windows, passwords, invites, roles, membership, dates, campaign,
+  targets and all saved field records unchanged. No provider/message activation.
+  No HRN portal, production/UAT, unrelated Field or shared checkout deployment.
+
+Future releases
+  Carry this policy and its tests into future Field release baselines. Deploying
+  this Georgia release does not silently update other installations. Do not
+  deploy stale branches that restore Solar-only or opt-in defaults.
+
+Access/acceptance
+  Existing personal login: https://pulsia-georgia.trustmvs.com/login
+  Manager explanation: /pilot-setup; working map: /my-zone.
+  A code/data revision is not permission to unpause capture or renew setup.
+  Physical-phone acceptance and remaining enrollment/recovery custody gates
+  remain separate from disposable automated tests.
+  Branding SOP: /root/projects/field-sales-os/docs/pulsia-branding-sop.md.
+  Parked HRN PULSIA-BRAND-001 history is not reopened by this Field revision.

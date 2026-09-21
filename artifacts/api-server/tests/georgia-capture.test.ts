@@ -21,7 +21,7 @@ test('Georgia pilot: real disposable persistence, invites, zero homes, retry, ha
   const managerId=users.rows.find(u=>u.username===managerName).id, foreignId=users.rows.find(u=>u.username===foreignName).id;
   const team=await onboardExplicitTeam({workspace:{name:`Fictional GA ${tag}`,slug:`ga-fixture-${tag}`,stateCode:'GA',timezone:'America/New_York'},team:{name:'Fictional Georgia Team',slug:'fictional-ga'},members:[{userId:managerId,role:'leader'}]});
   await onboardExplicitTeam({workspace:{name:`Foreign ${tag}`,slug:`ga-foreign-${tag}`,stateCode:'GA'},team:{name:'Foreign',slug:'foreign'},members:[{userId:foreignId,role:'leader'}]});
-  await pool.query("INSERT INTO products(code,name,category,status) VALUES('solar','Solar','home_services','active') ON CONFLICT(code) DO NOTHING");
+  await pool.query("INSERT INTO products(code,name,category,status) VALUES('solar','Solar','home_services','active'),('hvac','HVAC','home_services','active') ON CONFLICT(code) DO NOTHING");
   const server=app.listen(0,'127.0.0.1'); await new Promise<void>(r=>server.once('listening',r));
   const base=`http://127.0.0.1:${(server.address() as any).port}`;
   let checks=0;
@@ -55,7 +55,14 @@ test('Georgia pilot: real disposable persistence, invites, zero homes, retry, ha
     check((await request('/field-capture/setup','POST',rep.cookie,setup)).status===403,'rep cannot provision');
     const configured=await request('/field-capture/setup','POST',manager.cookie,setup); assert.equal(configured.status,201,JSON.stringify(configured.body)); checks++;
     const campaignId=configured.body.campaignId;
+    const detail=(await request(`/blitz-campaigns/${campaignId}`,'GET',rep.cookie)).body.campaign;
+    check(detail.campaign.settings.salesOfferingPolicy==='solar_first_v1' && detail.products.some((p:any)=>p.code==='hvac'&&p.role==='offer_only'&&p.weight===0),'solar-first with full HVAC availability and no fabricated score');
+    const hvacId=detail.products.find((p:any)=>p.code==='hvac').productId;
     check((await request('/field-capture/setup','POST',manager.cookie,setup)).body.campaignId===campaignId,'setup idempotent');
+    const newDraft=await request('/blitz-campaigns','POST',manager.cookie,{name:`New default fixture ${tag}`,startDate:setup.startDate,endDate:setup.endDate,regions:[{type:'zip',value:'30303',stateCode:'GA'}],teamMembershipIds:setup.teamMembershipIds});
+    assert.equal(newDraft.status,201,JSON.stringify(newDraft.body));checks++;
+    const draft=(await request(`/blitz-campaigns/${newDraft.body.campaign.campaign.id}`,'GET',manager.cookie)).body.campaign;
+    check(draft.campaign.settings.salesOfferingPolicy==='solar_first_v1'&&draft.campaign.settings.targetingMode==='unscored_neutral'&&draft.products.some((p:any)=>p.code==='solar'&&p.role==='targeting'&&p.weight===100)&&draft.products.some((p:any)=>p.code==='hvac'&&p.role==='offer_only'&&p.weight===0),'new generic campaign defaults persist as solar-first plus HVAC without old scope configuration');
     const capture=await request(`/field-capture?campaignId=${campaignId}`,'GET',rep.cookie);
     check(capture.body.enabled && capture.body.neighborhood.zip==='' && capture.body.neighborhood.latitude===null,'honest container, no fictional ZIP or coordinates');
     check((await request(`/homes?campaignId=${campaignId}`,'GET',rep.cookie)).body.length===0,'starts with zero homes and no zones');
@@ -89,6 +96,19 @@ test('Georgia pilot: real disposable persistence, invites, zero homes, retry, ha
     const returned=await request('/visits','POST',rep.cookie,{appointmentId,outcome:'follow_up_required',notes:'Fictional return outcome',nextActionDate:new Date(Date.now()+172800000).toISOString()}); check(returned.status===201,'closer return visit');
     const callback=await request('/visits','POST',rep.cookie,{...door,clientRequestId:randomUUID(),streetAddress:'4 Callback Fixture Lane, Atlanta, GA 30303',outcome:'callback',nextActionDate:new Date(Date.now()+86400000).toISOString()}); check(callback.status===201,'callback saved');
     check((await request('/appointments','POST',rep.cookie,{homeVisitId:callback.body.id,closerUserId:repId,scheduledAt:callback.body.nextActionDate})).status===201,'callback appointment saved');
+    for (const productContext of ['hvac','both']) {
+      const hvacVisit=await request('/visits','POST',rep.cookie,{...door,streetAddress:`${productContext==='hvac'?5:6} HVAC Fictional Lane, Atlanta, GA 30303`,clientRequestId:randomUUID(),outcome:'callback',nextActionDate:new Date(Date.now()+86400000).toISOString(),productContext,hvacAge:'18 years',hvacCondition:'old_needs_replacement',hasGas:false,heareEligible:'unknown',productInterests:[{productId:hvacId,interestLevel:'high',notes:'Explicit fictional HVAC discussion'}]});
+      assert.equal(hvacVisit.status,201,JSON.stringify(hvacVisit.body)); checks++;
+      const read=(await request(`/visits/${hvacVisit.body.id}`,'GET',rep.cookie)).body;
+      check(read.productContext===productContext&&read.hvacAge==='18 years'&&read.hvacCondition==='old_needs_replacement'&&read.hasGas===false&&read.heareEligible==='unknown'&&read.productInterests.some((p:any)=>p.productId===hvacId&&p.interestLevel==='high'),'HVAC and mixed visit fields and interest persist through reload');
+      const handoff=await request('/appointments','POST',rep.cookie,{homeVisitId:read.id,closerUserId:repId,scheduledAt:read.nextActionDate});
+      assert.equal(handoff.status,201,JSON.stringify(handoff.body));checks++;
+      const aid=handoff.body.appointment?.id??handoff.body.id;
+      check((await request(`/appointments/${aid}/brief`,'GET',rep.cookie)).status===200,'HVAC callback reaches authorized closer');
+      const returnedHvac=await request('/visits','POST',rep.cookie,{appointmentId:aid,outcome:'follow_up_required',productContext,hvacAge:'18 years',hvacCondition:'aging',notes:'Fictional HVAC follow-up',nextActionDate:new Date(Date.now()+172800000).toISOString()});
+      assert.equal(returnedHvac.status,201,JSON.stringify(returnedHvac.body));checks++;
+      check((await request(`/visits/${returnedHvac.body.id}`,'GET',rep.cookie)).body.productContext===productContext,'HVAC context retained on return visit');
+    }
     for(const p of [`/homes?campaignId=${campaignId}`,`/homes/${homeId}`,`/visits/${saved.body.id}`,`/appointments/${appointmentId}`]) check((await request(p,'GET',foreign.cookie)).status===404,'foreign team denied '+p);
     check((await request('/visits','POST',foreign.cookie,{...door,clientRequestId:randomUUID()})).status>=400,'foreign write denied');
     check((await request('/manager/invites','POST',rep.cookie,{})).status===403,'rep no manager capability');

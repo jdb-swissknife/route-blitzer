@@ -112,11 +112,11 @@ function defaultState(): BuilderState {
     zips: [],
     zipInput: "",
     stateCode: "",
-    products: [{ code: "hvac", name: "HVAC", role: "targeting", weight: 100 }],
+    products: [{ code: "solar", name: "Solar", role: "targeting", weight: 100 }, { code: "hvac", name: "HVAC", role: "offer_only", weight: 0 }],
     teamMembershipIds: [],
     targetDoorsPerRepDay: "",
     qualificationProfile: "all_residential",
-    targetingMode: "scored",
+    targetingMode: "unscored_neutral",
   };
 }
 
@@ -259,7 +259,7 @@ export function CampaignBuilderPage() {
     defaultsInitialized.current = true;
     if (teamQuery.data.campaignDefaults?.solarFirst) setState((current) => ({
       ...current,
-      products: [{ code: "solar", name: "Solar", role: "targeting", weight: 100 }],
+      products: [{ code: "solar", name: "Solar", role: "targeting", weight: 100 }, { code: "hvac", name: "HVAC", role: "offer_only", weight: 0 }],
       targetingMode: "unscored_neutral",
     }));
   }, [editingId, teamQuery.data]);

@@ -37,7 +37,8 @@ fieldCaptureRouter.post("/field-capture/setup", requireTeamManager, async (req, 
   const members = await db.select().from(teamMembershipsTable).where(and(inArray(teamMembershipsTable.id, ids), eq(teamMembershipsTable.teamId, req.teamId!), eq(teamMembershipsTable.status, "active")));
   if (members.length !== ids.length || !ids.includes(req.teamMembershipId!)) { res.status(403).json({ error: "Select active members of your team, including yourself" }); return; }
   const [solar] = await db.select().from(productsTable).where(and(eq(productsTable.code, "solar"), eq(productsTable.status, "active")));
-  if (!solar) { res.status(409).json({ error: "Active Solar catalog entry required" }); return; }
+  const [hvac] = await db.select().from(productsTable).where(and(eq(productsTable.code, "hvac"), eq(productsTable.status, "active")));
+  if (!solar || !hvac) { res.status(409).json({ error: "Active Solar and HVAC catalog entries required" }); return; }
   const result = await db.transaction(async tx => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(${req.teamId!}, 9212026)`);
     const lockedMembers = await tx.select().from(teamMembershipsTable).where(and(inArray(teamMembershipsTable.id, ids), eq(teamMembershipsTable.teamId, req.teamId!), eq(teamMembershipsTable.status, "active"))).for("update");
@@ -52,13 +53,15 @@ fieldCaptureRouter.post("/field-capture/setup", requireTeamManager, async (req, 
       for (const member of members) {
         await tx.insert(blitzCampaignMembersTable).values({ blitzCampaignId: existing.id, teamMembershipId: member.id, campaignRole: member.role === "rep" ? "rep" : "manager", participationStatus: "selected" }).onConflictDoUpdate({ target: [blitzCampaignMembersTable.blitzCampaignId, blitzCampaignMembersTable.teamMembershipId], set: { participationStatus: "selected", campaignRole: member.role === "rep" ? "rep" : "manager" } });
       }
+      // Add availability without changing existing scoring roles or saved work.
+      await tx.insert(blitzCampaignProductsTable).values([solar, hvac].map(product => ({ blitzCampaignId: existing.id, productId: product.id, role: "offer_only" as const, weight: 0 }))).onConflictDoNothing();
       return { campaignId: existing.id, existing: true };
     }
     const [container] = await tx.insert(neighborhoodsTable).values({ name: "Georgia field capture (administrative container)", city: "", zip: "", county: null, latitude: null, longitude: null, knockScore: null, notes: "No imported properties or geographic neighborhood implied. Each door requires rep-confirmed complete address and pin." }).returning();
     const [campaign] = await tx.insert(blitzCampaignsTable).values({ workspaceId: req.workspaceId!, teamId: req.teamId!, marketSlug: "georgia-statewide", name: input.name, slug, objective: "Separate Regrid reference app; Pulsia confirmed GPS/manual pins and visits", status: "active", timezone: "America/New_York", startDate: input.startDate, endDate: input.endDate, createdByUserId: req.userId!, activatedAt: new Date(), settings: { fieldCaptureMode: "georgia_gps_v1", fieldCaptureNeighborhoodId: container.id, marketStateCode: "GA", hideScores: true, scoreVisibility: "hidden", routeOrdering: "neutral", targetingMode: "unscored", territoryVisibilityMode: "shared_pool", salesOfferingPolicy: "solar_first_v1", captureAcknowledgement: input.acknowledge } }).returning();
     await tx.insert(blitzCampaignTargetsTable).values({ blitzCampaignId: campaign.id, neighborhoodId: container.id, status: "selected", combinedScore: null, sourceReadiness: { source: "rep_confirmed_field_capture", importedHomes: false } });
     await tx.insert(blitzCampaignMembersTable).values(members.map(m => ({ blitzCampaignId: campaign.id, teamMembershipId: m.id, campaignRole: m.role === "rep" ? "rep" : "manager", participationStatus: "selected" })));
-    await tx.insert(blitzCampaignProductsTable).values({ blitzCampaignId: campaign.id, productId: solar.id, role: "offer_only", weight: 0 });
+    await tx.insert(blitzCampaignProductsTable).values([solar, hvac].map(product => ({ blitzCampaignId: campaign.id, productId: product.id, role: "offer_only" as const, weight: 0 })));
     return { campaignId: campaign.id, existing: false };
   });
   if ("error" in result) { res.status(409).json(result); return; }

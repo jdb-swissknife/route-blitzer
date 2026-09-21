@@ -58,6 +58,17 @@ test('approved initial-owner, setup-only maintenance, four-role roster and late 
     const configured=await request('/field-capture/setup','POST',john.cookie,setup);
     check('approved campaign initialized through normal manager API while capture paused',configured.status===201);
     const campaignId=configured.body.campaignId;
+    // Emulate the preserved solar-only pilot in this disposable DB, then exercise
+    // the exact additive deployment SQL twice. Never run bootstrap on live data.
+    await pool.query("DELETE FROM blitz_campaign_products WHERE product_id=(SELECT id FROM products WHERE code='hvac')");
+    await pool.query("DELETE FROM products WHERE code='hvac'");
+    const stableTables=['users','invites','teams','team_memberships','workspaces','blitz_campaigns','blitz_campaign_members','blitz_campaign_targets'];
+    const preserved=await Promise.all(stableTables.map(async t=>(await pool.query(`SELECT json_agg(t ORDER BY id) AS rows FROM ${t} t`)).rows[0].rows));
+    const revisionSql=fs.readFileSync(new URL('../../../scripts/pilot/enable-hvac.sql',import.meta.url),'utf8');
+    await pool.query(revisionSql);
+    await pool.query(revisionSql);
+    check('live additive revision SQL preserves accounts invitations campaign and enrollment',JSON.stringify(preserved)===JSON.stringify(await Promise.all(stableTables.map(async t=>(await pool.query(`SELECT json_agg(t ORDER BY id) AS rows FROM ${t} t`)).rows[0].rows))));
+    check('live additive revision SQL enables HVAC exactly once',Number((await pool.query("SELECT count(*) FROM blitz_campaign_products cp JOIN products p ON p.id=cp.product_id WHERE cp.blitz_campaign_id=$1 AND p.code='hvac' AND cp.role='offer_only' AND cp.weight=0",[campaignId])).rows[0].count)===1);
     const roster:any[]=[{name:'John Bird',...john}];
     check('unknown person rejected',(await request('/manager/invites','POST',john.cookie,{firstName:'Unknown',lastName:'Person',role:'rep',deliveryMode:'private_forward'})).status===403);
     check('Julian cannot be invited as manager',(await request('/manager/invites','POST',john.cookie,{firstName:'Julian',lastName:'Rodriguez',role:'manager',deliveryMode:'private_forward'})).status===403);
