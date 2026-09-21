@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import { captureCampaign } from "../lib/field-capture";
 import { and, desc, eq, exists, isNull, or, sql, type SQL } from "drizzle-orm";
 import {
   db,
@@ -110,6 +111,7 @@ router.get("/homes", async (req, res): Promise<void> => {
     }
   }
 
+  const capture = campaignId ? await captureCampaign(req, campaignId) : null;
   let homeScopeCondition: SQL | undefined;
   if (canSeeAllReps(req.userRole)) {
     homeScopeCondition = repName ? eq(homesTable.lastRepName, repName) : undefined;
@@ -126,7 +128,7 @@ router.get("/homes", async (req, res): Promise<void> => {
           ),
         ),
     );
-    homeScopeCondition = and(assigned, repZoneVisibility(req.userId, campaignId, territoryVisibilityMode));
+    homeScopeCondition = and(capture ? or(assigned, eq(homesTable.neighborhoodId, capture.containerId)) : assigned, repZoneVisibility(req.userId, campaignId, territoryVisibilityMode));
   }
 
   const conditions = [];
@@ -170,7 +172,7 @@ router.get("/homes", async (req, res): Promise<void> => {
       neighborhoodId: homesTable.neighborhoodId,
       blitzCampaignId: homesTable.blitzCampaignId,
       displayAddress: homesTable.displayAddress,
-      fullAddress: sql<string>`concat_ws(', ', ${homesTable.displayAddress}, ${neighborhoodsTable.city}, concat_ws(' ', (SELECT state_code FROM blitz_campaign_regions WHERE blitz_campaign_id = ${homesTable.blitzCampaignId} AND region_value = ${neighborhoodsTable.zip} LIMIT 1), ${neighborhoodsTable.zip}))`,
+      fullAddress: sql<string>`concat_ws(', ', ${homesTable.displayAddress}, nullif(${neighborhoodsTable.city}, ''), nullif(concat_ws(' ', (SELECT state_code FROM blitz_campaign_regions WHERE blitz_campaign_id = ${homesTable.blitzCampaignId} AND region_value = ${neighborhoodsTable.zip} LIMIT 1), nullif(${neighborhoodsTable.zip}, '')), ''))`,
       normalizedAddress: homesTable.normalizedAddress,
       currentStatus: sql<string>`coalesce(${homesTable.statusOverride}, ${homesTable.currentStatus})`,
       derivedStatus: homesTable.currentStatus,
@@ -310,7 +312,7 @@ router.get("/homes/:id", async (req, res): Promise<void> => {
       neighborhoodId: homesTable.neighborhoodId,
       blitzCampaignId: homesTable.blitzCampaignId,
       displayAddress: homesTable.displayAddress,
-      fullAddress: sql<string>`concat_ws(', ', ${homesTable.displayAddress}, ${neighborhoodsTable.city}, concat_ws(' ', (SELECT state_code FROM blitz_campaign_regions WHERE blitz_campaign_id = ${homesTable.blitzCampaignId} AND region_value = ${neighborhoodsTable.zip} LIMIT 1), ${neighborhoodsTable.zip}))`,
+      fullAddress: sql<string>`concat_ws(', ', ${homesTable.displayAddress}, nullif(${neighborhoodsTable.city}, ''), nullif(concat_ws(' ', (SELECT state_code FROM blitz_campaign_regions WHERE blitz_campaign_id = ${homesTable.blitzCampaignId} AND region_value = ${neighborhoodsTable.zip} LIMIT 1), nullif(${neighborhoodsTable.zip}, '')), ''))`,
       normalizedAddress: homesTable.normalizedAddress,
       currentStatus: sql<string>`coalesce(${homesTable.statusOverride}, ${homesTable.currentStatus})`,
       derivedStatus: homesTable.currentStatus,

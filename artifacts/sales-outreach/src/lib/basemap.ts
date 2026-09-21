@@ -7,7 +7,8 @@
  * declares maxzoom 14; MapLibre overzooms beyond that, so street-level
  * views still render.
  */
-export const POSITRON_STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
+export const REHEARSAL_MODE = import.meta.env.VITE_PULSIA_REHEARSAL === "1" && import.meta.env.VITE_PULSIA_STANDING !== "1";
+export const POSITRON_STYLE_URL = REHEARSAL_MODE ? "/api/rehearsal-basemap-unavailable" : "https://tiles.openfreemap.org/styles/positron";
 
 /** Required attribution string for OpenFreeMap's Positron/OpenMapTiles data. */
 export const POSITRON_ATTRIBUTION = "© OpenStreetMap contributors © OpenMapTiles";
@@ -29,7 +30,7 @@ export const SATELLITE_STYLE: import("maplibre-gl").StyleSpecification = {
     "esri-satellite": {
       type: "raster",
       tiles: [
-        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        REHEARSAL_MODE ? "/api/rehearsal-basemap-unavailable" : "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
       ],
       tileSize: 256,
       maxzoom: 19,

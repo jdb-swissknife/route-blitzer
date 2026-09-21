@@ -1,4 +1,5 @@
 import { Router, type IRouter, type Request } from "express";
+import { captureCampaign, confirmedGeorgiaDoor } from "../lib/field-capture";
 import { and, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
@@ -518,7 +519,21 @@ router.post("/visits", async (req, res): Promise<void> => {
   // the assigned closer is allowed to complete that handoff even when the
   // closer is not independently assigned to the neighborhood. Door-knock
   // visits still require the normal neighborhood assignment check.
-  if (!isReturnVisit) {
+  const capture = requestedCampaignId ? await captureCampaign(req, requestedCampaignId) : null;
+  const captureDoor = capture?.containerId === neighborhoodId;
+  if (process.env.PULSIA_GEORGIA_PILOT === "true" && !isReturnVisit && (!captureDoor || !retryKey)) {
+    res.status(403).json({ error: "An active authorized Georgia capture campaign and retry-safe request ID are required" });
+    return;
+  }
+  if (captureDoor) {
+    req.body.productContext ??= "solar";
+    req.body.propertyType ??= "detached_residential";
+  }
+  if (captureDoor && !isReturnVisit && !confirmedGeorgiaDoor(req.body)) {
+    res.status(400).json({ error: "Confirm the Georgia door pin and complete address before saving" });
+    return;
+  }
+  if (!isReturnVisit && !captureDoor) {
     const access = await ensureNeighborhoodAccess(neighborhoodId, req.userId, req.userRole);
     if (!access.allowed) {
       res.status(403).json({ error: access.message });
@@ -568,7 +583,7 @@ router.post("/visits", async (req, res): Promise<void> => {
         blitzCampaignId: homesTable.blitzCampaignId,
         displayAddress: homesTable.displayAddress,
         normalizedAddress: homesTable.normalizedAddress,
-        fullAddress: sql<string>`concat_ws(', ', ${homesTable.displayAddress}, ${neighborhoodsTable.city}, concat_ws(' ', (SELECT state_code FROM blitz_campaign_regions WHERE blitz_campaign_id = ${homesTable.blitzCampaignId} AND region_value = ${neighborhoodsTable.zip} LIMIT 1), ${neighborhoodsTable.zip}))`,
+        fullAddress: sql<string>`concat_ws(', ', ${homesTable.displayAddress}, nullif(${neighborhoodsTable.city}, ''), nullif(concat_ws(' ', (SELECT state_code FROM blitz_campaign_regions WHERE blitz_campaign_id = ${homesTable.blitzCampaignId} AND region_value = ${neighborhoodsTable.zip} LIMIT 1), nullif(${neighborhoodsTable.zip}, '')), ''))`,
         latitude: homesTable.latitude,
         longitude: homesTable.longitude,
         parcelId: homesTable.parcelId,
@@ -614,6 +629,26 @@ router.post("/visits", async (req, res): Promise<void> => {
   if (!streetAddress) {
     res.status(400).json({ error: "A street address is required to log this visit" });
     return;
+  }
+
+  // Authorization and current home/campaign/zone checks above still apply to
+  // retries. A completed booking must return its saved ID before the protected
+  // booked-state guard rejects NEW setter writes; never recreate its effects.
+  if (retryKey) {
+    const [saved] = await db.select().from(homeVisitsTable)
+      .where(and(eq(homeVisitsTable.clientRequestId, retryKey), eq(homeVisitsTable.repUserId, req.userId!))).limit(1);
+    if (saved) {
+      if (saved.neighborhoodId !== neighborhoodId || saved.blitzCampaignId !== attributedCampaignId ||
+          (returnAppointment && saved.appointmentId !== returnAppointment.id) ||
+          (selectedHome && saved.homeId !== selectedHome.id) || saved.outcome !== req.body.outcome ||
+          saved.notes !== (req.body.notes ?? null) ||
+          (captureDoor && normalizeAddress(saved.streetAddress ?? "") !== normalizeAddress(streetAddress))) {
+        res.status(409).json({ error: "clientRequestId belongs to a different visit request" });
+        return;
+      }
+      res.status(200).json({ ...saved, idempotent: true });
+      return;
+    }
   }
 
   // Booked is a protected current state for setters/reps. They may inspect the
@@ -673,31 +708,35 @@ router.post("/visits", async (req, res): Promise<void> => {
         return existingVisit;
       }
     }
+    // Serialize creation by confirmed address, including across devices.
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${neighborhoodId}:${workflow.normalizedAddress}`}, 0))`);
     const [existingHome] = await tx
       .select()
       .from(homesTable)
       .where(
         selectedHome
           ? eq(homesTable.id, selectedHome.id)
-          : and(
-              eq(homesTable.neighborhoodId, neighborhoodId),
-              eq(homesTable.normalizedAddress, workflow.normalizedAddress),
-            ),
+          : returnAppointment?.homeId
+            ? eq(homesTable.id, returnAppointment.homeId)
+            : and(
+                eq(homesTable.neighborhoodId, neighborhoodId),
+                eq(homesTable.normalizedAddress, workflow.normalizedAddress),
+              ),
       )
       .limit(1);
 
     // Try parcel match for accurate centroid coordinates.
     // Parcel centroids are more accurate than GPS (phone) or Census geocoder
     // (street interpolation) for pin placement on the map.
-    const parcelMatch = selectedHome ? null : matchParcel(streetAddress);
-    const gpsLat = selectedHome?.latitude ?? (typeof req.body.latitude === "number" ? req.body.latitude : null);
-    const gpsLng = selectedHome?.longitude ?? (typeof req.body.longitude === "number" ? req.body.longitude : null);
+    const parcelMatch = captureDoor || selectedHome || isReturnVisit ? null : matchParcel(streetAddress);
+    const gpsLat = selectedHome?.latitude ?? (isReturnVisit ? existingHome?.latitude ?? null : typeof req.body.latitude === "number" ? req.body.latitude : null);
+    const gpsLng = selectedHome?.longitude ?? (isReturnVisit ? existingHome?.longitude ?? null : typeof req.body.longitude === "number" ? req.body.longitude : null);
 
     // If no parcel match and no GPS coordinates (manual entry),
     // try server-side geocode (Census + Nominatim) so the home still gets a map pin.
     let finalLat: number | null = parcelMatch ? parcelMatch.latitude : gpsLat;
     let finalLng: number | null = parcelMatch ? parcelMatch.longitude : gpsLng;
-    if (finalLat === null && finalLng === null) {
+    if (!isReturnVisit && finalLat === null && finalLng === null) {
       const geoResult = await forwardGeocode(streetAddress);
       if (geoResult) {
         finalLat = geoResult.latitude;
@@ -708,8 +747,8 @@ router.post("/visits", async (req, res): Promise<void> => {
     const homeValues = {
       neighborhoodId,
       blitzCampaignId: attributedCampaignId ?? existingHome?.blitzCampaignId ?? null,
-      displayAddress: selectedHome?.displayAddress ?? streetAddress,
-      normalizedAddress: selectedHome?.normalizedAddress ?? workflow.normalizedAddress,
+      displayAddress: selectedHome?.displayAddress ?? (isReturnVisit ? existingHome?.displayAddress ?? streetAddress : streetAddress),
+      normalizedAddress: selectedHome?.normalizedAddress ?? (isReturnVisit ? existingHome?.normalizedAddress ?? workflow.normalizedAddress : workflow.normalizedAddress),
       latitude: finalLat,
       longitude: finalLng,
       parcelId: selectedHome?.parcelId ?? (parcelMatch ? parcelMatch.parcelId : existingHome?.parcelId ?? null),
@@ -986,7 +1025,7 @@ router.post("/visits", async (req, res): Promise<void> => {
   // card appears on the Coaching page (and the SSE stream) within seconds.
   // runCoachingForVisit never throws and is self-contained (own run row,
   // dedupeKey, error handling), so we can safely fire it and forget it.
-  if (!idempotent) {
+  if (!idempotent && process.env.PULSIA_GEORGIA_PILOT !== "true") {
     void runCoachingForVisit(result.id).catch(() => {
       // Swallow -- the function already logs its own errors to agent_runs.
     });

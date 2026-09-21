@@ -26,7 +26,7 @@ export async function onboardExplicitTeam(input: {
   workspace: { name: string; slug: string; stateCode?: string | null; timezone?: string };
   team: { name: string; slug: string };
   members: ExplicitTeamMember[];
-}) {
+}, connection: Pick<typeof db, "transaction"> = db) {
   if (!input.workspace.name.trim() || !input.workspace.slug.trim() || !input.team.name.trim() || !input.team.slug.trim()) {
     throw new Error("Workspace and team names and slugs are required");
   }
@@ -38,7 +38,7 @@ export async function onboardExplicitTeam(input: {
   const leaders = input.members.filter((member) => member.role === "leader");
   if (leaders.length !== 1) throw new Error("Exactly one explicit team leader is required");
 
-  return db.transaction(async (tx) => {
+  return connection.transaction(async (tx) => {
     const [existingWorkspace] = await tx.select().from(workspacesTable).where(eq(workspacesTable.slug, input.workspace.slug)).limit(1);
     const [workspace] = existingWorkspace
       ? [existingWorkspace]

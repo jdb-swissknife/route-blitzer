@@ -12,6 +12,8 @@ import DailyRoute from "@/pages/daily-route";
 import NeighborhoodDetail from "@/pages/neighborhood-detail";
 import RepBoard from "@/pages/rep-board";
 import Territory from "@/pages/territory";
+import MyZone from "@/pages/my-zone";
+import GeorgiaSetup from "@/pages/georgia-setup";
 import ManagerDashboard from "@/pages/manager";
 import CalendarPage from "@/pages/calendar";
 import CoachingPage from "@/pages/coaching";
@@ -21,6 +23,7 @@ import CampaignsPage, { CampaignBuilderPage, CampaignDetailPage } from "@/pages/
 import ReturnVisitPage from "@/pages/return-visit";
 import KnowledgeCapturesPage from "@/pages/knowledge-captures";
 import TrainingPage from "@/pages/training";
+import WorkspaceHandoff from "@/pages/workspace-handoff";
 import { useSession } from "@/lib/use-session";
 import { marketConfig } from "@workspace/market-config";
 
@@ -72,9 +75,11 @@ function AuthenticatedApp() {
     <Layout>
       <Switch>
         <Route path="/">
-          <Redirect to={defaultAppPath} />
+          <Redirect to={session?.pilotMode || session?.role === "rep" ? "/my-zone" : defaultAppPath} />
         </Route>
         <Route path="/daily-route" component={DailyRoute} />
+        <Route path="/my-zone" component={MyZone} />
+        <Route path="/pilot-setup" component={GeorgiaSetup} />
         <Route path="/toledo-territory">
           <Territory forcedCampaignId={marketConfig.app.defaultCampaignId ?? undefined} />
         </Route>
@@ -89,6 +94,7 @@ function AuthenticatedApp() {
         <Route path="/jobs" component={JobsPage} />
         <Route path="/coaching" component={CoachingPage} />
         <Route path="/training" component={TrainingPage} />
+        <Route path="/workspace-handoff/:reference" component={WorkspaceHandoff} />
         <Route path="/manager" component={ManagerDashboard} />
         <Route path="/team" component={TeamRosterPage} />
         <Route path="/campaigns/new" component={CampaignBuilderPage} />

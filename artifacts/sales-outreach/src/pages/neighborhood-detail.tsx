@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocation, useSearch } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { api, type Neighborhood, type HomeRecord, type RepZoneTint, type TeamUser } from "@/lib/api";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useSession } from "@/lib/use-session";
 import { OUTCOMES, VisitLogForm } from "@/components/visit-form";
 import { STATUS_META, formatDateTime } from "@/pages/rep-board";
-import { watchLocationBestFix, watchLocationUpdates, type LocationFix } from "@/lib/geolocation";
+import { watchLocationBestFix, watchLocationUpdates, describeLocationError, type LocationFix } from "@/lib/geolocation";
 import { POSITRON_STYLE_URL, positronAttributionControl, SATELLITE_STYLE, SATELLITE_ATTRIBUTION } from "@/lib/basemap";
 import {
   Flame,
@@ -43,7 +43,7 @@ function browserSupportsWebGL(): boolean {
   }
 }
 
-type HomeTarget = {
+export type HomeTarget = {
   homeId: number;
   campaignId: number;
   neighborhoodId: number;
@@ -68,7 +68,7 @@ function makeHomeTarget(home: HomeRecord, campaignId: number): HomeTarget {
 }
 
 // ---- Street-level map with tap-to-geocode and home status pins ----
-function NeighborhoodDetailMap({
+export function NeighborhoodDetailMap({
   centerLng,
   centerLat,
   nb,
@@ -103,14 +103,19 @@ function NeighborhoodDetailMap({
   focusLocation?: { lat: number; lng: number; label: string; key: number } | null;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  // Latest known location for the locate button — a ref (not state/props in
-  // effects) so GPS fixes never re-run the map-init effect or move the camera.
-  const latestLocationRef = useRef<{ lat: number; lng: number } | null>(null);
-  latestLocationRef.current = liveUserLocation ?? userLocation ?? null;
+  // Finding the user is independent of selecting/logging a door. No GPS request
+  // runs on mount, and a failed request never flies to an earlier cached fix.
+  const [locatedPosition, setLocatedPosition] = useState<{ lat: number; lng: number; accuracy: number } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locationNotice, setLocationNotice] = useState("");
+  const locateGeneration = useRef(0);
+  useEffect(() => () => { locateGeneration.current++; }, []);
+  const latestLocationRef = useRef<{ lat: number; lng: number; accuracy: number | null } | null>(null);
+  latestLocationRef.current = locatedPosition ?? liveUserLocation ?? userLocation ?? null;
   // Satellite toggle: switching styles wipes all sources/layers, so the map
   // must be rebuilt. We remember the current basemap and re-create the map
   // in place when it changes (same container, same camera).
-  const [basemap, setBasemap] = useState<"street" | "satellite">("street");
+  const [basemap, setBasemap] = useState<"street" | "satellite">("satellite");
   const mapRef = useRef<maplibregl.Map | null>(null);
   const ensureUserLocationLayersRef = useRef<
     ((location: { lat: number; lng: number; accuracy: number | null }) => void) | null
@@ -119,6 +124,36 @@ function NeighborhoodDetailMap({
   const focusMarkerRef = useRef<maplibregl.Marker | null>(null);
   const viewStateRef = useRef<{ center: [number, number]; zoom: number } | null>(null);
   const [mapUnavailable, setMapUnavailable] = useState(false);
+  const [mapUnavailableReason, setMapUnavailableReason] = useState("This browser does not provide WebGL.");
+
+  async function findMyLocation() {
+    if (locating) return;
+    const generation = ++locateGeneration.current;
+    setLocating(true); setLocatedPosition(null); setLocationNotice("Finding your location…");
+    const oldSource = mapRef.current?.getSource("user-location") as maplibregl.GeoJSONSource | undefined;
+    oldSource?.setData({ type: "FeatureCollection", features: [] });
+    try {
+      // Some browsers can return a very recent cached fix even after permission
+      // is revoked. Respect an explicit denial before starting the GPS request.
+      const permission = await navigator.permissions?.query({ name: "geolocation" }).catch(() => null);
+      if (generation !== locateGeneration.current) return;
+      if (permission?.state === "denied") throw { code: 1 };
+      const fix = await watchLocationBestFix({ maximumAgeMs: 0 });
+      if (generation !== locateGeneration.current) return;
+      const map = mapRef.current;
+      if (!map) return;
+      const location = { lat: fix.latitude, lng: fix.longitude, accuracy: fix.accuracy };
+      setLocatedPosition(location);
+      latestLocationRef.current = location;
+      if (map.isStyleLoaded()) ensureUserLocationLayersRef.current?.(location);
+      map.flyTo({ center: [location.lng, location.lat], zoom: fix.accuracy > 50 ? 14 : 17, duration: 700, essential: true });
+      setLocationNotice(`Your location ±${Math.round(fix.accuracy)} m${fix.accuracy > 50 ? " — approximate" : ""}. No door selected or visit saved.`);
+    } catch (error) {
+      if (generation === locateGeneration.current) setLocationNotice(describeLocationError(error));
+    } finally {
+      if (generation === locateGeneration.current) setLocating(false);
+    }
+  }
 
   // S68 rep zone tint: classification comes from the my-zone-homes payload
   // (index-aligned homeIds), NOT from per-home lookups — everything below is
@@ -165,6 +200,10 @@ function NeighborhoodDetailMap({
       return;
     }
     mapRef.current = map;
+    map.on("error", () => {
+      setMapUnavailableReason("Basemap data could not be loaded. No map imagery is being substituted.");
+      setMapUnavailable(true);
+    });
     // Explicit zoom controls: the collapsed map is short (288px) and pinch/
     // scroll zoom feels fiddly there; +/- buttons give a reliable fallback.
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
@@ -624,11 +663,11 @@ function NeighborhoodDetailMap({
         .setPopup(popup)
         .addTo(map);
 
-      if (userLocation) {
+      if (latestLocationRef.current) {
         // User dot + accuracy circle as map layers (not a DOM marker) so the
         // circle radius follows the reported accuracy in meters and the dot
         // can move live while the map is open.
-        ensureUserLocationLayers(userLocation);
+        ensureUserLocationLayers(latestLocationRef.current);
       }
 
       // Target home points use a GeoJSON source/layer instead of one DOM marker
@@ -826,7 +865,8 @@ function NeighborhoodDetailMap({
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !focusLocation) return;
+    if (!map) return;
+    if (!focusLocation) { focusMarkerRef.current?.remove(); focusMarkerRef.current = null; return; }
 
     map.flyTo({
       center: [focusLocation.lng, focusLocation.lat],
@@ -858,7 +898,7 @@ function NeighborhoodDetailMap({
         : "min-h-72 w-full rounded-xl overflow-y-auto border border-amber-200 bg-amber-50 p-3"}>
         <p className="font-semibold text-amber-900">Interactive map unavailable on this device</p>
         <p className="mt-1 text-xs text-amber-800">
-          This browser does not provide WebGL. Every campaign target home remains available below; surrounding parcels are context-only.
+          {mapUnavailableReason} Every campaign target home remains available below; surrounding parcels are context-only.
         </p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           {homes.map((home) => {
@@ -927,24 +967,20 @@ function NeighborhoodDetailMap({
           )}
         </div>
       )}
-      {/* Locate control: explicit "find me" — flies to the latest GPS fix.
-          The map never re-centers itself on GPS updates (see map-init NOTE),
-          so this is the only way location changes the camera. */}
+      {/* Explicit fresh GPS lookup; does not select a door or call a save API. */}
       <button
         type="button"
-        aria-label="Center map on my location"
+        aria-label="Find my location"
         title="Find my location"
-        onClick={() => {
-          const loc = latestLocationRef.current;
-          const map = mapRef.current;
-          if (!loc || !map) return;
-          map.flyTo({ center: [loc.lng, loc.lat], zoom: Math.max(map.getZoom(), 17), duration: 700, essential: true });
-        }}
+        onClick={findMyLocation}
+        disabled={locating}
+        aria-busy={locating}
         className="absolute right-2 top-2 z-20 flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white/95 text-slate-700 shadow-sm transition-colors hover:bg-white hover:text-slate-900"
         style={{ transform: "translateY(96px)" }}
       >
-        <Crosshair className="h-4 w-4" />
+        {locating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Crosshair className="h-4 w-4" />}
       </button>
+      {locationNotice && <p role="status" aria-live="polite" className="absolute left-2 right-14 top-2 z-20 rounded bg-white/95 p-2 text-xs text-slate-800 shadow-sm">{locationNotice}</p>}
       {/* Basemap toggle: street ↔ satellite (roof-level aerial) */}
       <div className="absolute left-2 bottom-6 z-10 flex rounded-lg overflow-hidden border border-slate-300 bg-white/95 shadow-sm text-xs font-medium">
         <button
@@ -980,7 +1016,7 @@ function NeighborhoodDetailMap({
 }
 
 // ---- Bottom sheet modal ----
-function VisitSheet({
+export function VisitSheet({
   open,
   onClose,
   title,
@@ -1013,6 +1049,7 @@ function VisitSheet({
             )}
             <button
               onClick={onClose}
+              aria-label="Close visit form"
               className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
             >
               <X className="h-5 w-5" />
@@ -1452,11 +1489,11 @@ export default function NeighborhoodDetail({
       return;
     }
     if (!data || !session) return;
-    if (mapMode !== "full" && session.role !== "rep") return;
+
     if (!mapCenter && !(data.latitude && data.longitude)) return;
     // Explicit ?map=full is honored on any viewport; the automatic map-first
     // default applies only to phones.
-    if (mapMode !== "full" && (typeof window === "undefined" || !window.matchMedia("(max-width: 767px)").matches)) return;
+    if (mapMode !== "full" && (typeof window === "undefined" || !window.matchMedia("(max-width: 1024px), (pointer: coarse)").matches)) return;
     autoOpenHandled.current = true;
     setFieldMapOpen(true);
   }, [data, session, mapMode, mapCenter]);
@@ -1965,6 +2002,7 @@ export default function NeighborhoodDetail({
                 <p className="font-semibold text-slate-900">Field map</p>
                 <p className="text-xs text-slate-500">{data.name} · tap an existing home to review it</p>
               </div>
+              {session?.role === "rep" && <Link href={`/my-zone${effectiveCampaignId ? `?campaignId=${effectiveCampaignId}` : ""}`} className="flex min-h-11 items-center rounded-lg border px-3 text-sm font-medium text-emerald-800">My zone</Link>}
               <Button type="button" variant="outline" size="sm" onClick={() => setFieldMapOpen(false)}>
                 Back
               </Button>

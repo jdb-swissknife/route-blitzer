@@ -11,6 +11,7 @@
 import { useEffect, useState, useCallback } from "react";
 
 export interface Session {
+  pilotMode?: boolean;
   userId: number;
   username: string;
   role: "manager" | "rep";

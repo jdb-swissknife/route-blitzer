@@ -39,7 +39,9 @@ export default function LoginPage() {
       const returnTo = (() => {
         try {
           const raw = window.sessionStorage.getItem("rb_return_to");
-          return raw && raw.startsWith("/") ? raw : null;
+          // Local path only: protocol-relative/backslash URLs must not become
+          // an external redirect after authentication.
+          return raw && raw.startsWith("/") && !raw.startsWith("//") && !/[\\\u0000-\u0020]/.test(raw) && new URL(raw, window.location.origin).origin === window.location.origin ? raw : null;
         } catch {
           return null;
         }
@@ -49,6 +51,8 @@ export default function LoginPage() {
         ? "/change-password"
         : returnTo
           ? returnTo
+          : session.pilotMode || session.role === "rep"
+            ? "/my-zone"
           : marketConfig.app.defaultCampaignId
             ? "/toledo-territory"
             : "/campaigns";

@@ -203,12 +203,13 @@ export async function sessionContext(
     // Re-sync session with fresh DB state on every request (keeps mustReset accurate)
     try {
       const [user] = await db
-        .select({ mustReset: usersTable.mustReset, deactivatedAt: usersTable.deactivatedAt })
+        .select({ mustReset: usersTable.mustReset, deactivatedAt: usersTable.deactivatedAt, role: usersTable.role })
         .from(usersTable)
         .where(eq(usersTable.id, session.userId))
         .limit(1);
 
       if (user) {
+        req.userRole = user.role as UserRole;
         req.mustReset = user.mustReset;
         if (user.deactivatedAt) {
           // Deactivated users get a cleared session — treat as unauthenticated
@@ -225,6 +226,7 @@ export async function sessionContext(
         } else {
           const membership = await getCurrentTeamMembership(session.userId);
           if (membership) {
+            req.userRole = membership.role === "rep" ? "rep" : "manager";
             req.workspaceId = membership.workspaceId;
             req.teamId = membership.teamId;
             req.teamMembershipId = membership.id;
@@ -244,9 +246,12 @@ export async function sessionContext(
             }
           }
         }
+      } else {
+        req.userId = undefined; req.userRole = undefined;
       }
     } catch (err) {
-      logger.error({ err, userId: session.userId }, "sessionContext: failed to load user");
+      req.userId = undefined; req.userRole = undefined;
+      logger.error({ userId: session.userId }, "sessionContext: unable to verify account; access denied");
     }
   }
   next();

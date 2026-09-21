@@ -1955,9 +1955,7 @@ function CampaignNeighborhoodMap({ campaignId, neighborhoods }: { campaignId: nu
       });
 
       mapRef.current = map;
-      map.on("error", (event) => {
-        if (event.error) setMapError(event.error.message || "Map rendering failed");
-      });
+      map.on("error", () => setMapError("Basemap data could not be loaded. Use the approved campaign-area list."));
       map.on("load", () => {
         try {
           map.addSource("campaign-neighborhoods", { type: "geojson", data: geojson });
