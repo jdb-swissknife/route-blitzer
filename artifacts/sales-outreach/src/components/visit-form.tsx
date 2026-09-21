@@ -37,6 +37,14 @@ export const OUTCOMES = [
   { key: "not_interested", label: "Not Interested", icon: XCircle, color: "border-red-500 data-[selected=true]:bg-red-500" },
 ];
 
+type VisitSubmission = {
+  payload: Record<string, unknown>;
+  closerUserId?: number;
+  closerChoice: string;
+  audioPending: boolean;
+  consentConfirmed: boolean;
+};
+
 function formatUsPhone(value: string): string {
   let digits = value.replace(/\D/g, "");
   if (digits.length === 11 && digits.startsWith("1")) digits = digits.slice(1);
@@ -495,6 +503,9 @@ export function VisitLogForm({
   const [createdVisitId, setCreatedVisitId] = useState<number | null>(null);
   const [handoffError, setHandoffError] = useState<string | null>(null);
   const clientRequestIdRef = useRef<string>(crypto.randomUUID());
+  const submissionRef = useRef<VisitSubmission | null>(null);
+  const audioRef = useRef<PendingConversation | null>(null);
+  const [submissionLocked, setSubmissionLocked] = useState(false);
   const [draftLoaded, setDraftLoaded] = useState(false);
   const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
   const { toast } = useToast();
@@ -534,6 +545,28 @@ export function VisitLogForm({
 
   useEffect(() => {
     if (!draftKey) return;
+    // A separate synchronous receipt survives response loss and page reload.
+    // Never reconstruct a submitted request from subsequently edited controls.
+    submissionRef.current = null;
+    try {
+      const receipt = window.localStorage.getItem(`${draftKey}:submission`);
+      submissionRef.current = receipt ? JSON.parse(receipt) as VisitSubmission : null;
+      if (submissionRef.current) {
+        const saved = submissionRef.current;
+        if (!saved.payload || typeof saved.payload.clientRequestId !== "string" ||
+            saved.payload.neighborhoodId !== neighborhoodId || typeof saved.closerChoice !== "string" ||
+            typeof saved.audioPending !== "boolean" || typeof saved.consentConfirmed !== "boolean") {
+          submissionRef.current = null;
+          throw new Error("Invalid retry receipt");
+        }
+        clientRequestIdRef.current = saved.payload.clientRequestId;
+        setCloserChoice(saved.closerChoice);
+      }
+      setSubmissionLocked(!!receipt);
+    } catch {
+      setSubmissionLocked(true);
+      setHandoffError("The saved retry receipt could not be read. Review Saved Visits before trying again; do not create a replacement visit.");
+    }
     try {
       const raw = window.localStorage.getItem(draftKey);
       if (raw) {
@@ -568,7 +601,7 @@ export function VisitLogForm({
   }, [draftKey, initialAddress]);
 
   useEffect(() => {
-    if (!draftKey || !draftLoaded || createdVisitId !== null) return;
+    if (!draftKey || !draftLoaded || createdVisitId !== null || submissionLocked) return;
     window.localStorage.setItem(draftKey, JSON.stringify({
       clientRequestId: clientRequestIdRef.current,
       outcome,
@@ -593,7 +626,7 @@ export function VisitLogForm({
       productInterests,
       notes,
     }));
-  }, [draftLoaded, createdVisitId, draftKey, outcome, address, contactFirstName, contactLastName, contactPhone, productContext, solarDisposition, doorContactObservation, solarPitchStatus, hoaStatus, financingReadiness, shadeConcern, propertyType, hvacAge, hvacCondition, roofCondition, hasGas, heareEligible, nextActionDate, productInterests, notes]);
+  }, [draftLoaded, createdVisitId, submissionLocked, draftKey, outcome, address, contactFirstName, contactLastName, contactPhone, productContext, solarDisposition, doorContactObservation, solarPitchStatus, hoaStatus, financingReadiness, shadeConcern, propertyType, hvacAge, hvacCondition, roofCondition, hasGas, heareEligible, nextActionDate, productInterests, notes]);
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -615,7 +648,7 @@ export function VisitLogForm({
 
   const createMutation = useMutation({
     mutationFn: (data: Record<string, unknown>) =>
-      api.createVisit({ ...data, neighborhoodId } as never),
+      api.createVisit(data as never),
     onSuccess: async (visit) => {
       setHandoffError(null);
       queryClient.invalidateQueries({ queryKey: ["visits"] });
@@ -623,30 +656,39 @@ export function VisitLogForm({
       queryClient.invalidateQueries({ queryKey: ["neighborhood", neighborhoodId] });
       queryClient.invalidateQueries({ queryKey: ["neighborhood-homes", neighborhoodId] });
 
+      const submission = submissionRef.current;
+      if (!submission) return; // No handoff without its original submission.
       let conversationSaved = false;
       let conversationError: string | null = null;
-      if (pendingConversation) {
+      const conversation = audioRef.current;
+      if (submission.audioPending && !conversation) {
+        setHandoffError("Visit saved. The original recording is no longer available after closing or reloading. Review Saved Visits before completing the handoff; no replacement recording or appointment was sent.");
+        return;
+      }
+      if (submission.audioPending && conversation) {
         try {
           const base64 = await new Promise<string>((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = () => resolve(String(reader.result));
             reader.onerror = () => reject(new Error("Could not read the conversation recording"));
-            reader.readAsDataURL(pendingConversation.blob);
+            reader.readAsDataURL(conversation.blob);
           });
           await api.uploadMedia(visit.id, {
             type: "audio",
             base64,
-            filename: pendingConversation.filename,
-            mimeType: pendingConversation.mimeType,
-            consentConfirmed: recordingConsentConfirmed,
+            filename: conversation.filename,
+            mimeType: conversation.mimeType,
+            consentConfirmed: submission.consentConfirmed,
           });
+          submission.audioPending = false;
+          if (draftKey) window.localStorage.setItem(`${draftKey}:submission`, JSON.stringify(submission));
           conversationSaved = true;
           queryClient.invalidateQueries({ queryKey: ["media", visit.id] });
         } catch (error) {
           conversationError = error instanceof Error ? error.message : "Conversation recording could not be saved";
         }
         if (conversationSaved) setPendingConversation(null);
-        else if (fieldCapture) {
+        else {
           setHandoffError("Visit saved, but recording upload is not complete. Keep this form open and press Log Visit again to retry the recording safely. Audio is not preserved after closing or reloading this form.");
           return;
         }
@@ -660,24 +702,16 @@ export function VisitLogForm({
       // - "manager" => no closer (triggers real-time manager alert)
       if ((visit.outcome === "book" || visit.outcome === "callback") && visit.nextActionDate) {
         try {
-          const closerUserId =
-            visit.outcome === "callback"
-              ? session?.userId
-              : closerChoice === "self"
-                ? closersData?.currentUserId
-              : closerChoice.startsWith("user:")
-                ? Number(closerChoice.slice(5))
-                : undefined; // "manager" => null closer
           await api.createAppointment({
             homeVisitId: visit.id,
-            closerUserId,
+            closerUserId: submission.closerUserId,
             scheduledAt: visit.nextActionDate,
           });
           queryClient.invalidateQueries({ queryKey: ["appointments"] });
           const msg =
             visit.outcome === "callback"
               ? "Callback added to calendar"
-              : closerChoice === "manager"
+              : submission.closerChoice === "manager"
                 ? "Booked - manager will assign closer"
                 : "Booked - appointment created";
           toast({
@@ -701,11 +735,15 @@ export function VisitLogForm({
           variant: conversationError ? "destructive" : undefined,
         });
       }
-      if (draftKey) window.localStorage.removeItem(draftKey);
+      if (draftKey) {
+        window.localStorage.removeItem(draftKey);
+        window.localStorage.removeItem(`${draftKey}:submission`);
+      }
       setCreatedVisitId(visit.id);
     },
     onError: (err: Error) => {
       toast({ title: "Failed to log visit", description: err.message, variant: "destructive" });
+      setHandoffError(`Save not confirmed. Retry sends only the original submission. If there is a conflict, review Saved Visits before making corrections. ${err.message}`);
     },
   });
 
@@ -717,6 +755,12 @@ export function VisitLogForm({
   };
 
   const handleSubmit = () => {
+    if (createMutation.isPending || !draftLoaded) return;
+    if (submissionRef.current) {
+      createMutation.mutate(submissionRef.current.payload);
+      return;
+    }
+    if (submissionLocked) return;
     if (conversationRecording || (pendingConversation && !recordingConsentConfirmed)) return;
     if (fieldCapture && (!doorConfirmed || !Number.isFinite(initialLat) || !Number.isFinite(initialLng))) {
       toast({ title: "Confirm the door pin and complete Georgia address first", variant: "destructive" });
@@ -741,7 +785,8 @@ export function VisitLogForm({
     let scheduledAt: string | undefined;
     try { scheduledAt = nextActionDate ? (fieldCapture ? wallClockToIso(nextActionDate, "America/New_York") : new Date(nextActionDate).toISOString()) : undefined; }
     catch (error) { toast({ title: "Check appointment time", description: error instanceof Error ? error.message : "Invalid time", variant: "destructive" }); return; }
-    createMutation.mutate({
+    const payload = {
+      neighborhoodId,
       outcome,
       clientRequestId: clientRequestIdRef.current,
       streetAddress: address.trim(),
@@ -768,7 +813,26 @@ export function VisitLogForm({
       notes: notes || undefined,
       productInterests: Object.values(productInterests),
       campaignId: selectedCampaignId,
-    });
+    };
+    const closerUserId = outcome === "callback" ? session?.userId
+      : closerChoice === "self" ? closersData?.currentUserId
+      : closerChoice.startsWith("user:") ? Number(closerChoice.slice(5)) : undefined;
+    if (outcome === "book" && closerChoice === "self" && !closerUserId) {
+      toast({ title: "Wait for closer details to load before saving", variant: "destructive" });
+      return;
+    }
+    const submission: VisitSubmission = { payload, closerUserId, closerChoice, audioPending: !!pendingConversation, consentConfirmed: recordingConsentConfirmed };
+    try {
+      if (!draftKey) throw new Error("Your session is not ready");
+      window.localStorage.setItem(`${draftKey}:submission`, JSON.stringify(submission));
+    } catch {
+      toast({ title: "Could not preserve the retry receipt. No visit was sent. Check device storage and retry.", variant: "destructive" });
+      return;
+    }
+    submissionRef.current = submission;
+    audioRef.current = pendingConversation;
+    setSubmissionLocked(true);
+    createMutation.mutate(payload);
   };
 
   const toggleProductInterest = (productId: number) => {
@@ -817,6 +881,9 @@ export function VisitLogForm({
               setProductInterests({});
               setRecordingConsentConfirmed(false);
               clientRequestIdRef.current = crypto.randomUUID();
+              submissionRef.current = null;
+              audioRef.current = null;
+              setSubmissionLocked(false);
               onDone();
             }}
           >
@@ -834,6 +901,8 @@ export function VisitLogForm({
     <div className="space-y-4">
       {/* Source label (GPS / tapped / manual) */}
       {handoffError && <p role="alert" className="rounded border border-amber-400 p-3 text-sm">{handoffError}</p>}
+      {submissionLocked && <p role="status" className="rounded border p-3 text-sm">Submission locked for safe retry. Log Visit resends the original visit and handoff choices, not edits. Review Saved Visits before making corrections. Keep this form open while recording upload is pending.</p>}
+      <fieldset disabled={submissionLocked} inert={submissionLocked} className="space-y-4 min-w-0">
       {fieldCapture && <label className="flex min-h-11 items-center gap-2 rounded border p-2 text-sm"><input type="checkbox" checked={doorConfirmed} onChange={e => setDoorConfirmed(e.target.checked)} />I confirm this is the actual door in Georgia and the address below includes street, city and ZIP. GPS is not parcel identity.</label>}
       {sourceLabel && (
         <div className="text-xs text-slate-400">{sourceLabel}</div>
@@ -1243,10 +1312,11 @@ export function VisitLogForm({
         </div>}
       </div>
 
+      </fieldset>
       <div className="flex gap-2">
         <Button
           onClick={handleSubmit}
-          disabled={readOnly || createMutation.isPending || !outcome || conversationRecording || (!!pendingConversation && !recordingConsentConfirmed)}
+          disabled={createMutation.isPending || !draftLoaded || (!submissionLocked && (readOnly || !outcome || conversationRecording || (!!pendingConversation && !recordingConsentConfirmed)))}
           style={{ minHeight: "44px" }}
           className="flex-1"
         >

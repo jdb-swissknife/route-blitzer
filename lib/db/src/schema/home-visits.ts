@@ -18,6 +18,8 @@ export const homeVisitsTable = pgTable("home_visits", {
   blitzCampaignId: integer("blitz_campaign_id").references(() => blitzCampaignsTable.id, { onDelete: "set null" }),
   /** Client-generated retry key; nullable for historical rows. */
   clientRequestId: text("client_request_id"),
+  /** Immutable canonical POST intent; null on pre-fingerprint historical visits. */
+  requestFingerprint: text("request_fingerprint"),
   /** Optional appointment being completed; the original booking remains a separate row. */
   appointmentId: integer("appointment_id"),
   streetAddress: text("street_address"),
