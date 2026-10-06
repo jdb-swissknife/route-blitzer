@@ -44,7 +44,7 @@ export default function GeorgiaSetup() {
   return <section className="mx-auto max-w-xl space-y-4 p-3">
     <h1 className="text-xl font-semibold">Georgia pilot setup</h1>
     <p>{r.writePaused ? "Field capture is paused pending device acceptance. Account setup does not unlock capture." : "Field capture is enabled. John is the stop owner."}</p>
-    <p className="text-sm">Georgia statewide · Solar-first with full HVAC logging · Solar / detached residential are editable defaults, not inferred qualification · Pilot through October 5, 2026 · America/New_York. No imported homes, county or ZIP selection.</p>
+    <p className="text-sm">Georgia statewide · Solar-first with full HVAC logging · Solar / detached residential are editable defaults, not inferred qualification · Pilot through {new Date(`${r.endDate}T12:00:00Z`).toLocaleDateString("en-US", {month:"long",day:"numeric",year:"numeric",timeZone:"America/New_York"})} · America/New_York. No imported homes, county or ZIP selection.</p>
     <p className="text-sm">Solar opens first. Expand HVAC when discussed to log equipment age, condition, gas/electric service and reported HEAR eligibility. Choose Solar, HVAC or Solar + HVAC for the outcome; record product interest explicitly. Notes, consented recording, callbacks, appointments and closer handoffs support both offerings.</p>
     {r.writePaused && !r.setupWindow && <p role="alert">Setup window is closed. Contact John to arrange a bounded maintenance window.</p>}
     <h2 className="font-semibold">1. Individual invitations</h2>
