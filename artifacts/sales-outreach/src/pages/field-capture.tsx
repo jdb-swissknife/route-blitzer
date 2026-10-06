@@ -16,7 +16,7 @@ export function FieldCaptureMap({ campaignId, neighborhood }: { campaignId: numb
   const homes = useQuery({ queryKey: ["homes", "capture", campaignId], queryFn: () => api.getHomes({ campaignId }), refetchInterval: 15000 });
   const [pin, setPin] = useState<{ lat: number; lng: number; label: string; key: number } | null>(null);
   const [target, setTarget] = useState<HomeTarget | null>(null);
-  const [message, setMessage] = useState("Use Log This Door for GPS, or tap the actual door on the map. The starting map center is not your location.");
+  const [message, setMessage] = useState("Tap the actual door on the map, then Log This Door. With no pin selected, Log This Door uses GPS. The starting map center is not your location.");
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
   const [lat, setLat] = useState("");
@@ -25,25 +25,32 @@ export function FieldCaptureMap({ campaignId, neighborhood }: { campaignId: numb
   useEffect(() => { const prior = document.body.style.overflow; document.body.style.overflow = "hidden"; return () => { document.body.style.overflow = prior; generation.current++; }; }, []);
   function select(latitude: number, longitude: number, label: string) {
     generation.current++; setBusy(false); setTarget(null); setOpen(false); setPin(null);
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < 30.3 || latitude > 35.1 || longitude < -85.7 || longitude > -80.7) { setMessage("Choose a location in Georgia. No door was selected."); return; }
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < 30.3 || latitude > 35.1 || longitude < -85.7 || longitude > -80.7) { setMessage("Choose a location in Georgia. No door was selected."); return false; }
     setPin({ lat: latitude, lng: longitude, label, key: Date.now() });
-    setMessage(`${label}. Confirm the actual door, not just where you are standing. Tap the map to correct it.`);
+    setMessage(`${label}. Tap Log This Door to enter the visit. Confirm the actual door, not just where you are standing. Tap the map to correct it.`);
+    return true;
   }
   async function locate() {
     const version = ++generation.current; setPin(null); setTarget(null); setOpen(false); setBusy(true); setMessage("Requesting a fresh location…");
     try {
       const fix = await watchLocationBestFix();
       if (version !== generation.current) return;
-      select(fix.latitude, fix.longitude, `GPS ±${Math.round(fix.accuracy)} m`);
+      const selected = select(fix.latitude, fix.longitude, `GPS ±${Math.round(fix.accuracy)} m`);
       if (fix.accuracy > 50) { setPin(null); setMessage(`GPS is too broad (±${Math.round(fix.accuracy)} m). Tap the actual door on the map or enter confirmed coordinates; no door selected.`); }
+      else if (selected) { setOpen(true); }
     } catch { if (version === generation.current) { setPin(null); setMessage("GPS denied or unavailable. Tap the actual door on the map or enter its coordinates. No previous location was reused."); } }
     finally { if (version === generation.current) setBusy(false); }
+  }
+  function logThisDoor() {
+    // A deliberately selected door takes priority over another GPS request.
+    if (pin || target) { generation.current++; setBusy(false); setOpen(true); }
+    else { void locate(); }
   }
   return <div className="fixed inset-0 z-40 flex flex-col gap-2 bg-white p-2" aria-label="Georgia field capture map">
     <header className="flex items-center justify-between gap-2"><div><strong>Georgia Field</strong><p className="text-xs">Regrid for reference · Pulsia for visits</p></div><Link href={`/my-zone?campaignId=${campaignId}&view=zones`} className="min-h-11 p-2 text-sm">My zones</Link><Link href="/calendar" className="min-h-11 p-2 text-sm">Calendar{unassigned.data?.count ? ` · ${unassigned.data.count} to assign` : " / Back"}</Link></header>
     {readiness.data?.writePaused && <p role="status" className="text-xs text-amber-900">{readiness.data.preflightAllowed ? "Supervised phone preflight is temporarily enabled for your account only. Normal capture remains paused. Confirm each save and upload before leaving." : "Setup only — field capture remains paused pending phone acceptance. No visits or recordings can be saved yet."}</p>}
     {session?.role === "manager" && <Link href="/pilot-setup" className="text-xs text-emerald-800 underline">Pilot accounts / campaign selection</Link>}
-    <Button onClick={locate} disabled={busy}>{busy ? "Locating…" : "Log This Door"}</Button>
+    <Button onClick={logThisDoor} disabled={busy || homes.isError}>{busy ? "Locating…" : "Log This Door"}</Button>
     <p role="status" className="text-xs">{message}</p>
     {homes.isError ? <p role="alert">Could not verify saved pins. Reconnect and reload before logging.</p> : <NeighborhoodDetailMap nb={neighborhood} homes={homes.data ?? []} campaignId={campaignId} centerLat={32.7} centerLng={-83.4} hull={null} zoneColor={null} expanded focusLocation={pin} onMapClick={(a,b) => select(a,b,"Manually selected pin")} onHomeClick={t => { generation.current++; setBusy(false); setPin(null); setTarget(t); setOpen(true); }} />}
     <details className="text-xs"><summary className="min-h-11 py-3">Enter a confirmed location manually</summary><div className="flex gap-2"><input aria-label="Door latitude" type="number" step="any" value={lat} onChange={e => setLat(e.target.value)} placeholder="Latitude" className="min-h-11 w-1/3 border"/><input aria-label="Door longitude" type="number" step="any" value={lng} onChange={e => setLng(e.target.value)} placeholder="Longitude" className="min-h-11 w-1/3 border"/><Button variant="outline" onClick={() => select(lat.trim() ? Number(lat) : NaN,lng.trim() ? Number(lng) : NaN,"Manually entered pin")}>Set pin</Button></div></details>
