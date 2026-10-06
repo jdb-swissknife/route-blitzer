@@ -3,6 +3,21 @@
 Run on the approved HRN host, not the operations/build host.
 """
 import argparse,pathlib,os,json,pwd,datetime,hashlib,subprocess
+
+def publish_window(target, data, app_gid):
+ """Publish root-controlled, app-readable metadata independently of umask."""
+ assert os.geteuid()==0
+ temp=target.with_suffix('.pending')
+ fd=os.open(temp,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+ with os.fdopen(fd,'w') as f:
+  json.dump(data,f);f.flush();os.fsync(f.fileno())
+  os.fchown(f.fileno(),0,app_gid)
+  os.fchmod(f.fileno(),0o640)
+ os.replace(temp,target)
+ st=target.stat()
+ assert st.st_uid==0 and st.st_gid==app_gid and st.st_mode&0o777==0o640
+ assert json.loads(target.read_text())==data
+
 p=argparse.ArgumentParser();p.add_argument('action',choices=['status','setup','preflight','close']);p.add_argument('--minutes',type=int);p.add_argument('--user-id',type=int,action='append',default=[]);a=p.parse_args()
 assert os.geteuid()==0
 C=pathlib.Path('/etc/pulsia-georgia');O=pathlib.Path('/opt/pulsia-georgia');S=pathlib.Path('/var/lib/pulsia-georgia')
@@ -23,10 +38,6 @@ elif a.action in paths:
   r=subprocess.run(['/usr/sbin/runuser','-u','pulsia-ga-app','--','/usr/bin/psql','-h',str(S/'socket'),'-p','25439','-U','ga_app','-d','pulsia_ga_pilot','-X','-qAt','-v','ON_ERROR_STOP=1','-c',sql],capture_output=True,text=True,check=True)
   members=json.loads(r.stdout);assert [m['id'] for m in members]==ids and all({'name':m['username'],'role':m['role']} in approval['roster'] for m in members),'Selected, accepted, approved accounts required'
   data['userIds']=ids
- target=paths[a.action];temp=target.with_suffix('.pending');assert not temp.exists()
- fd=os.open(temp,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o640)
- with os.fdopen(fd,'w') as f:json.dump(data,f);f.flush();os.fsync(f.fileno())
- os.chown(temp,0,pwd.getpwnam('pulsia-ga-app').pw_gid);os.replace(temp,target)
- assert json.loads(target.read_text())==data
+ publish_window(paths[a.action],data,pwd.getpwnam('pulsia-ga-app').pw_gid)
 result={'status':'PASS','observedAt':now.isoformat(),'writePaused':(C/'WRITE-PAUSED').exists(),'windows':{name:json.loads(f.read_text()) if f.exists() else None for name,f in paths.items()}}
 print(json.dumps(result))
