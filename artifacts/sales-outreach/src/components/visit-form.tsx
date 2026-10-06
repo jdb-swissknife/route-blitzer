@@ -467,7 +467,8 @@ export function VisitLogForm({
   const selectedCampaignId = campaignId ?? (queryCampaignId && /^\d+$/.test(queryCampaignId) ? Number(queryCampaignId) : undefined);
   const [outcome, setOutcome] = useState<string | null>(initialOutcome ?? null);
   const [address, setAddress] = useState(initialAddress);
-  const [doorConfirmed, setDoorConfirmed] = useState(false);
+  const hasSelectedDoorLocation = typeof initialLat === "number" && Number.isFinite(initialLat) && initialLat >= 30.3 && initialLat <= 35.1 &&
+    typeof initialLng === "number" && Number.isFinite(initialLng) && initialLng >= -85.7 && initialLng <= -80.7;
   const [contactFirstName, setContactFirstName] = useState("");
   const [contactLastName, setContactLastName] = useState("");
   const [contactPhone, setContactPhone] = useState("");
@@ -718,8 +719,8 @@ export function VisitLogForm({
 
   const handleSubmit = () => {
     if (conversationRecording || (pendingConversation && !recordingConsentConfirmed)) return;
-    if (fieldCapture && (!doorConfirmed || !Number.isFinite(initialLat) || !Number.isFinite(initialLng))) {
-      toast({ title: "Confirm the door pin and complete Georgia address first", variant: "destructive" });
+    if (fieldCapture && !hasSelectedDoorLocation) {
+      toast({ title: "Select a door pin in Georgia first", variant: "destructive" });
       return;
     }
     if (readOnly) {
@@ -762,7 +763,9 @@ export function VisitLogForm({
       heareEligible,
       latitude: initialLat,
       longitude: initialLng,
-      ...(fieldCapture ? { locationConfirmed: doorConfirmed, stateCode: "GA" } : {}),
+      // Selecting the door and pressing Log Visit confirms this location; no
+      // redundant address checkbox. Recording consent is a separate explicit action.
+      ...(fieldCapture ? { locationConfirmed: hasSelectedDoorLocation, stateCode: "GA" } : {}),
       homeId,
       nextActionDate: scheduledAt,
       notes: notes || undefined,
@@ -834,7 +837,7 @@ export function VisitLogForm({
     <div className="space-y-4">
       {/* Source label (GPS / tapped / manual) */}
       {handoffError && <p role="alert" className="rounded border border-amber-400 p-3 text-sm">{handoffError}</p>}
-      {fieldCapture && <label className="flex min-h-11 items-center gap-2 rounded border p-2 text-sm"><input type="checkbox" checked={doorConfirmed} onChange={e => setDoorConfirmed(e.target.checked)} />I confirm this is the actual door in Georgia and the address below includes street, city and ZIP. GPS is not parcel identity.</label>}
+
       {sourceLabel && (
         <div className="text-xs text-slate-400">{sourceLabel}</div>
       )}
@@ -880,7 +883,7 @@ export function VisitLogForm({
           <Label className="text-xs">Street Address</Label>
           <Input
             value={address}
-            onChange={(e) => { setAddress(e.target.value); setDoorConfirmed(false); }}
+            onChange={(e) => setAddress(e.target.value)}
             placeholder={fieldCapture ? "123 Main St, City, GA 30303" : "123 Main St"}
             className="mt-1"
           />

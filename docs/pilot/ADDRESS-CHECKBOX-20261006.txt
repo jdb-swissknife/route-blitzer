@@ -1,0 +1,26 @@
+Georgia address-confirmation checkbox removal — October 6, 2026
+
+John confirmed the selected-pin Log This Door fix works on his device, then
+requested removing the redundant checkbox at the top of the visit form.
+
+The checkbox and its state/reset handlers are removed. Selecting the actual door
+pin, entering its address and clicking Log Visit is the location-confirmation
+action. The existing API still receives locationConfirmed from valid selected
+Georgia coordinates when Save is clicked. No automatic location is invented.
+Blank addresses remain blocked by the client; incomplete addresses are still
+rejected by the unchanged server before saving. Server Georgia-bound envelope,
+full address format, role/campaign guards, retry and idempotency remain intact.
+
+The separate occupant recording-consent checkbox stays visible, unchecked by
+default, and required before recording. No auto-consent or provider activation.
+
+18 built-mobile-browser checks PASS, including absence of the address checkbox,
+recording consent preserved, recording disabled before consent, blank/incomplete
+address rejection, normal selected-pin save and persisted coordinates/reload.
+Capture/API and bootstrap suites PASS on fresh disposable DBs. Typecheck/build
+PASS with preexisting build warnings. No fake records or logins on real pilot.
+Evidence: /root/business/operations/pulsia-georgia/address-checkbox-20261006/.
+
+UI-only release based on ga-doorlog-dac7fb65ec22; backend and database unchanged.
+Keep continuous capture open with no timed cutoff; preserve accounts, campaign,
+recording/privacy guards and unrelated services. Refresh receives new UI.
