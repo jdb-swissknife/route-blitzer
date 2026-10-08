@@ -8,12 +8,14 @@ import { watchLocationBestFix } from "@/lib/geolocation";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/lib/use-session";
 import { useGeorgiaReadiness } from "./georgia-setup";
+import { useAppointmentAttention, appointmentAttentionBadge } from '@/hooks/use-calendar';
 import type { ParcelPrefill } from "../../../../lib/parcel-prefill";
 
 export function FieldCaptureMap({ campaignId, neighborhood }: { campaignId: number; neighborhood: Neighborhood }) {
   const { session } = useSession();
   const readiness = useGeorgiaReadiness(!!session?.pilotMode);
-  const unassigned = useQuery({ queryKey: ["unassigned-appointment-count"], queryFn: api.getUnassignedAppointmentCount, enabled: session?.role === "manager", refetchInterval: 15000 });
+  const attention = useAppointmentAttention(campaignId,session?.role === 'manager' ? 'team' : 'mine',!!session);
+  const calendarBadge = attention.isError ? 'Alerts unavailable' : appointmentAttentionBadge(attention.data,session?.role === 'manager');
   const homes = useQuery({ queryKey: ["homes", "capture", campaignId], queryFn: () => api.getHomes({ campaignId }), refetchInterval: 15000 });
   const [pin, setPin] = useState<{ lat: number; lng: number; label: string; key: number; accuracy?: number; mode: "gps" | "tap" } | null>(null);
   const [parcelOutlines, setParcelOutlines] = useState<ParcelPrefill[]>([]);
@@ -49,7 +51,7 @@ export function FieldCaptureMap({ campaignId, neighborhood }: { campaignId: numb
     else { void locate(); }
   }
   return <div className="fixed inset-0 z-40 flex flex-col gap-2 bg-white p-2" aria-label="Georgia field capture map">
-    <header className="flex items-center justify-between gap-2"><div><strong>Georgia Field</strong><p className="text-xs">Regrid for reference · Pulsia for visits</p></div><Link href={`/my-zone?campaignId=${campaignId}&view=zones`} className="min-h-11 p-2 text-sm">My zones</Link><Link href="/calendar" className="min-h-11 p-2 text-sm">Calendar{unassigned.data?.count ? ` · ${unassigned.data.count} to assign` : " / Back"}</Link></header>
+    <header className="flex items-center justify-between gap-2"><div><strong>Georgia Field</strong><p className="text-xs">Regrid for reference · Pulsia for visits</p></div><Link href={`/my-zone?campaignId=${campaignId}&view=zones`} className="min-h-11 p-2 text-sm">My zones</Link><Link href={`/calendar?campaignId=${campaignId}`} className={`min-h-11 p-2 text-sm ${attention.data?.overdue || attention.data?.late || attention.isError ? 'font-semibold text-rose-700' : ''}`}>Calendar{calendarBadge ? ` · ${calendarBadge}` : " / Back"}</Link></header>
     {readiness.data?.writePaused && <p role="status" className="text-xs text-amber-900">{readiness.data.preflightAllowed ? "Supervised phone preflight is temporarily enabled for your account only. Normal capture remains paused. Confirm each save and upload before leaving." : "Setup only — field capture remains paused pending phone acceptance. No visits or recordings can be saved yet."}</p>}
     {session?.role === "manager" && <Link href="/pilot-setup" className="text-xs text-emerald-800 underline">Pilot accounts / campaign selection</Link>}
     <Button onClick={logThisDoor} disabled={busy || homes.isError}>{busy ? "Locating…" : "Log This Door"}</Button>

@@ -62,6 +62,7 @@ import {
   useRemoveUnavailability,
 } from "@/hooks/use-calendar";
 import { useToast } from "@/hooks/use-toast";
+import { AppointmentAlerts } from '@/components/appointment-alerts';
 
 // Hours shown in the day timeline: 8 AM to 8 PM
 const START_HOUR = 8;
@@ -323,9 +324,10 @@ export default function CalendarPage() {
   const {
     appointments: assignmentQueue,
     refetch: refetchAssignmentQueue,
+    isError: alertsError,
   } = useAppointments({
     status: "scheduled",
-    scope: isManager ? "team" : "mine",
+    scope,
     campaignId,
     enabled: campaignContextReady,
   });
@@ -508,6 +510,7 @@ export default function CalendarPage() {
         </button>
       </div>
 
+      <AppointmentAlerts appointments={assignmentQueue} onOpen={setSelectedAppt} isError={alertsError} />
       {isManager && (
         <UnassignedAppointmentsPanel
           appointments={unassignedAppointments}
@@ -524,6 +527,7 @@ export default function CalendarPage() {
           variant="ghost"
           className="h-8 w-8 shrink-0 p-0"
           onClick={() => setWeekStart(addDays(weekStart, -7))}
+          aria-label="Previous week"
         >
           <ChevronLeft className="h-4 w-4" />
         </Button>
@@ -568,6 +572,7 @@ export default function CalendarPage() {
           variant="ghost"
           className="h-8 w-8 shrink-0 p-0"
           onClick={() => setWeekStart(addDays(weekStart, 7))}
+          aria-label="Next week"
         >
           <ChevronRight className="h-4 w-4" />
         </Button>
@@ -749,15 +754,17 @@ function AppointmentSlot({
   const time = format(parseISO(appt.scheduledAt), "h:mm a");
   const color = repColorFor(appt.closerUserId, managerIds);
   const isUnassigned = !appt.closerUserId;
+  const late = appt.attention?.state === 'overdue' || appt.attention?.state === 'late';
 
   return (
     <button
       onClick={onClick}
       className={`flex w-full items-center gap-2 rounded-md border-l-4 ${color.bg} ${color.border} px-2 py-1.5 text-left text-xs transition-opacity hover:opacity-90 ${
-        isUnassigned ? "ring-2 ring-amber-400 ring-offset-1" : ""
+        late ? "ring-2 ring-rose-600 ring-offset-1" : isUnassigned ? "ring-2 ring-amber-400 ring-offset-1" : ""
       }`}
     >
       <div className="shrink-0 font-semibold">{time}</div>
+      {late && <span className="rounded bg-rose-700 px-1 py-0.5 text-[10px] font-bold text-white">{appt.attention?.state === 'overdue' ? 'Overdue' : 'Late'}</span>}
       <div className="min-w-0 flex-1">
         <div className="truncate font-medium">
           {closerDisplay(appt)} → {homeownerLast(appt.contactName)}
@@ -1049,6 +1056,7 @@ function AppointmentDetail({
                 <Badge className={STATUS_STYLES[appt.status] ?? STATUS_STYLES.scheduled}>
                   {STATUS_LABELS[appt.status] ?? appt.status}
                 </Badge>
+                {appt.attention && appt.attention.state !== 'upcoming' && <Badge className="bg-rose-100 text-rose-800">{appt.attention.label}</Badge>}
               </div>
 
               {/* Outcome result banner (shows after a successful outcome submit) */}

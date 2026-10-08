@@ -889,6 +889,7 @@ export type AppointmentStatus =
 export type CloserOutcome = "closed_won" | "lost" | "rescheduled";
 
 export interface Appointment {
+  attention?: import('../../../../lib/appointment-attention').AppointmentAttention | null;
   id: number;
   homeVisitId: number | null;
   homeId: number | null;
@@ -1535,6 +1536,12 @@ export const api = {
   /** S68: count of scheduled appointments with no closer — manager nav flag. */
   getUnassignedAppointmentCount: () =>
     fetchAPI<{ count: number }>("/appointments/unassigned-count"),
+  getAppointmentAttentionCount: (params?: {scope?: 'mine' | 'team'; campaignId?: number}) => {
+    const q = new URLSearchParams();
+    if (params?.scope) q.set('scope',params.scope);
+    if (params?.campaignId) q.set('campaignId',String(params.campaignId));
+    return fetchAPI<ReturnType<typeof import('../../../../lib/appointment-attention').appointmentAttentionCounts>>('/appointments/attention-count?'+q);
+  },
 
   createAppointment: (data: {
     homeVisitId: number;
