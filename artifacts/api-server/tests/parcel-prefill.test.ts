@@ -70,16 +70,44 @@ test('Lookup point empty ->30m buffer, locality and cache without auto-confirmin
   const second=await service.lookup(center,{mode:'gps',accuracy:40,allowChatham:false});assert.equal(second.candidates[0].cached,true);assert.equal(second.ambiguous,true);assert.equal(pointCalls,1);assert.equal(bufferCalls,1);
   assert.equal('confirmedAt' in second.candidates[0],false);
 });
-test('Map tap always buffer queries; another door sharing a cell does not reuse confirmed address', async () => {
-  let calls=0;const p={countyId:'fulton_ga' as const,lookup:async()=>{throw Error('Point not allowed');},nearby:async()=>{calls++;return{status:'ok' as const,candidates:[fixture()]};}};
+test('Roof taps query the exact point first; another tap sharing a cell is independently resolved', async () => {
+  let calls=0;const p={countyId:'fulton_ga' as const,lookup:async()=>{calls++;return{status:'ok' as const,candidates:[fixture()]};},nearby:async()=>{throw Error('Do not expand a point hit');}};
   const service=new ParcelLookupService(cache(),{fulton_ga:p,chatham_ga:p as any},locality,()=> 'fulton_ga');
   await service.lookup(center,{mode:'tap',allowChatham:false});await service.lookup({...center,lon:center.lon+0.000001},{mode:'tap',allowChatham:false});assert.equal(calls,2);
+});
+test('Roof tap selects the unique containing lot despite nearby homes and unrelated poor GPS', () => {
+  const home=fixture(),neighbor=fixture('neighbor',{...center,lon:center.lon+0.0001});
+  const result=rankCandidates([neighbor,home],center,80,'tap');
+  assert.equal(result.ambiguous,false);assert.equal(result.candidates.length,1);assert.equal(result.candidates[0].parcelId,home.parcelId);assert.equal(result.candidates[0].confidence,'inside');
+  assert.equal(rankCandidates([neighbor,home],center,80,'gps').ambiguous,true);
+});
+test('Shared edges and overlapping parcels still require a choice for taps', () => {
+  const overlapping=rankCandidates([fixture('a'),fixture('b')],center,undefined,'tap');
+  assert.equal(overlapping.ambiguous,true);assert.equal(overlapping.candidates.length,2);
+  const a=fixture('a',{...center,lon:center.lon-0.00005}),b=fixture('b',{...center,lon:center.lon+0.00005});
+  assert.equal(rankCandidates([a,b],center,undefined,'tap').ambiguous,true);
+});
+test('A street tap with equally near parcels stays ambiguous, not an inferred faced house', () => {
+  const a=fixture('a',{...center,lon:center.lon-0.0001}),b=fixture('b',{...center,lon:center.lon+0.0001});
+  const result=rankCandidates([a,b],center,undefined,'tap');assert.equal(result.ambiguous,true);assert.ok(result.candidates.every(p=>p.distanceM>0));
+});
+test('Point-miss roof tap falls back to30m, chooses unique containing parcel and repeats from cache', async () => {
+  let pointCalls=0,bufferCalls=0;const p={countyId:'fulton_ga' as const,lookup:async()=>{pointCalls++;return{status:'empty' as const,candidates:[]};},nearby:async()=>{bufferCalls++;return{status:'ok' as const,candidates:[fixture(),fixture('neighbor',{...center,lon:center.lon+0.0001})]};}};
+  const service=new ParcelLookupService(cache(),{fulton_ga:p,chatham_ga:p as any},locality,()=> 'fulton_ga');
+  for(let i=0;i<2;i++){const r=await service.lookup(center,{mode:'tap',accuracy:80,allowChatham:false});assert.equal(r.ambiguous,false);assert.equal(r.candidates.length,1);assert.equal('confirmedAt' in r.candidates[0],false);if(i)assert.equal(r.candidates[0].cached,true);}
+  assert.equal(pointCalls,1);assert.equal(bufferCalls,1);
 });
 test('Unsupported and Chatham non-testers never call either parcel service', async () => {
   const p={countyId:'fulton_ga' as const,lookup:async()=>{throw Error('Must not query');},nearby:async()=>{throw Error('Must not query');}};
   const s=new ParcelLookupService(cache(),{fulton_ga:p,chatham_ga:p as any},locality,()=>undefined);
   assert.equal((await s.lookup(center,{mode:'gps',allowChatham:true})).status,'unsupported');
   const ch=new ParcelLookupService(cache(),{fulton_ga:p,chatham_ga:p as any},locality,()=> 'chatham_ga');assert.equal((await ch.lookup(center,{mode:'gps',allowChatham:false})).status,'unsupported');
+});
+test('Cached-only roof tap during provider outage still requires explicit candidate choice', async () => {
+  const c=cache();await c.put(fixture());
+  const p={countyId:'fulton_ga' as const,lookup:async()=>{throw Error('503');},nearby:async()=>{throw Error('503');}};
+  const s=new ParcelLookupService(c,{fulton_ga:p,chatham_ga:p as any},locality,()=> 'fulton_ga');
+  const r=await s.lookup(center,{mode:'tap',allowChatham:false});assert.equal(r.ambiguous,true);assert.equal(r.candidates[0].cached,true);assert.match(r.reason!,/Explicit choice required/);
 });
 test('4s shared budget includes transient retry; blocked endpoint cannot block manual entry', async () => {
   let calls=0;const p={countyId:'fulton_ga' as const,lookup:async()=>{calls++;throw Error('503');},nearby:async()=>{throw Error('No');}};

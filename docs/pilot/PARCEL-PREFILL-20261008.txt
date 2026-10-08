@@ -28,8 +28,14 @@ Implementation
   county polygons (GEOID 13121, 13051), not city names. Boundary provenance and
   content digest: docs/pilot/PARCEL-COUNTY-BOUNDARIES.json.
   One server lookup per settled door GPS or map tap; point intersects then 30m
-  buffer when empty, map taps always buffer; rank by polygon distance, not
-  centroid. Accuracy >25m or top-two distances <=10m opens address-only choice.
+  buffer only when empty for both GPS and map taps; rank by polygon distance,
+  not centroid. A deliberate tap inside one parcel goes straight to its confirm
+  card and one outline, not a neighbor list. Multiple containing parcels/shared
+  boundaries still require choice; street taps with near ties remain ambiguous.
+  GPS accuracy >25m or top-two distances <=10m retains address-only choice.
+  Map taps do not inherit unrelated device GPS uncertainty. These are county
+  land parcels, not building/roof footprints; shared buildings need address/unit
+  review. Explicit confirmation is still required; no silent automatic save.
   Explicit confirmation or complete manual address is required. Numberless/
   zero-number county records also require explicit rep house-number review.
   Owner records are NOT copied to contact names or team-shared map pin owners.

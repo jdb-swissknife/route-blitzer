@@ -74,6 +74,10 @@ try{
  mode='fulton';await page.evaluate(()=>{const m=document.querySelector('.maplibregl-map').__rbMap;m.jumpTo({center:[-84.3701,33.7701]});});
  const mapBox=await page.locator('.maplibregl-map').boundingBox();await page.mouse.click(mapBox.x+mapBox.width/2,mapBox.y+mapBox.height/2);
  await page.getByLabel('Parcel confirm card',{exact:true}).waitFor();check('Map tap reruns selection and opens confirm card',lookupCalls>=3);
+ check('Precise roof tap goes straight to one card without address chooser',await page.getByText('Ambiguous location — choose the actual house, not just the parcel under GPS.',{exact:true}).count()===0&&await page.getByLabel('Parcel confirm card',{exact:true}).count()===1);
+ let roofOutlineData=null;for(let i=0;i<150;i++){roofOutlineData=await page.evaluate(async()=>{const s=document.querySelector('.maplibregl-map')?.__rbMap?.getSource('pilot-parcel-outlines');return s?await s.getData():null;});if(roofOutlineData?.features?.length===1)break;await page.waitForTimeout(100);}
+ check('Precise tap highlights one parcel rather than a neighborhood group',roofOutlineData?.features?.length===1&&roofOutlineData.features.every(f=>!('ownerRaw' in f.properties)));
+ const beforeRoofWrites=visitWrites;await page.getByRole('button',{name:'Not Home',exact:true}).click();await page.getByRole('button',{name:'Log Visit',exact:true}).click();await page.getByText('Confirm the parcel or enter the address manually first',{exact:true}).waitFor();check('Fast roof selection still cannot save an unconfirmed address',visitWrites===beforeRoofWrites);
  await reset('entity');await manualPin('33.78','-84.38');await page.getByText('Entity: ask for the resident',{exact:true}).waitFor();check('LLC hides greeting field',await page.getByLabel('Rep-confirmed greeting name').count()===0);
  await reset('chatham');await manualPin('32.0809','-81.0912');await page.getByLabel('Parcel confirm card',{exact:true}).waitFor();
  check('Chatham uses separate situs city/state/ZIP',await page.getByLabel('Complete property address for confirmation').inputValue()==='123 ISOLATED PARCEL ST, TYBEE ISLAND, GA 31328');

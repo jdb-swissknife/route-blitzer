@@ -27,13 +27,22 @@ export interface ParcelCache {
   nearby(countyId: CountyId, point: Point): Promise<ParcelPrefill[]>;
   put(p: ParcelPrefill): Promise<void>;
 }
-export function rankCandidates(candidates: ParcelPrefill[], point: Point, accuracy?: number): ParcelResult {
+export function rankCandidates(candidates: ParcelPrefill[], point: Point, accuracy?: number, mode: 'gps' | 'tap' = 'gps'): ParcelResult {
   const unique = new Map(candidates.map(p => [parcelKey(p), p]));
   const ranked: ParcelPrefill[] = [...unique.values()].flatMap(p => {
     const distanceM = p.geometry ? distanceToPolygon(point, p.geometry) : Infinity;
     return distanceM <= 30 ? [{ ...p, distanceM, confidence: distanceM === 0 ? 'inside' as const : 'snapped' as const }] : [];
   }).sort((a, b) => a.distanceM - b.distanceM);
-  const ambiguous = accuracy !== undefined && accuracy > 25 || ranked.length > 1 && ranked[1].distanceM - ranked[0].distanceM <= 10;
+  // A deliberate map tap is not a GPS estimate. A unique containing parcel
+  // wins even in a dense block; neighboring lots do not require another choice.
+  // Inclusive shared edges/overlapping parcels still require explicit choice.
+  const containing = ranked.filter(p => p.distanceM === 0);
+  if (mode === 'tap' && containing.length) {
+    const ambiguous = containing.length > 1;
+    if (ambiguous) for (const p of containing) p.confidence = 'ambiguous';
+    return { status: 'ok', candidates: containing, ambiguous, countyId: containing[0].countyId };
+  }
+  const ambiguous = mode === 'gps' && accuracy !== undefined && accuracy > 25 || ranked.length > 1 && ranked[1].distanceM - ranked[0].distanceM <= 10;
   if (ambiguous) for (const p of ranked) p.confidence = 'ambiguous';
   return { status: ranked.length ? 'ok' : 'empty', candidates: ranked, ambiguous, countyId: ranked[0]?.countyId };
 }
@@ -83,7 +92,7 @@ export class ParcelLookupService {
       // Reuse only an exact point response; another door in the same cell may
       // have additional candidates that the original 30m buffer did not include.
       if (!options.refresh && memo && Date.now() - memo.at < 60000 && memo.point.lat === point.lat && memo.point.lon === point.lon && memo.candidates.every(p => cacheFresh(p))) {
-        return done(rankCandidates(memo.candidates.map(p => ({ ...p, cached: true })), point, options.accuracy));
+        return done(rankCandidates(memo.candidates.map(p => ({ ...p, cached: true })), point, options.accuracy, options.mode));
       }
       stale = await timed(this.cache.nearby(countyId, point));
       // Persistence cache is usable for point-in-polygon only if unambiguous
@@ -96,8 +105,10 @@ export class ParcelLookupService {
         try { return await timed(run()); }
         catch (e) { if (signal.aborted || retried) throw e; retried = true; return await timed(run()); }
       };
-      if (options.mode === 'gps') r = await call(false);
-      if (options.mode === 'tap' || r.status === 'empty') r = await call(true);
+      // Both GPS and taps start with an exact point query. Only a miss needs
+      // the bounded 30m fallback; never expand a precise roof tap by default.
+      r = await call(false);
+      if (r.status === 'empty') r = await call(true);
       if (r.status === 'unavailable') throw new Error('Parcel provider unavailable');
       if (r.status !== 'ok') return done(r);
       const observedYear = countyId === 'fulton_ga' ? Math.max(0, ...r.candidates.map(p => p.taxYear ?? 0)) : 0;
@@ -114,7 +125,7 @@ export class ParcelLookupService {
       // Locality may be missing or incomplete; manual correction remains valid.
       // Query once at the selected parcel's polygon vertex (NOT owner's mailing
       // location and not the rep's potentially street-side/neighbor position).
-      candidates = rankCandidates(candidates, point, options.accuracy).candidates;
+      candidates = rankCandidates(candidates, point, options.accuracy, options.mode).candidates;
       if (candidates.some(p => !p.city || !p.zip)) {
         const locs = new Map<string, { city?: string; state?: string; zip?: string }>();
         await Promise.all(candidates.slice(0, 1).map(async p => {
@@ -134,7 +145,7 @@ export class ParcelLookupService {
       await timed(Promise.all(candidates.map(p => this.cache.put(p))));
       if (this.candidatesCache.size >= 1000) this.candidatesCache.delete(this.candidatesCache.keys().next().value!);
       this.candidatesCache.set(cell, { at: Date.now(), point: { ...point }, candidates });
-      return done(rankCandidates(candidates, point, options.accuracy));
+      return done(rankCandidates(candidates, point, options.accuracy, options.mode));
     } catch (error) {
       const failure = error as { code?: string; name?: string; cause?: {code?: string} };
       const rawCode = failure?.cause?.code ?? failure?.code ?? failure?.name ?? 'unavailable';

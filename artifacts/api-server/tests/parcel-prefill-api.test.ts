@@ -7,15 +7,17 @@ test('Parcel pilot API/DB: confirmed persistence, edited-owner taint, private di
   const url = new URL(process.env.DATABASE_URL ?? '');assert.equal(url.pathname,'/pulsia_ga_disposable');assert.match(url.searchParams.get('host') ?? '',/^\/tmp\/pulsia-ga-/);
   process.env.PULSIA_GEORGIA_PILOT='true';process.env.PULSIA_PARCEL_PREFILL='true';process.env.PULSIA_PARCEL_CHATHAM_PILOT='true';
   process.env.PULSIA_PILOT_ORIGIN='https://pulsia-georgia.trustmvs.com';
-  const realFetch = globalThis.fetch;let upstreamCalls=0,blocked=false;
+  const realFetch = globalThis.fetch;let upstreamCalls=0,blocked=false,dense=false;const queryDistances:(string|null)[]=[];
   globalThis.fetch = async (input:any,init?:RequestInit) => {
     const u = new URL(String(input));
     if (u.host === 'gismaps.fultoncountyga.gov' || u.host === 'pub.sagis.org') {
-      upstreamCalls++; if(blocked) return new Response('{}',{status:503});
+      upstreamCalls++;queryDistances.push(u.searchParams.get('distance')); if(blocked) return new Response('{}',{status:503});
       const [lon,lat] = u.searchParams.get('geometry')!.split(',').map(Number);
       const isFulton = u.host === 'gismaps.fultoncountyga.gov';
       const attrs = isFulton ? {ParcelID:' SAME 001 ',TaxYear:2026,Address:'123 ISOLATED PARCEL ST',AddrNumber:'123',Owner:'SMITH JOHN & MARY*',LUCode:'100',ClassCode:'R',LivUnits:1} : {PIN:' SAME 001 ',Owner:'SOUTH P',Owner2:'OINT* ',PropAddress_Full:'151 ISOLATED PARCEL DR',PropAddress_Num:'151',PropAddress_City:'TYBEE ISLAND',PropAddress_State:'GA',PropAddress_Zip:'31328',Date_Updated:Date.UTC(2026,8,20),Sale_Price:0,YearBuilt:null};
-      return Response.json({features:[{attributes:attrs,geometry:{rings:[[[lon-.00004,lat-.00004],[lon+.00004,lat-.00004],[lon+.00004,lat+.00004],[lon-.00004,lat+.00004],[lon-.00004,lat-.00004]]]}}]});
+      const feature={attributes:attrs,geometry:{rings:[[[lon-.00004,lat-.00004],[lon+.00004,lat-.00004],[lon+.00004,lat+.00004],[lon-.00004,lat+.00004],[lon-.00004,lat-.00004]]]}};
+      const neighbor={attributes:{...attrs,ParcelID:' DENSE NEIGHBOR '},geometry:{rings:feature.geometry.rings.map(ring=>ring.map(([x,y])=>[x+.00009,y]))}};
+      return Response.json({features:[feature,...(dense?[neighbor]:[])]});
     }
     if (u.host === 'nominatim.openstreetmap.org') return Response.json({address:{city:'Atlanta',state:'Georgia',postcode:'30303'}});
     return realFetch(input,init);
@@ -42,6 +44,13 @@ test('Parcel pilot API/DB: confirmed persistence, edited-owner taint, private di
     check('Fulton property locality completes address',candidate.completeAddress==='123 ISOLATED PARCEL ST, Atlanta, GA 30303');
     check('Fulton original owner and literal ID retained',candidate.ownerRaw==='SMITH JOHN & MARY*'&&candidate.parcelId===' SAME 001 '&&candidate.ownerDisplay==='John & Mary Smith');
     const calls=upstreamCalls,second=await request(lookupPath,'GET',login.cookie);check('Second lookup uses candidate cache',second.body.candidates[0].cached&&upstreamCalls===calls);
+    dense=true;
+    const tapPath=lookupPath.replace('mode=gps','mode=tap').replace('accuracy=10','accuracy=80');
+    const tap=await request(tapPath+'&refresh=true','GET',login.cookie);
+    check('Dense roof tap opens one inside candidate despite nearby lot and poor GPS',tap.status===200&&tap.body.status==='ok'&&!tap.body.ambiguous&&tap.body.candidates.length===1&&tap.body.candidates[0].parcelId===candidate.parcelId&&tap.body.candidates[0].confidence==='inside');
+    check('Successful roof tap does not request a30m expansion',queryDistances.at(-1)===null);
+    const tapRepeat=await request(tapPath,'GET',login.cookie);check('Cached roof tap remains one unconfirmed restricted candidate',!tapRepeat.body.ambiguous&&tapRepeat.body.candidates.length===1&&tapRepeat.body.candidates[0].cached&&tapRepeat.body.candidates[0].restrictions.noAdvertisingMail&&!('confirmedAt' in tapRepeat.body.candidates[0]));
+    dense=false;
     const door={campaignId,neighborhoodId,outcome:'not_home',latitude:33.75,longitude:-84.39,locationConfirmed:true,stateCode:'GA',streetAddress:candidate.completeAddress,clientRequestId:randomUUID(),parcelSelection:{confirmationToken:candidate.confirmationToken,confirmed:true,ownerDisplay:'Rep edited owner',ownerGreeting:''}};
     check('Unconfirmed source selection blocked',(await request('/visits','POST',login.cookie,{...door,parcelSelection:{...door.parcelSelection,confirmed:false}})).status===400);
     check('Tampered source token blocked',(await request('/visits','POST',login.cookie,{...door,parcelSelection:{...door.parcelSelection,confirmationToken:candidate.confirmationToken+'x'}})).status===400);
