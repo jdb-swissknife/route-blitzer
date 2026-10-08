@@ -20,7 +20,8 @@ async function manualPin(lat='33.76',lng='-84.38'){
  if(!await details.evaluate(e=>e.open))await page.getByText('Enter a confirmed location manually',{exact:true}).click();
  await page.getByLabel('Door latitude',{exact:true}).fill(lat);await page.getByLabel('Door longitude',{exact:true}).fill(lng);
  await page.getByRole('button',{name:'Set pin',exact:true}).click();
- await page.getByRole('button',{name:'Confirm this door pin · enter address',exact:true}).waitFor();
+ if(stage==='baseline')await page.getByRole('button',{name:'Confirm this door pin · enter address',exact:true}).waitFor();
+ else await page.getByText(/Manually entered pin\. Check the actual door and address/).waitFor();
 }
 try{
  await page.goto(access.ownerInviteUrl);await page.getByLabel('New password',{exact:true}).fill(access.password);await page.getByLabel('Confirm password',{exact:true}).fill(access.password);await page.getByRole('button',{name:'Create account',exact:true}).click();
@@ -41,6 +42,7 @@ try{
  }else{
   await page.getByRole('button',{name:'Not Home',exact:true}).waitFor();
   check('Selected pin opens visit form using Log This Door with GPS denied',true);
+  check('Redundant map confirm-door button is absent with a selected pin',await page.getByRole('button',{name:'Confirm this door pin · enter address',exact:true}).count()===0);
   check('No replacement GPS request for selected pin',await page.evaluate(()=>window.__geoCalls)===before);
   check('Redundant address confirmation checkbox removed',await page.getByRole('checkbox',{name:/I confirm this is the actual door/}).count()===0);
   const consent=page.getByRole('checkbox',{name:'Occupant explicitly consented to this recording',exact:true});
@@ -64,8 +66,11 @@ try{
   await page.evaluate(()=>window.__geoMode='good');await page.getByRole('button',{name:'Log This Door',exact:true}).click();await page.getByRole('button',{name:'Not Home',exact:true}).waitFor();
   check('Fresh accurate GPS opens visit form directly',await page.getByText(/GPS ±10 m/).count()>0);
   await page.getByLabel('Close visit form',{exact:true}).click();
-  check('Closing and reopening keeps selected GPS pin',await page.getByRole('button',{name:'Confirm this door pin · enter address',exact:true}).count()===1);
-  await page.getByRole('button',{name:'Confirm this door pin · enter address',exact:true}).click();await page.getByRole('button',{name:'Not Home',exact:true}).waitFor();await page.getByLabel('Close visit form',{exact:true}).click();
+  const gpsCalls=await page.evaluate(()=>window.__geoCalls);
+  check('No second map-confirm button after closing GPS form',await page.getByRole('button',{name:'Confirm this door pin · enter address',exact:true}).count()===0);
+  await page.getByRole('button',{name:'Log This Door',exact:true}).click();await page.getByRole('button',{name:'Not Home',exact:true}).waitFor();
+  check('Log This Door reopens the selected GPS pin without another GPS request',await page.evaluate(()=>window.__geoCalls)===gpsCalls&&await page.getByText(/GPS ±10 m/).count()>0);
+  await page.getByLabel('Close visit form',{exact:true}).click();
   await page.reload();await page.getByLabel('Georgia field capture map').waitFor();await page.evaluate(()=>window.__geoMode='broad');await page.getByRole('button',{name:'Log This Door',exact:true}).click();await page.getByText(/GPS is too broad/).waitFor();
   check('Poor GPS still cannot open form or select door',await page.getByRole('button',{name:'Not Home',exact:true}).count()===0&&await page.getByRole('button',{name:'Confirm this door pin · enter address',exact:true}).count()===0);
   await page.evaluate(()=>window.__geoMode='outside');await page.getByRole('button',{name:'Log This Door',exact:true}).click();await page.getByText(/Choose a location in Georgia/).waitFor();
@@ -78,6 +83,10 @@ try{
   // Map tap now opens the parcel confirmation form immediately (no second GPS or button tap).
   await page.getByRole('button',{name:'Not Home',exact:true}).waitFor();
   check('Actual map-tapped pin opens visit form despite GPS denial',true);
+  check('Map tap needs no separate door-confirm button',await page.getByRole('button',{name:'Confirm this door pin · enter address',exact:true}).count()===0);
+  const mapGpsCalls=await page.evaluate(()=>window.__geoCalls);await page.getByLabel('Close visit form',{exact:true}).click();
+  await page.getByRole('button',{name:'Log This Door',exact:true}).click();await page.getByRole('button',{name:'Not Home',exact:true}).waitFor();
+  check('Cancelled map-tap form reopens without GPS or a confirm-door press',await page.evaluate(()=>window.__geoCalls)===mapGpsCalls&&await page.getByText(/Manually selected pin/).count()>0);
   check('Viewport fits phone',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  }
  check('No browser exceptions',errors.length===0);await page.screenshot({path:out+'/door-log.png'});
