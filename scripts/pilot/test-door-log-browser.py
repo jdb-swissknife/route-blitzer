@@ -8,6 +8,8 @@ root=pathlib.Path(tempfile.mkdtemp(prefix='pulsia-ga-doorlog-',dir='/tmp'));pg='
 socket=root/'socket';socket.mkdir();os.chown(socket,user.pw_uid,user.pw_gid)
 env=os.environ|{'NODE_ENV':'test','LOG_LEVEL':'silent','DATABASE_URL':f'postgresql://postgres@localhost/pulsia_ga_disposable?host={socket}&port=25439','SESSION_SECRET':'disposable-doorlog-session-not-live','PULSIA_GEORGIA_PILOT':'true','PULSIA_PILOT_ORIGIN':'https://pulsia-georgia.trustmvs.com','PULSIA_PILOT_UPLOAD_DIR':str(root/'uploads'),'PULSIA_PILOT_WRITE_PAUSE_FILE':str(root/'WRITE-PAUSED'),'GEORGIA_EVIDENCE_DIR':str(E),'HOST':'127.0.0.1','PORT':'18449','DOORLOG_TEST_STAGE':sys.argv[1]}
 started=False;server=None
+if os.environ.get('GEORGIA_PARCEL_BROWSER') == 'true':
+ env.update({'PULSIA_PARCEL_PREFILL':'true','PULSIA_PARCEL_CHATHAM_PILOT':'true','PULSIA_PARCEL_CHATHAM_TESTER_IDS':'1'})
 try:
  with (E/'database.log').open('w') as log:
   subprocess.run(['/usr/sbin/runuser','-u','postgres','--',pg+'/initdb','-D',str(root/'data'),'--auth=trust','--no-locale'],stdout=log,stderr=log,check=True)
@@ -27,7 +29,8 @@ try:
    except Exception:
     assert server.poll() is None and time.monotonic()<deadline,'Disposable service not ready'
     time.sleep(.2)
-  subprocess.run(['node',str(D/'test-door-log-browser.mjs')],env=env,cwd=R,check=True,timeout=180)
+  script='test-parcel-browser.mjs' if os.environ.get('GEORGIA_PARCEL_BROWSER') == 'true' else 'test-door-log-browser.mjs'
+  subprocess.run(['node',str(D/script)],env=env,cwd=R,check=True,timeout=240)
  print((E/'RESULT.json').read_text())
 finally:
  if server:server.terminate();server.wait(timeout=15)

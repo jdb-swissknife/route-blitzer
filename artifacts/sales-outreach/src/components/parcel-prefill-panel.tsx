@@ -1,0 +1,100 @@
+import { useEffect, useRef, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import type { ParcelPrefill, ParcelResult, ParcelSelection } from '../../../../lib/parcel-prefill';
+import { hasCompleteAddress, parcelKey } from '../../../../lib/parcel-prefill';
+export type { ParcelSelection } from '../../../../lib/parcel-prefill';
+export function ParcelPrefillPanel({ lat, lon, accuracy, mode, campaignId, onConfirm, onBlocked, onOutlines, onNotThisHouse, manualEntry }: {
+  lat: number; lon: number; accuracy?: number; mode: 'gps' | 'tap'; campaignId: number;
+  onConfirm: (selection: ParcelSelection, address?: string) => void; onBlocked: (blocked: boolean) => void;
+  onOutlines?: (candidates: ParcelPrefill[]) => void; onNotThisHouse?: () => void; manualEntry: boolean;
+}) {
+  const [result, setResult] = useState<ParcelResult | null>(null), [candidate, setCandidate] = useState<ParcelPrefill | null>(null);
+  const [busy, setBusy] = useState(true), [manual, setManual] = useState(false), [confirmed, setConfirmed] = useState(false);
+  const [complete, setComplete] = useState(''), [owner, setOwner] = useState(''), [greeting, setGreeting] = useState('');
+  const [notice, setNotice] = useState(''), [attempt, setAttempt] = useState(0);
+  const [houseNumberConfirmed, setHouseNumberConfirmed] = useState(false);
+  const missingCountyNumber = !!candidate && (!candidate.addressNumber || /^0+$/.test(candidate.addressNumber));
+  const canConfirm = hasCompleteAddress(complete) && (!missingCountyNumber || houseNumberConfirmed);
+  const selection = (display = owner, name = greeting): ParcelSelection => ({ confirmationToken: candidate!.confirmationToken!, confirmed: true,
+    ownerDisplay: display, ownerGreeting: candidate!.isEntity ? '' : name, ...(missingCountyNumber && houseNumberConfirmed ? {houseNumberConfirmed: true as const} : {}) });
+  const mounted = useRef(true), untouched = useRef(true), timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const callbacks = useRef({ onConfirm, onBlocked, onOutlines }); callbacks.current = { onConfirm, onBlocked, onOutlines };
+  const typed = useRef(manualEntry); typed.current = manualEntry;
+  function choose(p: ParcelPrefill) { setCandidate(p); setComplete(p.completeAddress); setOwner(p.ownerDisplay); setGreeting(''); setHouseNumberConfirmed(false); setConfirmed(false); setManual(false); callbacks.current.onBlocked(true); }
+  useEffect(() => {
+    mounted.current = true; let ctrl = new AbortController(); let retry: ReturnType<typeof setTimeout> | undefined; let active = true;
+    untouched.current = true; setBusy(true); setCandidate(null); setConfirmed(false);
+    callbacks.current.onBlocked(false);
+    const run = async (background: boolean) => {
+      if (!active) return;
+      if (background) ctrl = new AbortController();
+      const budget = setTimeout(() => ctrl.abort(), 4300);
+      try {
+        const params = new URLSearchParams({ lat: String(lat), lon: String(lon), mode, campaignId: String(campaignId), ...(accuracy === undefined ? {} : { accuracy: String(accuracy) }), ...(attempt ? { refresh: 'true' } : {}) });
+        const response = await fetch('/api/parcel-prefill/lookup?' + params, { credentials: 'include', signal: ctrl.signal });
+        const data = await response.json() as ParcelResult;
+        if (!active || ctrl.signal.aborted) return;
+        setResult(data); callbacks.current.onOutlines?.(data.candidates ?? []);
+        if (data.status === 'ok' && data.candidates.length) {
+          // Late retry never overwrites what the rep typed. Offer instead.
+          if (!background && !typed.current && untouched.current && !data.ambiguous) choose(data.candidates[0]);
+          else if (background) setNotice('County data is available. Choose Fill from county data to review; nothing you typed was overwritten.');
+        } else {
+          setNotice(data.status === 'unsupported' ? 'No parcel data for this location or pilot access. Enter the address manually.' : 'No parcel data, enter the address');
+          if (!background && data.status !== 'unsupported') retry = setTimeout(() => { void run(true); }, 1000);
+        }
+      } catch {
+        if (active) {
+          setNotice('No parcel data, enter the address');
+          if (!background) retry = setTimeout(() => { void run(true); }, 1000);
+        }
+      }
+      finally { clearTimeout(budget); if (active) setBusy(false); }
+    };
+    // A settled GPS fix arrives from the caller. One request per door; explicit
+    // map taps are distinct selections, not a continuous GPS subscription.
+    timer.current = setTimeout(() => { void run(false); }, 150);
+    return () => { active = false; mounted.current = false; ctrl.abort(); clearTimeout(timer.current!); if (retry) clearTimeout(retry); };
+  }, [lat, lon, accuracy, mode, campaignId, attempt]);
+  useEffect(() => { if (manualEntry && !confirmed) { untouched.current = false; setManual(true); callbacks.current.onBlocked(false); } }, [manualEntry, confirmed]);
+  function confirm() {
+    if (!candidate?.confirmationToken || !canConfirm) return;
+    setConfirmed(true); callbacks.current.onBlocked(false);
+    callbacks.current.onConfirm(selection(), complete);
+  }
+  function editOwner(value: string) {
+    setOwner(value);
+    if (confirmed && candidate?.confirmationToken) callbacks.current.onConfirm(selection(value));
+  }
+  async function wrongOwner() {
+    if (!candidate?.confirmationToken) return;
+    const r = await fetch('/api/parcel-prefill/report-wrong-owner', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmationToken: candidate.confirmationToken, lat, lon, campaignId }) });
+    if (r.ok) { setNotice('Cached owner invalidated. Original provenance on saved visits is unchanged.'); setAttempt(a => a + 1); }
+    else setNotice('Could not invalidate cached owner. You can edit the owner label manually.');
+  }
+  return <section className="rounded border border-slate-200 p-3 space-y-2" aria-label="County parcel pre-fill">
+    {busy && <p role="status" className="text-xs">Looking up county parcel… You can enter the address manually now.</p>}
+    {notice && <p role="status" className="text-xs">{notice}</p>}
+    {!confirmed && (!candidate || manual) && result?.status === 'ok' && <div>
+      <p className="text-sm">{result.ambiguous ? 'Ambiguous location — choose the actual house, not just the parcel under GPS.' : 'Fill from county data'}</p>
+      {result.candidates.map(p => <Button className="my-1 w-full whitespace-normal h-auto min-h-11" variant="outline" key={parcelKey(p)} onClick={() => choose(p)}>{p.completeAddress || 'Numberless parcel — manual address needed'}</Button>)}
+    </div>}
+    {candidate && (!manual || confirmed) && <div className="space-y-2" aria-label="Parcel confirm card">
+      <p className="text-xs">{candidate.countyId === 'fulton_ga' ? 'Fulton County · fulton_arcgis' : 'Chatham County · chatham_sagis · capabilities-testing pilot only'}</p>
+      <p className="text-xs">{candidate.taxYear ? `Tax year ${candidate.taxYear}` : `County update ${candidate.sourceUpdatedAt ?? 'unknown'}`} · Fetched {candidate.fetchedAt}{candidate.cached ? ' · cached' : ''}{candidate.stale ? ' · stale — verify carefully' : ''}</p>
+      <label className="block text-xs">Complete property address for confirmation<Input aria-label="Complete property address for confirmation" value={complete} onChange={e => { setComplete(e.target.value); setHouseNumberConfirmed(false); if (confirmed) { setConfirmed(false); callbacks.current.onBlocked(true); } }} /></label>
+      {missingCountyNumber && <label className="flex items-center gap-2 text-xs min-h-11"><input type="checkbox" checked={houseNumberConfirmed} onChange={e => setHouseNumberConfirmed(e.target.checked)} />I checked the house number at this door</label>}
+      <label className="block text-xs">Owner of record<Input aria-label="Owner of record" value={owner} onChange={e => editOwner(e.target.value)} /></label>
+      {candidate.ownerAmbiguous && <p className="text-xs">Name order/continuation uncertain — review the source lines, do not infer a spouse.</p>}
+      <details className="text-xs"><summary className="min-h-9">Original owner source lines</summary><p>Owner raw: {candidate.ownerRaw}</p>{candidate.owner2Raw && <p>Owner2 raw (continuation, not necessarily a person): {candidate.owner2Raw}</p>}</details>
+      {candidate.isEntity ? <p className="text-xs">Entity: ask for the resident</p> : <label className="block text-xs">Greeting name (only if you explicitly confirm it)<Input aria-label="Rep-confirmed greeting name" value={greeting} onChange={e => { setGreeting(e.target.value); if (confirmed) callbacks.current.onConfirm(selection(owner, e.target.value)); }} /></label>}
+      {candidate.badges.map(b => <p className="text-xs" key={b}>{b}</p>)}
+      <p className="text-xs">Owner of record is not the person at the door. Enter the resident contact separately. No advertising mail or owner-data distribution.</p>
+      {!hasCompleteAddress(complete) && <p className="text-xs text-amber-800">Enter the house number, city, GA and ZIP. County street-only data cannot be saved as a complete home address.</p>}
+      {!confirmed ? <div className="flex gap-2"><Button onClick={confirm} disabled={!canConfirm}>Confirm</Button><Button variant="outline" onClick={() => { setManual(true); untouched.current = false; callbacks.current.onBlocked(true); onNotThisHouse?.(); }}>Not this house</Button></div> : <p role="status" className="text-xs">Parcel confirmed. Your edits retain the original owner and no-advertising-mail restriction.</p>}
+      <Button variant="outline" onClick={() => { void wrongOwner(); }}>Report wrong owner</Button>
+    </div>}
+    {!confirmed && <Button variant="outline" onClick={() => { setManual(true); untouched.current = false; callbacks.current.onBlocked(false); }}>Enter everything manually</Button>}
+  </section>;
+}

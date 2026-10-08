@@ -1,5 +1,7 @@
 import { Router, type IRouter, type Request } from "express";
 import { captureCampaign, confirmedGeorgiaDoor } from "../lib/field-capture";
+import { confirmParcelSelection } from "../lib/parcel-confirmation";
+import type { SavedParcelPrefill } from "../../../../lib/parcel-prefill";
 import { and, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
@@ -140,6 +142,7 @@ router.get("/visits", async (req, res): Promise<void> => {
       repUserId: homeVisitsTable.repUserId,
       streetAddress: homeVisitsTable.streetAddress,
       visitedAt: homeVisitsTable.visitedAt,
+      noAdvertisingMail: homeVisitsTable.noAdvertisingMail,
       outcome: homeVisitsTable.outcome,
       contactName: homeVisitsTable.contactName,
       contactPhone: homeVisitsTable.contactPhone,
@@ -533,6 +536,16 @@ router.post("/visits", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Confirm the Georgia door pin and complete address before saving" });
     return;
   }
+  let parcelPrefill: SavedParcelPrefill | null = null;
+  try {
+    if (req.body.parcelSelection != null && (!captureDoor || isReturnVisit)) throw new Error("Parcel pre-fill requires an authorized Georgia door visit");
+    parcelPrefill = confirmParcelSelection(req.body.parcelSelection, {
+      userId: req.userId!, teamId: req.teamId!, campaignId: requestedCampaignId!,
+      point: { lat: req.body.latitude, lon: req.body.longitude },
+    }, String(req.body.streetAddress ?? ""));
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Invalid parcel confirmation" }); return;
+  }
   if (!isReturnVisit && !captureDoor) {
     const access = await ensureNeighborhoodAccess(neighborhoodId, req.userId, req.userRole);
     if (!access.allowed) {
@@ -630,6 +643,10 @@ router.post("/visits", async (req, res): Promise<void> => {
     res.status(400).json({ error: "A street address is required to log this visit" });
     return;
   }
+  // Units remain separate doors. Namespace literal parcel IDs with county and
+  // provider so equal PINs never collapse across counties or source layers.
+  const parcelIdentity = parcelPrefill ? JSON.stringify([parcelPrefill.countyId, parcelPrefill.source, parcelPrefill.parcelId,
+    streetAddress.match(/(?:\b(?:APT|UNIT|SUITE)\s*|#\s*)([A-Z0-9-]+)/i)?.[1]?.toUpperCase() ?? ""]) : null;
 
   // Authorization and current home/campaign/zone checks above still apply to
   // retries. A completed booking must return its saved ID before the protected
@@ -663,7 +680,7 @@ router.post("/visits", async (req, res): Promise<void> => {
           ? eq(homesTable.id, selectedHome.id)
           : and(
               eq(homesTable.neighborhoodId, neighborhoodId),
-              eq(homesTable.normalizedAddress, normalizeAddress(streetAddress)),
+              parcelIdentity ? eq(homesTable.parcelIdentity, parcelIdentity) : eq(homesTable.normalizedAddress, normalizeAddress(streetAddress)),
             ),
       )
       .limit(1);
@@ -709,6 +726,7 @@ router.post("/visits", async (req, res): Promise<void> => {
       }
     }
     // Serialize creation by confirmed address, including across devices.
+    if (parcelIdentity) await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${neighborhoodId}:parcel:${parcelIdentity}`}, 0))`);
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${neighborhoodId}:${workflow.normalizedAddress}`}, 0))`);
     const [existingHome] = await tx
       .select()
@@ -720,7 +738,7 @@ router.post("/visits", async (req, res): Promise<void> => {
             ? eq(homesTable.id, returnAppointment.homeId)
             : and(
                 eq(homesTable.neighborhoodId, neighborhoodId),
-                eq(homesTable.normalizedAddress, workflow.normalizedAddress),
+                parcelIdentity ? or(eq(homesTable.parcelIdentity, parcelIdentity), and(isNull(homesTable.parcelIdentity), eq(homesTable.normalizedAddress, workflow.normalizedAddress))) : eq(homesTable.normalizedAddress, workflow.normalizedAddress),
               ),
       )
       .limit(1);
@@ -747,6 +765,7 @@ router.post("/visits", async (req, res): Promise<void> => {
     const homeValues = {
       neighborhoodId,
       blitzCampaignId: attributedCampaignId ?? existingHome?.blitzCampaignId ?? null,
+      parcelIdentity: parcelIdentity ?? existingHome?.parcelIdentity ?? null,
       displayAddress: selectedHome?.displayAddress ?? (isReturnVisit ? existingHome?.displayAddress ?? streetAddress : streetAddress),
       normalizedAddress: selectedHome?.normalizedAddress ?? (isReturnVisit ? existingHome?.normalizedAddress ?? workflow.normalizedAddress : workflow.normalizedAddress),
       latitude: finalLat,
@@ -803,6 +822,8 @@ router.post("/visits", async (req, res): Promise<void> => {
         blitzCampaignId: attributedCampaignId,
         clientRequestId: retryKey,
         repUserId: req.userId ?? null,
+        parcelPrefill,
+        noAdvertisingMail: parcelPrefill !== null,
         repName: repName,
         streetAddress,
         visitedAt,

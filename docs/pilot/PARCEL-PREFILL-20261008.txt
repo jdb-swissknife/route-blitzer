@@ -1,0 +1,105 @@
+Pulsia Field — Fulton + Chatham parcel pre-fill pilot
+Implementation / rollout record, 2026-10-08
+
+Scope
+  Dedicated Georgia real-data pilot only, pulsia-georgia.trustmvs.com.
+  No standing staging or HRN production service/DB changes.
+  No Field connector activation, mailing-list feature, county mirror, street
+  prefetch, county-owner bulk export, or owner mailing-address collection.
+
+Legal/purpose gate
+  Chatham is capabilities-testing only. John's Oct 8 report of prior county/
+  SAGIS permission (provided owners are not used for advertising mail) is the
+  pilot basis. It is not written authorization and not a legal determination.
+  The live layer still states INTERNAL GOVERNMENT USE ONLY / DO NOT DISTRIBUTE.
+  Before full launch, retain legal advice and written confirmation of permitted
+  purpose, storage, display, exports and commercial use; resolve the conflict.
+  Do not remove the pilot gate on the strength of this implementation or tests.
+
+Runtime controls (dedicated pilot environment.json)
+  PULSIA_GEORGIA_PILOT=true         required; pre-fill cannot run outside pilot
+  PULSIA_PARCEL_PREFILL=true        Fulton pre-fill enabled
+  PULSIA_PARCEL_CHATHAM_PILOT=true  capabilities-testing gate
+  PULSIA_PARCEL_CHATHAM_TESTER_IDS  explicit authenticated pilot user IDs only
+  No source configuration or flag changes to other profiles/services.
+
+Implementation
+  County adapters hide provider field names; county routing uses Census 2020
+  county polygons (GEOID 13121, 13051), not city names. Boundary provenance and
+  content digest: docs/pilot/PARCEL-COUNTY-BOUNDARIES.json.
+  One server lookup per settled door GPS or map tap; point intersects then 30m
+  buffer when empty, map taps always buffer; rank by polygon distance, not
+  centroid. Accuracy >25m or top-two distances <=10m opens address-only choice.
+  Explicit confirmation or complete manual address is required. Numberless/
+  zero-number county records also require explicit rep house-number review.
+  Owner records are NOT copied to contact names or team-shared map pin owners.
+  Names/split Owner2 preserve raw values; no gender/honorific/spouse inference;
+  greeting is empty unless explicitly entered by the rep. Entity has no greeting.
+  Chatham situs city/state/ZIP, real Date_Updated, optional validated sale dates;
+  zero/null enrichment remains unknown, not a fabricated price/year/date.
+  Only property locality is reverse-geocoded for Fulton, with public geocoder
+  1 request/sec cap and manual completion if unavailable. No mailing fallback.
+  Only the top-ranked candidate receives locality lookup per door budget. Rep
+  can supply missing city/ZIP or tap another parcel to make it the top candidate.
+  Four-second server budget includes cache, point/buffer and one transient
+  retry. Manual entry is always available; one late UI retry offers county data
+  without overwriting typed values. Stale fallback is timestamped and ambiguous.
+  Literal county/source/parcel ID namespaces cache, signed provenance, home
+  dedupe and unit identity. Polygon candidates are cached, not confirmed doors.
+  Persisted cache TTL: Fulton30d, Chatham7d. January rechecks without invented
+  tax year; actually observed newer Fulton TaxYear invalidates older caches.
+  Report wrong owner clears scoped cache and in-memory candidate lists; saved
+  original visit provenance remains immutable.
+  HMAC one-hour confirmation bound to user/team/campaign/observation point
+  protects county raw data and county/source identity from client forgery.
+  Saved edits keep original fields, confirmation actor/time and noAdvertisingMail.
+  DB CHECK constraints enforce restricted records. Bulk lists carry the
+  restriction without owner data; individual provenance display is authorized.
+  Mailer/label export purposes are rejected even after owner edits. Sync returns
+  identity/restriction metadata only; existing connector remains disabled in pilot.
+  Observed/tapped GPS coordinates are retained, not relabeled as verified roof
+  coordinates. Actual door/owner correctness still requires rep confirmation.
+
+Migration and rollback
+  scripts/migrations/2026-10-08-parcel-prefill.sql is additive and transactional.
+  Adds parcel_cache, homes.parcel_identity and visit provenance/restriction
+  columns plus indexes/checks; no backfill, deletion or existing-row rewrite.
+  Repeated application tested on the prior schema and saved synthetic visits.
+  Deploy as ga_owner, grant new cache table CRUD only to ga_app; app role stays
+  DDL-denied and isolated from other databases. Never drizzle-push the live DB.
+  Pause pilot writes briefly, stop only pulsia-georgia-field, preserve original
+  row digests, apply migration, switch immutable release, restart and verify.
+  Rollback switches previous release and flags atomically; retain additive
+  schema and restrictive snapshots. Do not drop cache/provenance to roll back.
+
+Verified execution and evidence
+  Full TypeScript checks and pilot API/frontend production builds pass.
+  Parser/geometry/cache/confirmation tests and isolated API/DB checks pass.
+  Built mobile browser tests use explicitly synthetic signed county responses,
+  real disposable API/DB, emulated GPS and real map click listeners. They are
+  not physical field tests or county-authorized legal review.
+  Prior Georgia GPS/manual, recording-consent, save/reload and isolation suites
+  remain passing. Migration run twice preserves all prior row counts/digests.
+  Four actual on-demand county probes returned data. Metrics and property-data
+  completeness only were persisted, not raw county owners. Two probes per
+  county are diagnostic p50/p95 observations, not representative field SLAs.
+  Evidence: /root/business/operations/pulsia-georgia/prefill-20261008/
+
+Field/full-launch work still outstanding
+  Physical rep confirmation of correct home on both county phone routes,
+  sidewalk/neighbor/unit cases, source-owner disagreement and actual mobile
+  GPS/network p50/p95 monitoring. Do not mark PF-002 closed from emulator tests.
+  The earlier 25-parcel-per-county raw test samples were not supplied. Tests
+  cover specified strings and execute the parser on fresh on-demand county
+  values without redistributing them, but do not claim all original50 samples.
+  Written Chatham authorization/legal review remains a full-launch gate.
+
+Reproduction
+  pnpm run typecheck
+  PULSIA_BUILD_PILOT=true pnpm --filter @workspace/api-server build
+  pnpm --filter @workspace/sales-outreach build
+  pnpm --filter @workspace/api-server exec tsx --test tests/parcel-prefill.test.ts tests/parcel-prefill-cache-edge.test.ts
+  GEORGIA_EVIDENCE_DIR=<private-absolute-path> python3 scripts/pilot/test-parcel-regression.py
+  PULSIA_PARCEL_BASELINE_REPO=<prior-checkout> GEORGIA_EVIDENCE_DIR=<private-path> python3 scripts/pilot/test-parcel-migration.py
+  GEORGIA_PARCEL_BROWSER=true GEORGIA_DOORLOG_EVIDENCE=<private-path> python3 scripts/pilot/test-door-log-browser.py parcel
+  GEORGIA_DOORLOG_EVIDENCE=<private-path> python3 scripts/pilot/test-door-log-browser.py regression

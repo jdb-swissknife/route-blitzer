@@ -8,13 +8,15 @@ import { watchLocationBestFix } from "@/lib/geolocation";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/lib/use-session";
 import { useGeorgiaReadiness } from "./georgia-setup";
+import type { ParcelPrefill } from "../../../../lib/parcel-prefill";
 
 export function FieldCaptureMap({ campaignId, neighborhood }: { campaignId: number; neighborhood: Neighborhood }) {
   const { session } = useSession();
   const readiness = useGeorgiaReadiness(!!session?.pilotMode);
   const unassigned = useQuery({ queryKey: ["unassigned-appointment-count"], queryFn: api.getUnassignedAppointmentCount, enabled: session?.role === "manager", refetchInterval: 15000 });
   const homes = useQuery({ queryKey: ["homes", "capture", campaignId], queryFn: () => api.getHomes({ campaignId }), refetchInterval: 15000 });
-  const [pin, setPin] = useState<{ lat: number; lng: number; label: string; key: number } | null>(null);
+  const [pin, setPin] = useState<{ lat: number; lng: number; label: string; key: number; accuracy?: number; mode: "gps" | "tap" } | null>(null);
+  const [parcelOutlines, setParcelOutlines] = useState<ParcelPrefill[]>([]);
   const [target, setTarget] = useState<HomeTarget | null>(null);
   const [message, setMessage] = useState("Tap the actual door on the map, then Log This Door. With no pin selected, Log This Door uses GPS. The starting map center is not your location.");
   const [busy, setBusy] = useState(false);
@@ -23,10 +25,10 @@ export function FieldCaptureMap({ campaignId, neighborhood }: { campaignId: numb
   const [lng, setLng] = useState("");
   const generation = useRef(0);
   useEffect(() => { const prior = document.body.style.overflow; document.body.style.overflow = "hidden"; return () => { document.body.style.overflow = prior; generation.current++; }; }, []);
-  function select(latitude: number, longitude: number, label: string) {
+  function select(latitude: number, longitude: number, label: string, accuracy?: number) {
     generation.current++; setBusy(false); setTarget(null); setOpen(false); setPin(null);
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < 30.3 || latitude > 35.1 || longitude < -85.7 || longitude > -80.7) { setMessage("Choose a location in Georgia. No door was selected."); return false; }
-    setPin({ lat: latitude, lng: longitude, label, key: Date.now() });
+    setPin({ lat: latitude, lng: longitude, label, key: Date.now(), accuracy, mode: accuracy === undefined ? "tap" : "gps" });
     setMessage(`${label}. Tap Log This Door to enter the visit. Confirm the actual door, not just where you are standing. Tap the map to correct it.`);
     return true;
   }
@@ -35,7 +37,7 @@ export function FieldCaptureMap({ campaignId, neighborhood }: { campaignId: numb
     try {
       const fix = await watchLocationBestFix();
       if (version !== generation.current) return;
-      const selected = select(fix.latitude, fix.longitude, `GPS ±${Math.round(fix.accuracy)} m`);
+      const selected = select(fix.latitude, fix.longitude, `GPS ±${Math.round(fix.accuracy)} m`, fix.accuracy);
       if (fix.accuracy > 50) { setPin(null); setMessage(`GPS is too broad (±${Math.round(fix.accuracy)} m). Tap the actual door on the map or enter confirmed coordinates; no door selected.`); }
       else if (selected) { setOpen(true); }
     } catch { if (version === generation.current) { setPin(null); setMessage("GPS denied or unavailable. Tap the actual door on the map or enter its coordinates. No previous location was reused."); } }
@@ -52,12 +54,12 @@ export function FieldCaptureMap({ campaignId, neighborhood }: { campaignId: numb
     {session?.role === "manager" && <Link href="/pilot-setup" className="text-xs text-emerald-800 underline">Pilot accounts / campaign selection</Link>}
     <Button onClick={logThisDoor} disabled={busy || homes.isError}>{busy ? "Locating…" : "Log This Door"}</Button>
     <p role="status" className="text-xs">{message}</p>
-    {homes.isError ? <p role="alert">Could not verify saved pins. Reconnect and reload before logging.</p> : <NeighborhoodDetailMap nb={neighborhood} homes={homes.data ?? []} campaignId={campaignId} centerLat={32.7} centerLng={-83.4} hull={null} zoneColor={null} expanded focusLocation={pin} onMapClick={(a,b) => select(a,b,"Manually selected pin")} onHomeClick={t => { generation.current++; setBusy(false); setPin(null); setTarget(t); setOpen(true); }} />}
+    {homes.isError ? <p role="alert">Could not verify saved pins. Reconnect and reload before logging.</p> : <NeighborhoodDetailMap nb={neighborhood} homes={homes.data ?? []} campaignId={campaignId} centerLat={32.7} centerLng={-83.4} hull={null} zoneColor={null} expanded focusLocation={pin} parcelOutlines={parcelOutlines} onMapClick={(a,b) => { if (select(a,b,"Manually selected pin")) setOpen(true); }} onHomeClick={t => { generation.current++; setBusy(false); setPin(null); setTarget(t); setOpen(true); }} />}
     <details className="text-xs"><summary className="min-h-11 py-3">Enter a confirmed location manually</summary><div className="flex gap-2"><input aria-label="Door latitude" type="number" step="any" value={lat} onChange={e => setLat(e.target.value)} placeholder="Latitude" className="min-h-11 w-1/3 border"/><input aria-label="Door longitude" type="number" step="any" value={lng} onChange={e => setLng(e.target.value)} placeholder="Longitude" className="min-h-11 w-1/3 border"/><Button variant="outline" onClick={() => select(lat.trim() ? Number(lat) : NaN,lng.trim() ? Number(lng) : NaN,"Manually entered pin")}>Set pin</Button></div></details>
     {pin && <Button disabled={homes.isError} onClick={() => setOpen(true)}>Confirm this door pin · enter address</Button>}
     <p className="text-xs">{homes.data?.length ?? 0} saved homes · Team-shared status pins. No offline saving or automatic customer messages.</p>
     <VisitSheet open={open && !!(pin || target)} onClose={() => setOpen(false)} title={target ? "Review Door" : "Confirm Door and Log Visit"}>
-      {(pin || target) && <VisitLogForm key={target ? `home-${target.homeId}` : `${pin!.lat}:${pin!.lng}`} neighborhoodId={neighborhood.id} campaignId={campaignId} homeId={target?.homeId} initialAddress={target?.displayAddress ?? ""} initialLat={target?.latitude ?? pin?.lat} initialLng={target?.longitude ?? pin?.lng} fieldCapture sourceLabel={target ? "Existing confirmed door" : pin!.label} readOnly={target?.currentStatus === "booked" && session?.role !== "manager"} onDone={() => { setOpen(false); setPin(null); setTarget(null); }} />}
+      {(pin || target) && <VisitLogForm key={target ? `home-${target.homeId}` : `${pin!.lat}:${pin!.lng}`} neighborhoodId={neighborhood.id} campaignId={campaignId} homeId={target?.homeId} initialAddress={target?.displayAddress ?? ""} initialLat={target?.latitude ?? pin?.lat} initialLng={target?.longitude ?? pin?.lng} fieldCapture parcelAccuracy={pin?.accuracy} parcelMode={pin?.mode ?? "tap"} onParcelOutlines={setParcelOutlines} onNotThisHouse={() => { setOpen(false); setMessage("Parcel outlines are shown. Tap the actual house to run a new 30 m parcel selection."); }} sourceLabel={target ? "Existing confirmed door" : pin!.label} readOnly={target?.currentStatus === "booked" && session?.role !== "manager"} onDone={() => { setOpen(false); setPin(null); setTarget(null); setParcelOutlines([]); }} />}
     </VisitSheet>
   </div>;
 }

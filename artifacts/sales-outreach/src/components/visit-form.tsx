@@ -1,5 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { wallClockToIso } from "@/lib/appointment-time";
+import { ParcelPrefillPanel, type ParcelSelection } from "./parcel-prefill-panel";
+import type { ParcelPrefill } from "../../../../lib/parcel-prefill";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearch } from "wouter";
 import { api, type VisitMedia, type VisitProductInterestInput } from "@/lib/api";
@@ -449,6 +451,10 @@ export function VisitLogForm({
   initialOutcome,
   readOnly = false,
   fieldCapture = false,
+  parcelAccuracy,
+  parcelMode = "tap",
+  onParcelOutlines,
+  onNotThisHouse,
 }: {
   neighborhoodId: number;
   homeId?: number;
@@ -461,12 +467,19 @@ export function VisitLogForm({
   initialOutcome?: (typeof OUTCOMES)[number]["key"];
   readOnly?: boolean;
   fieldCapture?: boolean;
+  parcelAccuracy?: number;
+  parcelMode?: "gps" | "tap";
+  onParcelOutlines?: (candidates: ParcelPrefill[]) => void;
+  onNotThisHouse?: () => void;
 }) {
   const search = useSearch();
   const queryCampaignId = new URLSearchParams(search).get("campaignId");
   const selectedCampaignId = campaignId ?? (queryCampaignId && /^\d+$/.test(queryCampaignId) ? Number(queryCampaignId) : undefined);
   const [outcome, setOutcome] = useState<string | null>(initialOutcome ?? null);
   const [address, setAddress] = useState(initialAddress);
+  const [parcelSelection, setParcelSelection] = useState<ParcelSelection | null>(null);
+  const [parcelBlocked, setParcelBlocked] = useState(false);
+  const [manualParcelEntry, setManualParcelEntry] = useState(false);
   const hasSelectedDoorLocation = typeof initialLat === "number" && Number.isFinite(initialLat) && initialLat >= 30.3 && initialLat <= 35.1 &&
     typeof initialLng === "number" && Number.isFinite(initialLng) && initialLng >= -85.7 && initialLng <= -80.7;
   const [contactFirstName, setContactFirstName] = useState("");
@@ -719,6 +732,7 @@ export function VisitLogForm({
 
   const handleSubmit = () => {
     if (conversationRecording || (pendingConversation && !recordingConsentConfirmed)) return;
+    if (parcelBlocked) { toast({ title: "Confirm the parcel or enter the address manually first", variant: "destructive" }); return; }
     if (fieldCapture && !hasSelectedDoorLocation) {
       toast({ title: "Select a door pin in Georgia first", variant: "destructive" });
       return;
@@ -746,6 +760,7 @@ export function VisitLogForm({
       outcome,
       clientRequestId: clientRequestIdRef.current,
       streetAddress: address.trim(),
+      ...(parcelSelection ? { parcelSelection } : {}),
       contactName: [contactFirstName.trim(), contactLastName.trim()].filter(Boolean).join(" ") || undefined,
       contactPhone: normalizePhone(contactPhone) || undefined,
       productContext,
@@ -841,6 +856,11 @@ export function VisitLogForm({
       {sourceLabel && (
         <div className="text-xs text-slate-400">{sourceLabel}</div>
       )}
+      {fieldCapture && hasSelectedDoorLocation && selectedCampaignId && !readOnly && <ParcelPrefillPanel
+        lat={initialLat!} lon={initialLng!} accuracy={parcelAccuracy} mode={parcelMode} campaignId={selectedCampaignId}
+        manualEntry={manualParcelEntry} onBlocked={setParcelBlocked} onOutlines={onParcelOutlines} onNotThisHouse={onNotThisHouse}
+        onConfirm={(selection, confirmedAddress) => { setParcelSelection(selection); if (confirmedAddress !== undefined) setAddress(confirmedAddress); }}
+      />}
       {readOnly && (
         <div role="status" className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
           This home is already booked. You can review the existing information, but setter status changes are locked.
@@ -883,7 +903,7 @@ export function VisitLogForm({
           <Label className="text-xs">Street Address</Label>
           <Input
             value={address}
-            onChange={(e) => setAddress(e.target.value)}
+            onChange={(e) => { setAddress(e.target.value); setManualParcelEntry(true); }}
             placeholder={fieldCapture ? "123 Main St, City, GA 30303" : "123 Main St"}
             className="mt-1"
           />
@@ -892,7 +912,7 @@ export function VisitLogForm({
 
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <Label className="text-xs">Homeowner First Name</Label>
+          <Label className="text-xs">{fieldCapture ? "Resident contact first name (entered at door)" : "Homeowner First Name"}</Label>
           <Input
             value={contactFirstName}
             onChange={(e) => setContactFirstName(e.target.value)}
@@ -902,7 +922,7 @@ export function VisitLogForm({
           />
         </div>
         <div>
-          <Label className="text-xs">Homeowner Last Name</Label>
+          <Label className="text-xs">{fieldCapture ? "Resident contact last name (entered at door)" : "Homeowner Last Name"}</Label>
           <Input
             value={contactLastName}
             onChange={(e) => setContactLastName(e.target.value)}

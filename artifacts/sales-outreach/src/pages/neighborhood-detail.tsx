@@ -31,6 +31,7 @@ import {
   Maximize2,
 } from "lucide-react";
 import maplibregl from "maplibre-gl";
+import type { ParcelPrefill } from "../../../../lib/parcel-prefill";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 function browserSupportsWebGL(): boolean {
@@ -84,6 +85,7 @@ export function NeighborhoodDetailMap({
   userLocation,
   liveUserLocation,
   focusLocation,
+  parcelOutlines,
 }: {
   centerLng: number;
   centerLat: number;
@@ -101,6 +103,7 @@ export function NeighborhoodDetailMap({
   userLocation?: { lat: number; lng: number; accuracy: number | null };
   liveUserLocation?: { lat: number; lng: number; accuracy: number } | null;
   focusLocation?: { lat: number; lng: number; label: string; key: number } | null;
+  parcelOutlines?: ParcelPrefill[];
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   // Finding the user is independent of selecting/logging a door. No GPS request
@@ -832,6 +835,24 @@ export function NeighborhoodDetailMap({
       focusMarkerRef.current = null;
     };
   }, [centerLat, centerLng, nb, homes, hull, zoneColor, zoneTint, campaignId, onMapClick, onHomeClick, basemap]);
+
+  useEffect(() => {
+    const map = mapRef.current; if (!map || !parcelOutlines) return;
+    const apply = () => {
+      const data: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: parcelOutlines.flatMap(p => p.geometry ? [{
+        type: "Feature" as const, properties: { address: p.completeAddress, countyId: p.countyId, source: p.source },
+        geometry: { type: "MultiLineString" as const, coordinates: p.geometry.rings },
+      }] : []) };
+      const existing = map.getSource("pilot-parcel-outlines") as maplibregl.GeoJSONSource | undefined;
+      if (existing) existing.setData(data);
+      else {
+        map.addSource("pilot-parcel-outlines", { type: "geojson", data });
+        map.addLayer({ id: "pilot-parcel-outlines", source: "pilot-parcel-outlines", type: "line", paint: { "line-color": "#f59e0b", "line-width": 3 } });
+      }
+    };
+    if (map.isStyleLoaded()) apply(); else map.once("load", apply);
+    return () => { map.off("load", apply); };
+  }, [parcelOutlines, basemap, centerLat, centerLng, nb, homes, hull, zoneColor, zoneTint, campaignId, onMapClick, onHomeClick]);
   // NOTE: userLocation is intentionally NOT a dependency of map init. The
   // parent passes `userLocation ?? liveLocation`, and liveLocation changes
   // identity on every GPS fix — depending on it here recreated the whole map

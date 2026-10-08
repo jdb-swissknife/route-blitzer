@@ -3,6 +3,7 @@ export * from "./route-plans";
 export * from "./homes";
 export * from "./home-status-overrides";
 export * from "./home-visits";
+export * from "./parcel-cache";
 export * from "./home-visit-products";
 export * from "./home-tasks";
 export * from "./notes";

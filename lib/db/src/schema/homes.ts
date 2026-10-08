@@ -1,6 +1,7 @@
 import { pgTable, text, serial, timestamp, integer, real, boolean, jsonb, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
+import { sql } from "drizzle-orm";
 import { neighborhoodsTable } from "./neighborhoods";
 import { blitzCampaignsTable } from "./blitz-campaigns";
 import { usersTable } from "./users";
@@ -12,6 +13,8 @@ export const homesTable = pgTable(
     neighborhoodId: integer("neighborhood_id").notNull().references(() => neighborhoodsTable.id, { onDelete: "cascade" }),
     blitzCampaignId: integer("blitz_campaign_id").references(() => blitzCampaignsTable.id, { onDelete: "set null" }),
     parcelId: text("parcel_id"),
+    /** Restricted pilot identity only: no county owner on team-shared pins. */
+    parcelIdentity: text("parcel_identity"),
     parcelBoundary: jsonb("parcel_boundary").$type<number[][][] | null>(),
     buildingBoundary: jsonb("building_boundary").$type<{
       type: "Polygon" | "MultiPolygon";
@@ -62,6 +65,7 @@ export const homesTable = pgTable(
   },
   (t) => [
     uniqueIndex("homes_neighborhood_normalized_address_uq").on(t.neighborhoodId, t.normalizedAddress),
+    uniqueIndex("homes_pilot_parcel_identity_uq").on(t.neighborhoodId, t.parcelIdentity).where(sql`${t.parcelIdentity} IS NOT NULL`),
     index("homes_status_booked_idx").on(t.currentStatus, t.bookedForAt),
     index("homes_neighborhood_status_idx").on(t.neighborhoodId, t.currentStatus),
   ],

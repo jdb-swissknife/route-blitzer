@@ -75,7 +75,8 @@ try{
   // Exercise the actual map click listener, not just manual coordinate fields.
   await page.waitForFunction(()=>Boolean(document.querySelector('.maplibregl-map')?.__rbMap));
   await page.evaluate(()=>{const m=document.querySelector('.maplibregl-map').__rbMap;const lngLat={lat:33.77,lng:-84.37};m.fire('click',{lngLat,point:m.project([lngLat.lng,lngLat.lat])});});
-  await page.getByText(/Manually selected pin/).waitFor();await page.getByRole('button',{name:'Log This Door',exact:true}).click();await page.getByRole('button',{name:'Not Home',exact:true}).waitFor();
+  // Map tap now opens the parcel confirmation form immediately (no second GPS or button tap).
+  await page.getByRole('button',{name:'Not Home',exact:true}).waitFor();
   check('Actual map-tapped pin opens visit form despite GPS denial',true);
   check('Viewport fits phone',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  }
