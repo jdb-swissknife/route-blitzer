@@ -243,6 +243,8 @@ export interface HomeVisit {
   visitedAt: string;
   outcome: string;
   contactName: string | null;
+  contactNameRestricted?: boolean;
+  noAdvertisingMail?: boolean;
   contactPhone: string | null;
   hvacAge: string | null;
   hvacBrand: string | null;

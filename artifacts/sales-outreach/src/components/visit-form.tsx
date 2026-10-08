@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect } from "react";
 import { wallClockToIso } from "@/lib/appointment-time";
 import { ParcelPrefillPanel, type ParcelSelection } from "./parcel-prefill-panel";
-import type { ParcelPrefill } from "../../../../lib/parcel-prefill";
+import type { ParcelPrefill, OwnerContactChoice } from "../../../../lib/parcel-prefill";
+import { restoreOwnerContactChoice } from "../../../../lib/parcel-owner-draft";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearch } from "wouter";
 import { api, type VisitMedia, type VisitProductInterestInput } from "@/lib/api";
@@ -478,6 +479,7 @@ export function VisitLogForm({
   const [outcome, setOutcome] = useState<string | null>(initialOutcome ?? null);
   const [address, setAddress] = useState(initialAddress);
   const [parcelSelection, setParcelSelection] = useState<ParcelSelection | null>(null);
+  const [ownerContactChoice, setOwnerContactChoice] = useState<OwnerContactChoice | null>(null);
   const [parcelBlocked, setParcelBlocked] = useState(false);
   const [manualParcelEntry, setManualParcelEntry] = useState(false);
   const hasSelectedDoorLocation = typeof initialLat === "number" && Number.isFinite(initialLat) && initialLat >= 30.3 && initialLat <= 35.1 &&
@@ -555,8 +557,14 @@ export function VisitLogForm({
         if (typeof draft.clientRequestId === "string") clientRequestIdRef.current = draft.clientRequestId;
         if (typeof draft.outcome === "string") setOutcome(draft.outcome);
         if (!initialAddress && typeof draft.address === "string") setAddress(draft.address);
-        if (typeof draft.contactFirstName === "string") setContactFirstName(draft.contactFirstName);
-        if (typeof draft.contactLastName === "string") setContactLastName(draft.contactLastName);
+        const derived = draft.contactNameParcelDerived === true || draft.ownerContactChoice != null;
+        const choice = derived && draft.noAdvertisingMail === true ? restoreOwnerContactChoice(draft.ownerContactChoice) : null;
+        if (!derived || choice) {
+          if (typeof draft.contactFirstName === "string") setContactFirstName(draft.contactFirstName);
+          if (typeof draft.contactLastName === "string") setContactLastName(draft.contactLastName);
+        }
+        if (choice) setOwnerContactChoice(choice);
+        else if (derived) setHandoffError("Saved county-name confirmation expired or is unavailable. Confirm the person again; the copied name was not restored as an ordinary contact.");
         if (typeof draft.contactPhone === "string") setContactPhone(draft.contactPhone);
         if (typeof draft.productContext === "string") { setProductContext(draft.productContext); productFocusChosen.current = true; }
         if (typeof draft.solarDisposition === "string") setSolarDisposition(draft.solarDisposition);
@@ -589,6 +597,9 @@ export function VisitLogForm({
       address,
       contactFirstName,
       contactLastName,
+      ownerContactChoice,
+      contactNameParcelDerived: ownerContactChoice !== null,
+      noAdvertisingMail: ownerContactChoice !== null || parcelSelection !== null,
       contactPhone,
       productContext,
       solarDisposition,
@@ -607,7 +618,7 @@ export function VisitLogForm({
       productInterests,
       notes,
     }));
-  }, [draftLoaded, createdVisitId, draftKey, outcome, address, contactFirstName, contactLastName, contactPhone, productContext, solarDisposition, doorContactObservation, solarPitchStatus, hoaStatus, financingReadiness, shadeConcern, propertyType, hvacAge, hvacCondition, roofCondition, hasGas, heareEligible, nextActionDate, productInterests, notes]);
+  }, [draftLoaded, createdVisitId, draftKey, outcome, address, contactFirstName, contactLastName, ownerContactChoice, parcelSelection, contactPhone, productContext, solarDisposition, doorContactObservation, solarPitchStatus, hoaStatus, financingReadiness, shadeConcern, propertyType, hvacAge, hvacCondition, roofCondition, hasGas, heareEligible, nextActionDate, productInterests, notes]);
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -733,6 +744,9 @@ export function VisitLogForm({
   const handleSubmit = () => {
     if (conversationRecording || (pendingConversation && !recordingConsentConfirmed)) return;
     if (parcelBlocked) { toast({ title: "Confirm the parcel or enter the address manually first", variant: "destructive" }); return; }
+    if (ownerContactChoice && (!parcelSelection || !restoreOwnerContactChoice(ownerContactChoice))) {
+      toast({ title: "Confirm the source parcel and person again before saving the copied name", description: "County-derived names cannot be saved as unrestricted manual contacts.", variant: "destructive" }); return;
+    }
     if (fieldCapture && !hasSelectedDoorLocation) {
       toast({ title: "Select a door pin in Georgia first", variant: "destructive" });
       return;
@@ -760,7 +774,7 @@ export function VisitLogForm({
       outcome,
       clientRequestId: clientRequestIdRef.current,
       streetAddress: address.trim(),
-      ...(parcelSelection ? { parcelSelection } : {}),
+      ...(parcelSelection ? { parcelSelection: { ...parcelSelection, ...(ownerContactChoice ? { ownerContact: ownerContactChoice } : {}) } } : {}),
       contactName: [contactFirstName.trim(), contactLastName.trim()].filter(Boolean).join(" ") || undefined,
       contactPhone: normalizePhone(contactPhone) || undefined,
       productContext,
@@ -830,6 +844,8 @@ export function VisitLogForm({
             onClick={() => {
               setCreatedVisitId(null);
               setAddress("");
+              setContactFirstName(""); setContactLastName(""); setContactPhone("");
+              setOwnerContactChoice(null); setParcelSelection(null);
               setOutcome(null);
               setNextActionDate("");
               setProductInterests({});
@@ -859,8 +875,16 @@ export function VisitLogForm({
       {fieldCapture && hasSelectedDoorLocation && selectedCampaignId && !readOnly && <ParcelPrefillPanel
         lat={initialLat!} lon={initialLng!} accuracy={parcelAccuracy} mode={parcelMode} campaignId={selectedCampaignId}
         manualEntry={manualParcelEntry} onBlocked={setParcelBlocked} onOutlines={onParcelOutlines} onNotThisHouse={onNotThisHouse}
-        onConfirm={(selection, confirmedAddress) => { setParcelSelection(selection); if (confirmedAddress !== undefined) setAddress(confirmedAddress); }}
+        canUseOwnerName={!contactFirstName.trim() && !contactLastName.trim()}
+        onUseOwnerName={(person, choice) => {
+          if (!parcelSelection || contactFirstName.trim() || contactLastName.trim()) return;
+          setContactFirstName(person.firstName); setContactLastName(person.lastName);
+          setOwnerContactChoice(choice); setParcelSelection({ ...parcelSelection, ownerContact: choice });
+          setHandoffError(null);
+        }}
+        onConfirm={(selection, confirmedAddress) => { setParcelSelection({ ...selection, ...(ownerContactChoice ? { ownerContact: ownerContactChoice } : {}) }); setManualParcelEntry(false); if (confirmedAddress !== undefined) setAddress(confirmedAddress); }}
       />}
+      {ownerContactChoice && <p role="status" className="text-xs text-slate-600">Name confirmed at the door · county-derived. First and last names are editable; edits retain the no-advertising-mail restriction.</p>}
       {readOnly && (
         <div role="status" className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
           This home is already booked. You can review the existing information, but setter status changes are locked.

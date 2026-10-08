@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import { visitForReview } from '../lib/parcel-confirmation';
 import { captureCampaign } from "../lib/field-capture";
 import { and, desc, eq, exists, isNull, or, sql, type SQL } from "drizzle-orm";
 import {
@@ -472,7 +473,7 @@ router.get("/homes/:id", async (req, res): Promise<void> => {
       .orderBy(desc(homeVisitsTable.visitedAt)),
   ]);
 
-  res.json({ ...home, tasks, visits });
+  res.json({ ...home, tasks, visits: visits.map(visit => visitForReview(visit, req.userId!)) });
 });
 
 export default router;

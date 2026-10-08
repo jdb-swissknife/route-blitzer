@@ -38,7 +38,19 @@ Implementation
   review. Explicit confirmation is still required; no silent automatic save.
   Explicit confirmation or complete manual address is required. Numberless/
   zero-number county records also require explicit rep house-number review.
-  Owner records are NOT copied to contact names or team-shared map pin owners.
+  Owner records are not automatically resident/contact identities. After explicit
+  property confirmation, one click on 'I spoke with [person] — use name' fills
+  editable First/Last names. Joint owners require an explicit person choice.
+  Entities, Owner2 continuations and ambiguous name order offer no shortcut.
+  The API verifies the clicked person's signed source and selected door/county/
+  source/parcel context. Source-proof expiry/change cannot create an unrestricted
+  contact. Edits keep the original owner, chosen person, actor/time and restriction.
+  Copied names persist only in parcel_prefill.ownerContact, NOT ordinary visit/home
+  contact columns. Authorized individual visit/home/appointment review hydrates
+  the name with a restricted marker. Bulk lists, shared pins, prompts and downstream
+  sync never receive it. All Chatham owner review stays approved-tester-only.
+  Drafts retain source proof and noAdvertisingMail=true; expired/copied names are
+  not restored as ordinary contacts. No schema migration/backfill is needed.
   Names/split Owner2 preserve raw values; no gender/honorific/spouse inference;
   greeting is empty unless explicitly entered by the rep. Entity has no greeting.
   Chatham situs city/state/ZIP, real Date_Updated, optional validated sale dates;

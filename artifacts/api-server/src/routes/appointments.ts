@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import { visitForReview } from '../lib/parcel-confirmation';
 import { and, desc, eq, gte, lte, or, isNull, inArray, sql, type SQL } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
@@ -746,7 +747,7 @@ router.get("/appointments/:id/brief", async (req, res): Promise<void> => {
     appointment,
     home,
     neighborhood: neighborhood ?? null,
-    visits: visitRows,
+    visits: visitRows.map(visit => visitForReview(visit, req.userId!)),
     productInterests,
     appointments: appointmentRows,
     tasks,

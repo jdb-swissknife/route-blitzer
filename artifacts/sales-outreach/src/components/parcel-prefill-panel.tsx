@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import type { ParcelPrefill, ParcelResult, ParcelSelection } from '../../../../lib/parcel-prefill';
+import type { ParcelPrefill, ParcelResult, ParcelSelection, OwnerContactChoice } from '../../../../lib/parcel-prefill';
+import { ownerPersonOptions, type OwnerPersonOption } from '../../../../lib/parcel-owner';
 import { hasCompleteAddress, parcelKey } from '../../../../lib/parcel-prefill';
 export type { ParcelSelection } from '../../../../lib/parcel-prefill';
-export function ParcelPrefillPanel({ lat, lon, accuracy, mode, campaignId, onConfirm, onBlocked, onOutlines, onNotThisHouse, manualEntry }: {
+export function ParcelPrefillPanel({ lat, lon, accuracy, mode, campaignId, onConfirm, onBlocked, onOutlines, onNotThisHouse, manualEntry, onUseOwnerName, canUseOwnerName }: {
   lat: number; lon: number; accuracy?: number; mode: 'gps' | 'tap'; campaignId: number;
   onConfirm: (selection: ParcelSelection, address?: string) => void; onBlocked: (blocked: boolean) => void;
   onOutlines?: (candidates: ParcelPrefill[]) => void; onNotThisHouse?: () => void; manualEntry: boolean;
+  onUseOwnerName?: (person: OwnerPersonOption, choice: OwnerContactChoice) => void; canUseOwnerName?: boolean;
 }) {
   const [result, setResult] = useState<ParcelResult | null>(null), [candidate, setCandidate] = useState<ParcelPrefill | null>(null);
   const [busy, setBusy] = useState(true), [manual, setManual] = useState(false), [confirmed, setConfirmed] = useState(false);
@@ -16,6 +18,7 @@ export function ParcelPrefillPanel({ lat, lon, accuracy, mode, campaignId, onCon
   const [houseNumberConfirmed, setHouseNumberConfirmed] = useState(false);
   const missingCountyNumber = !!candidate && (!candidate.addressNumber || /^0+$/.test(candidate.addressNumber));
   const canConfirm = hasCompleteAddress(complete) && (!missingCountyNumber || houseNumberConfirmed);
+  const people = candidate && !candidate.isEntity && !candidate.ownerAmbiguous ? ownerPersonOptions(candidate.ownerRaw, candidate.owner2Raw) : [];
   const selection = (display = owner, name = greeting): ParcelSelection => ({ confirmationToken: candidate!.confirmationToken!, confirmed: true,
     ownerDisplay: display, ownerGreeting: candidate!.isEntity ? '' : name, ...(missingCountyNumber && houseNumberConfirmed ? {houseNumberConfirmed: true as const} : {}) });
   const mounted = useRef(true), untouched = useRef(true), timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -57,7 +60,14 @@ export function ParcelPrefillPanel({ lat, lon, accuracy, mode, campaignId, onCon
     timer.current = setTimeout(() => { void run(false); }, 150);
     return () => { active = false; mounted.current = false; ctrl.abort(); clearTimeout(timer.current!); if (retry) clearTimeout(retry); };
   }, [lat, lon, accuracy, mode, campaignId, attempt]);
-  useEffect(() => { if (manualEntry && !confirmed) { untouched.current = false; setManual(true); callbacks.current.onBlocked(false); } }, [manualEntry, confirmed]);
+  useEffect(() => {
+    if (!manualEntry) return;
+    untouched.current = false;
+    if (confirmed) { setConfirmed(false); setManual(false); callbacks.current.onBlocked(true); }
+    else { setManual(true); callbacks.current.onBlocked(false); }
+    // Only a new manual-address edit invalidates confirmation. Confirming the
+    // card resets manualEntry in the caller; owner/name edits do not trigger it.
+  }, [manualEntry]);
   function confirm() {
     if (!candidate?.confirmationToken || !canConfirm) return;
     setConfirmed(true); callbacks.current.onBlocked(false);
@@ -90,7 +100,17 @@ export function ParcelPrefillPanel({ lat, lon, accuracy, mode, campaignId, onCon
       <details className="text-xs"><summary className="min-h-9">Original owner source lines</summary><p>Owner raw: {candidate.ownerRaw}</p>{candidate.owner2Raw && <p>Owner2 raw (continuation, not necessarily a person): {candidate.owner2Raw}</p>}</details>
       {candidate.isEntity ? <p className="text-xs">Entity: ask for the resident</p> : <label className="block text-xs">Greeting name (only if you explicitly confirm it)<Input aria-label="Rep-confirmed greeting name" value={greeting} onChange={e => { setGreeting(e.target.value); if (confirmed) callbacks.current.onConfirm(selection(owner, e.target.value)); }} /></label>}
       {candidate.badges.map(b => <p className="text-xs" key={b}>{b}</p>)}
-      <p className="text-xs">Owner of record is not the person at the door. Enter the resident contact separately. No advertising mail or owner-data distribution.</p>
+      <p className="text-xs">Owner of record is not automatically the person at the door. Confirm who you spoke with or enter the resident contact independently. No advertising mail or owner-data distribution.</p>
+      {onUseOwnerName && people.length > 0 && <div className="space-y-1" aria-label="Use confirmed owner name">
+        {people.length > 1 && <p className="text-xs">Joint owners — choose only the person you spoke with.</p>}
+        {people.map((person, personIndex) => <Button key={personIndex} type="button" variant="outline" className="w-full whitespace-normal h-auto min-h-11"
+          disabled={!confirmed || !canUseOwnerName || !candidate.confirmationToken}
+          onClick={() => onUseOwnerName(person, { personIndex, confirmedAtDoor: true, confirmationToken: candidate.confirmationToken! })}>
+          I spoke with {person.firstName} {person.lastName} — use name
+        </Button>)}
+        {!confirmed && <p className="text-xs">Confirm the property address first. Then one click fills First name and Last name.</p>}
+        {confirmed && !canUseOwnerName && <p className="text-xs">Your entered name is not overwritten. Keep it, or clear both name fields before using this shortcut.</p>}
+      </div>}
       {!hasCompleteAddress(complete) && <p className="text-xs text-amber-800">Enter the house number, city, GA and ZIP. County street-only data cannot be saved as a complete home address.</p>}
       {!confirmed ? <div className="flex gap-2"><Button onClick={confirm} disabled={!canConfirm}>Confirm</Button><Button variant="outline" onClick={() => { setManual(true); untouched.current = false; callbacks.current.onBlocked(true); onNotThisHouse?.(); }}>Not this house</Button></div> : <p role="status" className="text-xs">Parcel confirmed. Your edits retain the original owner and no-advertising-mail restriction.</p>}
       <Button variant="outline" onClick={() => { void wrongOwner(); }}>Report wrong owner</Button>

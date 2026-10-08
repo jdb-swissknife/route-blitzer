@@ -1,6 +1,6 @@
 import { Router, type IRouter, type Request } from "express";
 import { captureCampaign, confirmedGeorgiaDoor } from "../lib/field-capture";
-import { confirmParcelSelection } from "../lib/parcel-confirmation";
+import { confirmParcelSelection, visitForReview, parcelForReview } from "../lib/parcel-confirmation";
 import type { SavedParcelPrefill } from "../../../../lib/parcel-prefill";
 import { and, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod/v4";
@@ -246,7 +246,7 @@ router.get("/visits/:id", async (req, res): Promise<void> => {
     .where(eq(homeVisitProductsTable.homeVisitId, id))
     .orderBy(productsTable.code);
 
-  res.json({ ...visit, notes, media, productInterests });
+  res.json({ ...visitForReview(visit, req.userId!), notes, media, productInterests });
 });
 
 const VisitRevisionSchema = z.object({
@@ -324,7 +324,7 @@ router.patch("/visits/:id", async (req, res): Promise<void> => {
 
   const fieldMap: Record<string, unknown> = {
     outcome: data.outcome,
-    contactName: data.contactName,
+    contactName: (visit.parcelPrefill as SavedParcelPrefill | null)?.ownerContact ? undefined : data.contactName,
     contactPhone: data.contactPhone,
     productContext: data.productContext,
     solarDisposition: data.solarDisposition,
@@ -345,6 +345,16 @@ router.patch("/visits/:id", async (req, res): Promise<void> => {
   const updates: Record<string, unknown> = { updatedAt: new Date() };
   const previousValues: Record<string, unknown> = {};
   const changedFields: Record<string, unknown> = {};
+  const restricted = visit.parcelPrefill as SavedParcelPrefill | null;
+  if (restricted?.ownerContact && data.contactName !== undefined && data.contactName !== restricted.ownerContact.visitContactName) {
+    if (!parcelForReview(restricted, req.userId!)) { res.status(403).json({ error: 'Parcel pilot access is not enabled' }); return; }
+    previousValues.parcelOwnerContactNameEdited = restricted.ownerContact.nameEdited;
+    changedFields.parcelOwnerContactNameEdited = true;
+    updates.parcelPrefill = { ...restricted, ownerContact: { ...restricted.ownerContact, visitContactName: data.contactName,
+      nameEdited: true, restrictions: { noAdvertisingMail: true } }, restrictions: { noAdvertisingMail: true } };
+    updates.contactName = null;
+    updates.noAdvertisingMail = true;
+  }
   for (const [field, requestedValue] of Object.entries(fieldMap)) {
     if (requestedValue === undefined) continue;
     const previousValue = (visit as Record<string, unknown>)[field];
@@ -401,7 +411,7 @@ router.patch("/visits/:id", async (req, res): Promise<void> => {
     return nextVisit;
   });
 
-  res.json({ visit: updated, revised: true, changedFields: Object.keys(changedFields) });
+  res.json({ visit: visitForReview(updated, req.userId!), revised: true, changedFields: Object.keys(changedFields) });
 });
 
 // Log a door knock and update home/task state
@@ -542,7 +552,7 @@ router.post("/visits", async (req, res): Promise<void> => {
     parcelPrefill = confirmParcelSelection(req.body.parcelSelection, {
       userId: req.userId!, teamId: req.teamId!, campaignId: requestedCampaignId!,
       point: { lat: req.body.latitude, lon: req.body.longitude },
-    }, String(req.body.streetAddress ?? ""));
+    }, String(req.body.streetAddress ?? ""), req.body.contactName);
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : "Invalid parcel confirmation" }); return;
   }
@@ -663,7 +673,7 @@ router.post("/visits", async (req, res): Promise<void> => {
         res.status(409).json({ error: "clientRequestId belongs to a different visit request" });
         return;
       }
-      res.status(200).json({ ...saved, idempotent: true });
+      res.status(200).json({ ...visitForReview(saved, req.userId!), idempotent: true });
       return;
     }
   }
@@ -773,7 +783,7 @@ router.post("/visits", async (req, res): Promise<void> => {
       parcelId: selectedHome?.parcelId ?? (parcelMatch ? parcelMatch.parcelId : existingHome?.parcelId ?? null),
       parcelBoundary: selectedHome?.parcelBoundary ?? existingHome?.parcelBoundary ?? null,
       ownerName: parcelMatch ? parcelMatch.ownerName : existingHome?.ownerName ?? null,
-      contactName: req.body.contactName ?? null,
+      contactName: parcelPrefill?.ownerContact ? null : req.body.contactName ?? null,
       contactPhone: req.body.contactPhone ?? null,
       currentStatus: workflow.currentStatus,
       currentStatusUpdatedAt: visitedAt,
@@ -828,7 +838,7 @@ router.post("/visits", async (req, res): Promise<void> => {
         streetAddress,
         visitedAt,
         outcome: req.body.outcome as string,
-        contactName: req.body.contactName ?? null,
+        contactName: parcelPrefill?.ownerContact ? null : req.body.contactName ?? null,
         contactPhone: req.body.contactPhone ?? null,
         hvacAge: req.body.hvacAge ?? null,
         hvacBrand: req.body.hvacBrand ?? null,
@@ -1052,7 +1062,7 @@ router.post("/visits", async (req, res): Promise<void> => {
     });
   }
 
-  res.status(idempotent ? 200 : 201).json({ ...result, idempotent });
+  res.status(idempotent ? 200 : 201).json({ ...visitForReview(result, req.userId!), idempotent });
 });
 
 // Update visit
@@ -1061,7 +1071,7 @@ router.put("/visits/:id", async (req, res): Promise<void> => {
 
   // Load visit to check ownership before updating
   const [existing] = await db
-    .select({ repUserId: homeVisitsTable.repUserId })
+    .select()
     .from(homeVisitsTable)
     .where(eq(homeVisitsTable.id, id))
     .limit(1);
@@ -1071,6 +1081,7 @@ router.put("/visits/:id", async (req, res): Promise<void> => {
     return;
   }
 
+  if (!(await canAccessVisit(req, id))) { res.status(404).json({ error: 'Visit not found' }); return; }
   // A closer may read the source visit for handoff context, but only the
   // creating actor or a manager can edit that historical interaction.
   if (!canSeeAllReps(req.userRole) && existing.repUserId !== req.userId) {
@@ -1097,6 +1108,16 @@ router.put("/visits/:id", async (req, res): Promise<void> => {
   for (const f of fields) {
     if (req.body[f] !== undefined) updateData[f] = req.body[f];
   }
+  const source = existing.parcelPrefill as SavedParcelPrefill | null;
+  if (source?.ownerContact && req.body.contactName !== undefined) {
+    if (!parcelForReview(source, req.userId!)) { res.status(403).json({ error: 'Parcel pilot access is not enabled' }); return; }
+    const name = z.string().trim().max(200).nullable().safeParse(req.body.contactName);
+    if (!name.success) { res.status(400).json({ error: 'Invalid contact name' }); return; }
+    updateData.contactName = null;
+    updateData.noAdvertisingMail = true;
+    updateData.parcelPrefill = { ...source, ownerContact: { ...source.ownerContact, visitContactName: name.data,
+      nameEdited: true, restrictions: { noAdvertisingMail: true } }, restrictions: { noAdvertisingMail: true } };
+  }
   if (req.body.nextActionDate !== undefined) {
     updateData.nextActionDate = req.body.nextActionDate ? new Date(req.body.nextActionDate) : null;
   }
@@ -1120,7 +1141,7 @@ router.put("/visits/:id", async (req, res): Promise<void> => {
     return row;
   });
 
-  res.json(updated);
+  res.json(visitForReview(updated, req.userId!));
 });
 
 // Delete visit -- re-derives home state, cancels orphaned tasks, recomputes condition score

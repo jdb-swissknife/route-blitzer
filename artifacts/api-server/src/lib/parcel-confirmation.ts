@@ -1,7 +1,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod/v4';
 import type { ParcelPrefill, SavedParcelPrefill, Point } from '../../../../lib/parcel-prefill';
-import { hasCompleteAddress } from '../../../../lib/parcel-prefill';
+import { hasCompleteAddress, parcelKey } from '../../../../lib/parcel-prefill';
+import { ownerPersonOptions } from './parcel-owner';
 export const parcelFeatureEnabled = () => process.env.PULSIA_GEORGIA_PILOT === 'true' && process.env.PULSIA_PARCEL_PREFILL === 'true';
 export const chathamTesterAllowed = (userId: number) => process.env.PULSIA_PARCEL_CHATHAM_PILOT === 'true' &&
   (process.env.PULSIA_PARCEL_CHATHAM_TESTER_IDS ?? '').split(',').some(id => /^\d+$/.test(id.trim()) && Number(id.trim()) === userId);
@@ -18,7 +19,8 @@ export function signParcel(candidate: ParcelPrefill, context: ConfirmationContex
   return body + '.' + digest(body).toString('base64url');
 }
 const selectionSchema = z.object({ confirmationToken: z.string().max(16000), confirmed: z.literal(true),
-  ownerDisplay: z.string().trim().max(400), ownerGreeting: z.string().trim().max(100), houseNumberConfirmed: z.literal(true).optional() }).strict();
+  ownerDisplay: z.string().trim().max(400), ownerGreeting: z.string().trim().max(100), houseNumberConfirmed: z.literal(true).optional(),
+  ownerContact: z.object({ personIndex: z.number().int().min(0).max(1), confirmedAtDoor: z.literal(true), confirmationToken: z.string().max(16000) }).strict().optional() }).strict();
 export function readSignedParcel(token: string, context: ConfirmationContext): ParcelPrefill {
   const parts = token.split('.'); if (parts.length !== 2) throw new Error('Invalid parcel confirmation');
   const actual = Buffer.from(parts[1], 'base64url'), expected = digest(parts[0]);
@@ -28,7 +30,7 @@ export function readSignedParcel(token: string, context: ConfirmationContext): P
   if (data.snapshot.countyId === 'chatham_ga' && !chathamTesterAllowed(context.userId)) throw new Error('Chatham pilot access is not enabled');
   return data.snapshot;
 }
-export function confirmParcelSelection(value: unknown, context: ConfirmationContext, address: string): SavedParcelPrefill | null {
+export function confirmParcelSelection(value: unknown, context: ConfirmationContext, address: string, contactName?: unknown): SavedParcelPrefill | null {
   if (value === undefined || value === null) return null;
   if (!parcelFeatureEnabled()) throw new Error('Parcel pilot is disabled');
   const selection = selectionSchema.parse(value);
@@ -36,10 +38,33 @@ export function confirmParcelSelection(value: unknown, context: ConfirmationCont
   if (!hasCompleteAddress(address)) throw new Error('Complete the house number, city and GA ZIP before confirming');
   if ((!original.addressNumber || /^0+$/.test(original.addressNumber)) && !selection.houseNumberConfirmed) throw new Error('County house number is missing or zero; explicitly verify the house number');
   if (original.isEntity && selection.ownerGreeting) throw new Error('Entity owners cannot supply a greeting name');
+  let ownerContact: SavedParcelPrefill['ownerContact'];
+  if (selection.ownerContact) {
+    const copySource = readSignedParcel(selection.ownerContact.confirmationToken, context);
+    if (parcelKey(copySource) !== parcelKey(original) || copySource.ownerRaw !== original.ownerRaw || (copySource.owner2Raw ?? '') !== (original.owner2Raw ?? '')) throw new Error('Copied name belongs to another parcel or changed owner record; confirm the person again');
+    const person = ownerPersonOptions(copySource.ownerRaw, copySource.owner2Raw)[selection.ownerContact.personIndex];
+    if (original.isEntity || original.ownerAmbiguous || !person) throw new Error('Owner record cannot safely supply this person; enter the resident name independently');
+    const visitContactName = z.string().trim().max(200).nullable().optional().parse(contactName) || null;
+    ownerContact = { personIndex: selection.ownerContact.personIndex, confirmedAtDoor: true, originalFirstName: person.firstName, originalLastName: person.lastName,
+      visitContactName, confirmedAt: new Date().toISOString(), confirmedByUserId: context.userId,
+      nameEdited: visitContactName !== `${person.firstName} ${person.lastName}`, restrictions: { noAdvertisingMail: true } };
+  }
   return { ...original, ownerDisplay: selection.ownerDisplay, ownerGreeting: selection.ownerGreeting,
+    ...(ownerContact ? { ownerContact } : {}),
     restrictions: { noAdvertisingMail: true }, confirmedAt: new Date().toISOString(), confirmedByUserId: context.userId,
     originalCompleteAddress: original.completeAddress, confirmedAddress: address, ...(selection.houseNumberConfirmed ? {houseNumberConfirmed: true as const} : {}),
     edits: { address: address.trim() !== original.completeAddress.trim(), ownerDisplay: selection.ownerDisplay !== original.ownerDisplay, ownerGreeting: selection.ownerGreeting !== '' } };
+}
+// Copied names live ONLY inside restricted provenance, never ordinary contact columns.
+export function parcelForReview(value: unknown, userId: number): SavedParcelPrefill | null {
+  const p = value as SavedParcelPrefill | null;
+  return p && parcelFeatureEnabled() && (p.countyId !== 'chatham_ga' || chathamTesterAllowed(userId)) ? p : null;
+}
+export function visitForReview<T extends { parcelPrefill: unknown; contactName: string | null }>(visit: T, userId: number) {
+  const raw = visit.parcelPrefill as SavedParcelPrefill | null;
+  const p = parcelForReview(raw, userId);
+  return { ...visit, parcelPrefill: p, contactName: raw?.ownerContact ? p?.ownerContact?.visitContactName ?? null : visit.contactName,
+    contactNameRestricted: !!raw?.ownerContact };
 }
 export function restrictedParcelOutput(p: SavedParcelPrefill, purpose: 'visit_review' | 'downstream_sync' | 'advertising_mail' | 'mailer_labels') {
   if (purpose === 'advertising_mail' || purpose === 'mailer_labels') throw new Error('Parcel-derived owner data must never feed advertising mail or label audiences, including edited values');

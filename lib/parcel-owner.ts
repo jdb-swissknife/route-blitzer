@@ -1,0 +1,43 @@
+// Owner labels are not resident identities. Options require explicit at-door confirmation.
+export function titleCase(value: string): string {
+  return value.toLowerCase().replace(/(^|[\s\-'])\p{L}/gu, s => s.toUpperCase())
+    .replace(/\bMc([a-z])/g, (_, c: string) => 'Mc' + c.toUpperCase())
+    .replace(/\bMac([a-z])/g, (_, c: string) => 'Mac' + c.toUpperCase())
+    .replace(/\b(?:Ii|Iii|Iv|Llc|Llp|Lp)\b/g, s => s.toUpperCase());
+}
+const ENTITY = /\b(LLC|L L C|INC|CORP|CORPORATION|CO|COMPANY|LP|LLP|LTD|TRUST|TR|TRUSTEE|TRUSTEES|ESTATE|BANK|N A|MORTGAGE|HOLDINGS|PROPERTIES|INVESTMENTS?|PARTNERS|ASSOC|ASSOCIATION|HOA|CHURCH|CITY OF|COUNTY OF|STATE OF|UNITED STATES|HOUSING AUTHORITY|DEVELOPMENT|REALTY|CAPITAL|FUND)\b/i;
+const clean = (s: string) => s.replace(/\*+\s*$/, '').replace(/\s+/g, ' ').trim();
+export function parseOwner(raw: string, owner2Raw = ''): { display: string; greeting: ''; isEntity: boolean; ambiguous: boolean } {
+  const s = clean(raw), second = clean(owner2Raw);
+  if (second) return { display: titleCase(s), greeting: '', isEntity: ENTITY.test(s) || ENTITY.test(second), ambiguous: true };
+  if (ENTITY.test(s)) return { display: titleCase(s), greeting: '', isEntity: true, ambiguous: false };
+  const halves = s.split(/\s*&\s*/), left = halves[0].split(' ');
+  const suffix = /^(JR|SR|II|III|IV)$/;
+  let end = '';
+  if (suffix.test(left.at(-1) ?? '')) end = ' ' + titleCase(left.pop()!);
+  const spouse = halves[1]?.split(' ');
+  const simple = (a: string[]) => a.length === 2 || (a.length === 3 && /^[A-Z]\.?$/.test(a[2]));
+  const simpleSpouse = !spouse || spouse.length === 1 || (spouse.length === 2 && /^[A-Z]\.?$/.test(spouse[1]));
+  if (!s || halves.length > 2 || !simple(left) || !simpleSpouse || /^(DE|DEL|LA|VAN|VON|DA|DI)$/i.test(left[0])) {
+    return { display: titleCase(s), greeting: '', isEntity: false, ambiguous: true };
+  }
+  return { display: `${titleCase(left[1])}${spouse ? ' & ' + titleCase(spouse[0]) : ''} ${titleCase(left[0])}${end}`, greeting: '', isEntity: false, ambiguous: false };
+}
+export interface OwnerPersonOption { firstName: string; lastName: string }
+export function ownerPersonOptions(raw: string, owner2Raw = ''): OwnerPersonOption[] {
+  const parsed = parseOwner(raw, owner2Raw);
+  if (parsed.isEntity || parsed.ambiguous) return [];
+  const halves = clean(raw).split(/\s*&\s*/), left = halves[0].split(' ');
+  const suffix = /^(JR|SR|II|III|IV)$/i.test(left.at(-1) ?? '') ? ' ' + titleCase(left.pop()!) : '';
+  // Require words, not numeric IDs or initials-only given names. Never infer
+  // people from Owner2 continuations, compound surnames or entity labels.
+  const word = /^[\p{L}][\p{L}'’.-]*$/u;
+  if (!word.test(left[0]) || !word.test(left[1]) || left[1].replace(/\W/g, '').length < 2) return [];
+  const options = [{ firstName: titleCase(left.slice(1).join(' ')), lastName: titleCase(left[0]) + suffix }];
+  if (halves[1]) {
+    const right = halves[1].split(' ');
+    if (!word.test(right[0]) || right[0].replace(/\W/g, '').length < 2) return [];
+    options.push({ firstName: titleCase(right.join(' ')), lastName: titleCase(left[0]) });
+  }
+  return options;
+}

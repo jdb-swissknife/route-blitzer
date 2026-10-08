@@ -5,7 +5,7 @@ import { db, homeVisitsTable } from '@workspace/db';
 import { captureCampaign } from '../lib/field-capture';
 import { ParcelLookupService } from '../lib/parcel-lookup';
 import { postgresParcelCache, invalidateParcel } from '../lib/parcel-cache';
-import { parcelFeatureEnabled, chathamTesterAllowed, signParcel, readSignedParcel, restrictedParcelOutput } from '../lib/parcel-confirmation';
+import { parcelFeatureEnabled, chathamTesterAllowed, signParcel, readSignedParcel, restrictedParcelOutput, parcelForReview } from '../lib/parcel-confirmation';
 import { canAccessVisit } from '../lib/visit-access';
 import { logger } from '../lib/logger';
 import type { SavedParcelPrefill } from '../../../../lib/parcel-prefill';
@@ -60,6 +60,7 @@ parcelPrefillRouter.get('/visits/:id/parcel-provenance', async (req, res) => {
   if (!Number.isSafeInteger(id) || !purpose.success || !(await canAccessVisit(req, id))) { res.status(404).end(); return; }
   const [visit] = await db.select({ parcelPrefill: homeVisitsTable.parcelPrefill }).from(homeVisitsTable).where(eq(homeVisitsTable.id, id));
   if (!visit?.parcelPrefill) { res.status(404).end(); return; }
+  if (purpose.data === 'visit_review' && !parcelForReview(visit.parcelPrefill, req.userId!)) { res.status(403).json({ error: 'Parcel pilot access is not enabled', restrictions: { noAdvertisingMail: true } }); return; }
   try { res.json(restrictedParcelOutput(visit.parcelPrefill as SavedParcelPrefill, purpose.data)); }
   catch (e) { res.status(403).json({ error: (e as Error).message, restrictions: { noAdvertisingMail: true } }); }
 });

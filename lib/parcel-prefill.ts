@@ -19,13 +19,22 @@ export interface ParcelResult {
   countyId?: CountyId; candidates: ParcelPrefill[]; ambiguous?: boolean;
   reason?: string; latencyMs?: number;
 }
+export interface OwnerContactChoice { personIndex: number; confirmedAtDoor: true; confirmationToken: string }
+export interface OwnerContactCopy extends Omit<OwnerContactChoice, 'confirmationToken'> {
+  originalFirstName: string; originalLastName: string; visitContactName: string | null;
+  confirmedAt: string; confirmedByUserId: number; nameEdited: boolean;
+  restrictions: { noAdvertisingMail: true };
+}
 export interface ParcelSelection {
   confirmationToken: string; confirmed: true; ownerDisplay: string; ownerGreeting: string; houseNumberConfirmed?: true;
+  ownerContact?: OwnerContactChoice;
 }
 export type SavedParcelPrefill = Omit<ParcelPrefill, 'geometry' | 'confirmationToken'> & {
   confirmedAt: string; confirmedByUserId: number;
   originalCompleteAddress: string; confirmedAddress: string; houseNumberConfirmed?: true;
   edits: { address: boolean; ownerDisplay: boolean; ownerGreeting: boolean };
+  /** Explicitly verified person, still county-derived; never an unrestricted contact. */
+  ownerContact?: OwnerContactCopy;
 };
 export const parcelKey = (p: Pick<ParcelPrefill, 'countyId' | 'source' | 'parcelId'>) =>
   JSON.stringify([p.countyId, p.source, p.parcelId]);

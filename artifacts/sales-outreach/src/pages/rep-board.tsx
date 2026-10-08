@@ -342,6 +342,8 @@ function VisitLogResumeSheet({
                 <span className="text-xs text-slate-500">{new Date(visit.visitedAt).toLocaleString()}</span>
               </div>
               <p className="mt-1 text-xs text-slate-500">{visit.streetAddress}</p>
+              {visit.contactName && <p className="mt-2 text-sm text-slate-700">Contact: {visit.contactName}</p>}
+              {visit.contactNameRestricted && <p className="mt-1 text-xs text-slate-500">Confirmed at door · county-derived name · no advertising mail. Name edits stay restricted.</p>}
               {visit.notes.filter((note) => note.type === "text").map((note) => note.content).filter(Boolean).map((note, index) => <p key={`${visitId}-note-${index}`} className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{note}</p>)}
             </div>
 
