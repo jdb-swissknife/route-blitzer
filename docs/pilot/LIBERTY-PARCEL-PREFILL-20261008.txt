@@ -1,0 +1,53 @@
+Liberty County, GA — dedicated Georgia parcel pilot extension
+
+Pilot basis: John answered yes and requested implementation on 2026-10-08
+following the question about Liberty County GIS permission for pilot use.
+Treat as reported pilot permission, not retained written authorization or a
+legal conclusion. Source licenseInfo/copyright fields are blank, not a license.
+Before full launch obtain written permitted-purpose/storage/display/export/
+commercial-use confirmation and legal review. Do not remove the pilot gate.
+
+Target only https://pulsia-georgia.trustmvs.com. Existing Fulton/Chatham controls
+unchanged. PULSIA_PARCEL_LIBERTY_PILOT=true and explicit authenticated user IDs
+in PULSIA_PARCEL_LIBERTY_TESTER_IDS are BOTH required. Reuse only the existing
+approved county-testing users; no new accounts, invites, campaigns or roster.
+
+Source: liberty_crc
+https://maps.crc.ga.gov/crcarcgis/rest/services/Liberty/Parcels/MapServer/0/query
+County: liberty_ga; Census GEOID13179 polygon boundary, not city name routing.
+Boundary source:
+https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/1/query
+Boundary downloaded2026-10-08T20:23:20.518887+00:00; normalized byte SHA256
+769a4d23f36e2283e46500c02dafc2c34d42c054ab77b2d76c03c7790c4da776
+Boundary contains geometry only, no owner records.
+
+Parcels_PIN is the current literal parcel identifier. Parcel_Number/old PINs
+never silently replace a missing current PIN. Owner_Name remains immutable
+ownerRaw including whitespace. Property_Address/House_No are property situs;
+locality is obtained only by trusted property-location reverse lookup or rep
+manual completion, never owner mailing fields. No city/ZIP provided by layer.
+last_edited_date becomes sourceUpdatedAt with label GIS edit, not taxYear or
+ownership verification. No fake sale/year-built/tax-year fields. Liberty TTL7d.
+Initial bounded samples had2025-11-04 GIS edit dates; verify person/address at
+actual door. Sampled surname-first names with middle initials are compatible
+with existing conservative parser; other/uncertain formats require manual entry.
+
+Exact-point-first roof tap;30m fallback after miss; containing parcel ranking
+and ambiguity safeguards unchanged. One-click editable name copy requires
+address confirmation AND actual-person confirmation. Joint owners require
+individual choice; entity/ambiguous records supply no person name. Name copies
+remain restricted parcel provenance and never ordinary shared contacts.
+NoAdvertisingMail=true through cache, signed source, saved visits, edits,
+private review, exports and sync; reject mailer audiences and labels. No bulk
+owner distribution, county mirror, street prefetch or owner mailing fields.
+
+Migration: scripts/migrations/2026-10-08-liberty-parcel.sql extends cache source
+CHECK transactionally; tested twice with existing data preserved and invalid
+source/taxYear/noAdvertisingMail writes rejected. No business data changes.
+Rollback preserves this additive CHECK extension, restores old code/environment.
+
+Acceptance: units/security, disposable DB save/readback/edits/revocation,
+production builds, mobile one-click fill/edit/save/reload and existing-county
+regressions; compiled narrow egress, public actual Liberty result/cache readback
+and exact public artifacts; no synthetic live visits. Physical rep testing and
+full-launch legal gate remain OPEN and separate from automated test success.

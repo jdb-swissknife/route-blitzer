@@ -14,6 +14,7 @@ if (process.env.PULSIA_CONNECTED_CONFIG || process.env.PULSIA_GEORGIA_PILOT === 
  const guard=createParcelEgressGuard(globalThis.fetch.bind(globalThis),()=>({
   pilot:process.env.PULSIA_GEORGIA_PILOT==='true',rehearsal:!!process.env.PULSIA_CONNECTED_CONFIG,
   parcel:process.env.PULSIA_PARCEL_PREFILL==='true',chatham:process.env.PULSIA_PARCEL_CHATHAM_PILOT==='true',
+  liberty:process.env.PULSIA_PARCEL_LIBERTY_PILOT==='true',
  }),permittedPath);
  const original=net.Socket.prototype.connect;
  net.Socket.prototype.connect=function(this: net.Socket, ...input: any[]):any {

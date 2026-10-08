@@ -12,14 +12,14 @@ await ctx.addInitScript(()=>{
 });
 let mode='fulton',me,campaignId,lookupCalls=0,visitWrites=0,lateCount=0;
 function candidate(point,index=0){
-  const ch=['chatham','numberless','chatham-person'].includes(mode),numberless=mode==='numberless',entity=mode==='entity',single=['single','chatham-person'].includes(mode);
-  const p={countyId:ch?'chatham_ga':'fulton_ga',source:ch?'chatham_sagis':'fulton_arcgis',parcelId:' ISOLATED '+index,
+  const lib=mode.startsWith('liberty'),ch=['chatham','numberless','chatham-person'].includes(mode),numberless=['numberless','liberty-numberless'].includes(mode),entity=['entity','liberty-entity'].includes(mode),single=['single','chatham-person','liberty-person'].includes(mode);
+  const p={countyId:lib?'liberty_ga':ch?'chatham_ga':'fulton_ga',source:lib?'liberty_crc':ch?'chatham_sagis':'fulton_arcgis',parcelId:' ISOLATED '+index,
     situsAddress:numberless?'SAN MARCO DR':`${index?124:123} ISOLATED PARCEL ST`,addressNumber:numberless?'':index?'124':'123',
-    city:ch?'TYBEE ISLAND':'Atlanta',state:'GA',zip:ch?'31328':'30303',
-    completeAddress:numberless?'SAN MARCO DR, TYBEE ISLAND, GA 31328':`${index?124:123} ISOLATED PARCEL ST, ${ch?'TYBEE ISLAND, GA 31328':'Atlanta, GA 30303'}`,
+    city:lib?'Hinesville':ch?'TYBEE ISLAND':'Atlanta',state:'GA',zip:lib?'31313':ch?'31328':'30303',
+    completeAddress:numberless?(lib?'SAN MARCO DR, Hinesville, GA 31313':'SAN MARCO DR, TYBEE ISLAND, GA 31328'):`${index?124:123} ISOLATED PARCEL ST, ${lib?'Hinesville, GA 31313':ch?'TYBEE ISLAND, GA 31328':'Atlanta, GA 30303'}`,
     ownerRaw:entity?'HOMES FOR ALL LLC':single?'WILLIAMS TAMIKA':ch?'SOUTH P':'SMITH JOHN & MARY*',owner2Raw:ch&&!single?'OINT* ':undefined,
     ownerDisplay:entity?'Homes For All LLC':single?'Tamika Williams':ch?'South P':'John & Mary Smith',ownerGreeting:'',ownerAmbiguous:ch&&!single,isEntity:entity,
-    taxYear:ch?undefined:2026,sourceUpdatedAt:ch?'2026-09-20T00:00:00.000Z':undefined,
+    taxYear:ch||lib?undefined:2026,sourceUpdatedAt:lib?'2025-11-04T22:33:46.000Z':ch?'2026-09-20T00:00:00.000Z':undefined,
     badges:numberless?['Numberless parcel — enter the house number']:[],restrictions:{noAdvertisingMail:true},
     fetchedAt:new Date().toISOString(),confidence:mode==='ambiguous'?'ambiguous':index?'snapped':'inside',distanceM:index?5:0,
     geometry:{rings:[[[point.lon-.00005+index*.00015,point.lat-.00005],[point.lon+.00005+index*.00015,point.lat-.00005],[point.lon+.00005+index*.00015,point.lat+.00005],[point.lon-.00005+index*.00015,point.lat+.00005],[point.lon-.00005+index*.00015,point.lat-.00005]]]}};
@@ -105,6 +105,7 @@ try{
  const protectedDraft=await page.evaluate(()=>Object.entries(localStorage).filter(([k])=>k.startsWith('route-blitzer:visit-draft:')).map(([,v])=>JSON.parse(v)).find(d=>d.contactFirstName==='Tamika'));
  check('Copied-name draft retains proof and no-advertising-mail marker',protectedDraft.contactNameParcelDerived&&protectedDraft.noAdvertisingMail&&protectedDraft.ownerContactChoice.confirmedAtDoor&&Boolean(protectedDraft.ownerContactChoice.confirmationToken));
  await page.getByPlaceholder('123 Main St, City, GA 30303').fill('125 ISOLATED PARCEL ST, Atlanta, GA 30303');
+ await page.getByRole('button',{name:'Confirm',exact:true}).waitFor({state:'visible'});
  check('Address editing after name copy invalidates parcel confirmation',await page.getByRole('button',{name:'Confirm',exact:true}).isVisible());
  await page.getByLabel('Complete property address for confirmation').fill('125 ISOLATED PARCEL ST, Atlanta, GA 30303');await page.getByRole('button',{name:'Confirm',exact:true}).click();
  const idsBeforeCopy=new Set((await api('/visits?campaignId='+campaignId)).map(v=>v.id));
@@ -125,6 +126,21 @@ try{
  check('Approved Chatham pilot human has same one-click name flow',await page.getByPlaceholder('First name',{exact:true}).inputValue()==='Tamika'&&await page.getByPlaceholder('Last name',{exact:true}).inputValue()==='Williams');
  const chIds=new Set((await api('/visits?campaignId='+campaignId)).map(v=>v.id));await page.getByRole('button',{name:'Not Interested',exact:true}).click();await page.getByRole('button',{name:'Log Visit',exact:true}).click();await page.getByText('Visit logged',{exact:true}).waitFor();
  const chId=(await api('/visits?campaignId='+campaignId)).find(v=>!chIds.has(v.id)).id,chCopy=await api('/visits/'+chId);check('Chatham copied name persists in county-scoped restricted provenance',chCopy.contactName==='Tamika Williams'&&chCopy.parcelPrefill.countyId==='chatham_ga'&&chCopy.parcelPrefill.ownerContact.restrictions.noAdvertisingMail);
+ await reset('liberty-person');await manualPin('31.846','-81.594');await page.getByLabel('Parcel confirm card',{exact:true}).waitFor();
+ check('Liberty card clearly labels county/source and GIS edit rather than tax year',await page.getByText('Liberty County · liberty_crc · capabilities-testing pilot only',{exact:true}).count()===1&&await page.getByText(/GIS edit 2025-11-04/).count()===1&&await page.getByText(/Tax year 2026/).count()===0);
+ check('Liberty resident name remains blank before actual-person confirmation',await page.getByPlaceholder('First name',{exact:true}).inputValue()===''&&await page.getByPlaceholder('Last name',{exact:true}).inputValue()==='');
+ const libButton=page.getByRole('button',{name:'I spoke with Tamika Williams — use name',exact:true});check('Liberty name shortcut disabled before property confirmation',await libButton.isDisabled());
+ await page.getByRole('button',{name:'Confirm',exact:true}).click();await libButton.click();
+ check('Liberty one click visibly fills First and Last',await page.getByPlaceholder('First name',{exact:true}).inputValue()==='Tamika'&&await page.getByPlaceholder('Last name',{exact:true}).inputValue()==='Williams');
+ await page.getByPlaceholder('Last name',{exact:true}).fill('Williams-Verified');const libIds=new Set((await api('/visits?campaignId='+campaignId)).map(v=>v.id));
+ await page.getByRole('button',{name:'Not Interested',exact:true}).click();await page.getByRole('button',{name:'Log Visit',exact:true}).click();await page.getByText('Visit logged',{exact:true}).waitFor();
+ const libId=(await api('/visits?campaignId='+campaignId)).find(v=>!libIds.has(v.id)).id;await page.getByRole('button',{name:'Done',exact:true}).click();await page.reload();const libCopy=await api('/visits/'+libId);
+ check('Liberty actual disposable save/full reload preserves edited name, original owner, GIS date and no-mail',libCopy.contactName==='Tamika Williams-Verified'&&libCopy.contactNameRestricted&&libCopy.noAdvertisingMail&&libCopy.parcelPrefill.countyId==='liberty_ga'&&libCopy.parcelPrefill.source==='liberty_crc'&&libCopy.parcelPrefill.ownerRaw==='WILLIAMS TAMIKA'&&libCopy.parcelPrefill.sourceUpdatedAt==='2025-11-04T22:33:46.000Z'&&libCopy.parcelPrefill.ownerContact.originalLastName==='Williams'&&libCopy.parcelPrefill.ownerContact.nameEdited);
+ check('Liberty equal parcel ID remains a different saved home from Fulton/Chatham',libCopy.homeId!==copyDetail.homeId&&libCopy.homeId!==chCopy.homeId);
+ await reset('liberty-entity');await manualPin('31.85','-81.59');await page.getByText('Entity: ask for the resident',{exact:true}).waitFor();check('Liberty LLC cannot offer person-name fill',await page.getByLabel('Use confirmed owner name',{exact:true}).count()===0);
+ await reset('liberty-numberless');await manualPin('31.86','-81.60');await page.getByLabel('Parcel confirm card',{exact:true}).waitFor();await page.getByLabel('Complete property address for confirmation').fill('151 SAN MARCO DR, Hinesville, GA 31313');
+ check('Liberty numberless source cannot bypass explicit house-number review',await page.getByRole('button',{name:'Confirm',exact:true}).isDisabled());await page.getByRole('checkbox',{name:'I checked the house number at this door',exact:true}).check();await page.getByRole('button',{name:'Confirm',exact:true}).click();
+ check('Liberty house-number correction is editable and confirmed',await page.getByPlaceholder('123 Main St, City, GA 30303').inputValue()==='151 SAN MARCO DR, Hinesville, GA 31313');
  check('Viewport fits mobile',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  check('No browser exceptions',errors.length===0);await page.screenshot({path:out+'/parcel-prefill-mobile.png'});
  await fs.writeFile(out+'/RESULT.json',JSON.stringify({status:'PASS',checks,errors,lookupCalls,scope:'Built mobile UI and real disposable API/DB; explicitly synthetic signed parcel responses and emulated GPS, no real Georgia pilot actors or records'},null,2));

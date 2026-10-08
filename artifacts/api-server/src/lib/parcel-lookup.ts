@@ -1,8 +1,9 @@
 import boundaries from './parcel-county-boundaries.json';
-import { distanceToPolygon, parcelKey, type CountyId, type ParcelPrefill, type ParcelResult, type Point } from '../../../../lib/parcel-prefill';
-import { ChathamSAGIS, FultonArcGIS, type ParcelProvider } from './parcel-providers';
+import libertyBoundary from './parcel-liberty-boundary.json';
+import { distanceToPolygon, parcelKey, PARCEL_SOURCES, type CountyId, type ParcelPrefill, type ParcelResult, type Point } from '../../../../lib/parcel-prefill';
+import { ChathamSAGIS, FultonArcGIS, LibertyCRC, type ParcelProvider } from './parcel-providers';
 import { buildNominatimUserAgent } from '@workspace/market-config';
-export const CACHE_DAYS = { fulton_ga: 30, chatham_ga: 7 } as const;
+export const CACHE_DAYS = { fulton_ga: 30, chatham_ga: 7, liberty_ga: 7 } as const;
 export function cacheFresh(p: ParcelPrefill, now = Date.now()): boolean {
   const fetched = new Date(p.fetchedAt);
   if (!Number.isFinite(fetched.getTime())) return false;
@@ -15,13 +16,14 @@ export function cacheFresh(p: ParcelPrefill, now = Date.now()): boolean {
   return true;
 }
 export function resolveParcelCounty(point: Point): CountyId | undefined {
-  const matches = boundaries.features.filter(f => {
+  const matches = [...boundaries.features, ...libertyBoundary.features].filter(f => {
     const g = f.geometry as { type: string; coordinates: number[][][] | number[][][][] };
     const polygons = g.type === 'MultiPolygon' ? g.coordinates as number[][][][] : [g.coordinates as number[][][]];
     return polygons.some(rings => distanceToPolygon(point, { rings }) === 0);
   });
   if (matches.length !== 1) return;
-  return matches[0].properties.GEOID === '13121' ? 'fulton_ga' : 'chatham_ga';
+  const counties: Record<string, CountyId> = { '13121':'fulton_ga', '13051':'chatham_ga', '13179':'liberty_ga' };
+  return counties[matches[0].properties.GEOID];
 }
 export interface ParcelCache {
   nearby(countyId: CountyId, point: Point): Promise<ParcelPrefill[]>;
@@ -64,18 +66,18 @@ export async function reverseParcelLocality(point: Point, signal: AbortSignal, f
 export class ParcelLookupService {
   private observedFultonTaxYear = 0;
   private candidatesCache = new Map<string, { at: number; point: Point; candidates: ParcelPrefill[] }>();
-  constructor(private cache: ParcelCache, private providers: Record<CountyId, ParcelProvider> = { fulton_ga: new FultonArcGIS(), chatham_ga: new ChathamSAGIS() },
+  constructor(private cache: ParcelCache, private providers: Partial<Record<CountyId, ParcelProvider>> = { fulton_ga: new FultonArcGIS(), chatham_ga: new ChathamSAGIS(), liberty_ga: new LibertyCRC() },
     private locality = reverseParcelLocality, private resolveCounty = resolveParcelCounty, private budgetMs = 4000,
     private onFailure: (event: {countyId: CountyId; stage: string; code: string}) => void = () => {}) {}
   clearCandidateCache() { this.candidatesCache.clear(); }
-  async lookup(point: Point, options: { accuracy?: number; mode: 'gps' | 'tap'; allowChatham: boolean; refresh?: boolean }): Promise<ParcelResult> {
+  async lookup(point: Point, options: { accuracy?: number; mode: 'gps' | 'tap'; allowChatham: boolean; allowLiberty?: boolean; refresh?: boolean }): Promise<ParcelResult> {
     const started = performance.now(), countyId = this.resolveCounty(point);
     const done = (r: ParcelResult): ParcelResult => ({ ...r, countyId, latencyMs: Math.round(performance.now() - started) });
-    if (!countyId || countyId === 'chatham_ga' && !options.allowChatham) return done({ status: 'unsupported', candidates: [], reason: countyId ? 'Chatham pilot access not enabled for this tester' : 'County unsupported' });
+    if (!countyId || countyId === 'chatham_ga' && !options.allowChatham || countyId === 'liberty_ga' && !options.allowLiberty || !this.providers[countyId]) return done({ status: 'unsupported', candidates: [], reason: countyId ? 'County pilot access not enabled for this tester' : 'County unsupported' });
     const signal = AbortSignal.timeout(this.budgetMs);
     // ~10m cell is only a candidate-list accelerator. Never cache a selected
     // address. Polygon ranking AND current GPS ambiguity are rerun per request.
-    const source = countyId === 'fulton_ga' ? 'fulton_arcgis' : 'chatham_sagis';
+    const source = PARCEL_SOURCES[countyId];
     const cell = `${countyId}:${source}:${Math.floor(point.lat * 11119)}:${Math.floor(point.lon * 11119 * Math.cos(point.lat * Math.PI / 180))}:${options.mode}`;
     let stale: ParcelPrefill[] = [];
     let stage = 'cache_read';
@@ -101,7 +103,7 @@ export class ParcelLookupService {
       let r: ParcelResult = { status: 'empty', candidates: [] }; let retried = false;
       const call = async (buffer: boolean) => {
         stage = buffer ? 'provider_buffer' : 'provider_point';
-        const run = () => buffer ? this.providers[countyId].nearby(point, 30, signal) : this.providers[countyId].lookup(point, signal);
+        const run = () => buffer ? this.providers[countyId]!.nearby(point, 30, signal) : this.providers[countyId]!.lookup(point, signal);
         try { return await timed(run()); }
         catch (e) { if (signal.aborted || retried) throw e; retried = true; return await timed(run()); }
       };

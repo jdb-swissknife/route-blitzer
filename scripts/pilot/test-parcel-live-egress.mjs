@@ -19,7 +19,7 @@ try{
  await page.getByRole('heading',{name:'Georgia pilot setup',exact:true}).waitFor();await page.getByRole('button',{name:'Prepare / update Georgia map',exact:true}).click();await page.getByText(/Campaign selection saved and checked/).waitFor();
  const campaignId=(await api('/field-capture/readiness')).campaignId;
  execFileSync('psql',['-d',process.env.DATABASE_URL,'-v','ON_ERROR_STOP=1','-c',`UPDATE blitz_campaigns SET end_date='2026-12-31' WHERE id=${Number(campaignId)}`],{stdio:'pipe'});await fs.unlink(process.env.PULSIA_PILOT_WRITE_PAUSE_FILE);
- for(const [county,lat,lon] of [['fulton_ga',33.7701,-84.3701],['chatham_ga',32.0758,-81.0998]]){
+ for(const [county,lat,lon] of [['fulton_ga',33.7701,-84.3701],['chatham_ga',32.0758,-81.0998],['liberty_ga',31.846,-81.594]]){
   const path=`/parcel-prefill/lookup?lat=${lat}&lon=${lon}&accuracy=10&mode=gps&campaignId=${campaignId}`;
   const result=await api(path);check(county+' compiled guarded launcher reaches actual provider',result.status==='ok'&&result.candidates.length>0);
   check(county+' restricted signed provenance intact',result.candidates.every(p=>p.countyId===county&&p.confirmationToken&&p.restrictions.noAdvertisingMail===true&&p.ownerGreeting===''));

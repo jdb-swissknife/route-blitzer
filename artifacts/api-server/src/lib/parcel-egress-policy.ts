@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { PARCEL_ENDPOINTS, PARCEL_FIELDS } from './parcel-providers';
-export type ParcelEgressFlags = { pilot: boolean; rehearsal: boolean; parcel: boolean; chatham: boolean };
+export type ParcelEgressFlags = { pilot: boolean; rehearsal: boolean; parcel: boolean; chatham: boolean; liberty?: boolean };
 function validPoint(lon: string | null, lat: string | null): boolean {
   if (!lon || !lat || !/^-?\d+(?:\.\d+)?$/.test(lon) || !/^-?\d+(?:\.\d+)?$/.test(lat)) return false;
   return Number(lat) >= 30.3 && Number(lat) <= 35.1 && Number(lon) >= -85.7 && Number(lon) <= -80.7;
@@ -14,10 +14,11 @@ export function allowedParcelUrl(input: string | URL | Request, init: RequestIni
   const q = url.searchParams;
   // Duplicate params can have different upstream interpretation. Fail closed.
   if (new Set(q.keys()).size !== [...q.keys()].length) return;
-  for (const county of ['fulton_ga', 'chatham_ga'] as const) {
+  for (const county of ['fulton_ga', 'chatham_ga', 'liberty_ga'] as const) {
     const expected = new URL(PARCEL_ENDPOINTS[county]);
     if (url.hostname !== expected.hostname || url.pathname !== expected.pathname) continue;
     if (county === 'chatham_ga' && !flags.chatham) return;
+    if (county === 'liberty_ga' && !flags.liberty) return;
     const keys = new Set(['f','geometry','geometryType','inSR','spatialRel','outFields','returnGeometry','outSR','resultRecordCount','distance','units']);
     if ([...q.keys()].some(k => !keys.has(k))) return;
     const point = (q.get('geometry') ?? '').split(',');

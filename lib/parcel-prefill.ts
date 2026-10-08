@@ -1,5 +1,8 @@
-export type CountyId = 'fulton_ga' | 'chatham_ga';
-export type ParcelSource = 'fulton_arcgis' | 'chatham_sagis';
+export type CountyId = 'fulton_ga' | 'chatham_ga' | 'liberty_ga';
+export type ParcelSource = 'fulton_arcgis' | 'chatham_sagis' | 'liberty_crc';
+export const PARCEL_SOURCES: Record<CountyId, ParcelSource> = {
+  fulton_ga: 'fulton_arcgis', chatham_ga: 'chatham_sagis', liberty_ga: 'liberty_crc',
+};
 export type Point = { lat: number; lon: number };
 export type ParcelGeometry = { rings: number[][][] };
 export interface ParcelPrefill {

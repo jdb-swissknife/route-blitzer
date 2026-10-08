@@ -1,14 +1,16 @@
 import { parseOwner } from './parcel-owner';
-import type { CountyId, ParcelPrefill, ParcelResult, Point, ParcelGeometry } from '../../../../lib/parcel-prefill';
+import { PARCEL_SOURCES, type CountyId, type ParcelPrefill, type ParcelResult, type Point, type ParcelGeometry } from '../../../../lib/parcel-prefill';
 export const PARCEL_ENDPOINTS = {
   fulton_ga: 'https://gismaps.fultoncountyga.gov/arcgispub/rest/services/OpenData/Tax_Parcels/MapServer/0/query',
   chatham_ga: 'https://pub.sagis.org/arcgis/rest/services/Savannah/CitizenServe/MapServer/2/query',
+  liberty_ga: 'https://maps.crc.ga.gov/crcarcgis/rest/services/Liberty/Parcels/MapServer/0/query',
 } as const;
 // Mailing addresses deliberately NOT requested: pilot has no on-demand matching
 // purpose needing them, and may not distribute owners or feed advertising mail.
 export const PARCEL_FIELDS = {
   fulton_ga: 'ParcelID,TaxYear,Address,AddrNumber,AddrStreet,Owner,LUCode,ClassCode,LivUnits',
   chatham_ga: 'PIN,Owner,Owner2,PropAddress_Full,PropAddress_Num,PropAddress_City,PropAddress_State,PropAddress_Zip,Property_Use,YearBuilt,Sale_Price,Sale_YY,Sale_MM,Sale_DD,Sale_Quality,Date_Updated',
+  liberty_ga: 'Parcels_PIN,Parcel_Number,Owner_Name,Property_Address,House_No,StDirect,Street_Nam,StType,last_edited_date',
 };
 type Attributes = Record<string, unknown>;
 const text = (a: Attributes, key: string) => typeof a[key] === 'string' ? (a[key] as string).trim() : a[key] == null ? '' : String(a[key]);
@@ -21,6 +23,23 @@ export function calendarDate(year: unknown, month: unknown, day: unknown): strin
   return d.toISOString().slice(0, 10);
 }
 export function normalizeParcel(countyId: CountyId, a: Attributes, geometry?: ParcelGeometry, fetchedAt = new Date().toISOString()): ParcelPrefill | null {
+  if (countyId === 'liberty_ga') {
+    // Preserve the current parcel PIN literally. Never silently use an old PIN
+    // or change identifier namespaces when a current PIN is absent.
+    const parcelId = raw(a, 'Parcels_PIN');
+    if (!parcelId.trim()) return null;
+    const ownerRaw = raw(a, 'Owner_Name'), owner = parseOwner(ownerRaw);
+    const situsAddress = text(a, 'Property_Address'), addressNumber = text(a, 'House_No');
+    const updated = a.last_edited_date;
+    const sourceUpdatedAt = typeof updated === 'number' && Number.isFinite(updated) && !Number.isNaN(new Date(updated).getTime()) ? new Date(updated).toISOString() : undefined;
+    return { countyId, source: PARCEL_SOURCES[countyId], parcelId, ownerRaw,
+      ownerDisplay: owner.display, ownerGreeting: '', ownerAmbiguous: owner.ambiguous, isEntity: owner.isEntity,
+      situsAddress, addressNumber, addressStreet: [text(a,'StDirect'),text(a,'Street_Nam'),text(a,'StType')].filter(Boolean).join(' '),
+      state: 'GA', completeAddress: [situsAddress, 'GA'].filter(Boolean).join(', '), sourceUpdatedAt,
+      // GIS edit timestamp is not a tax year or proof of current ownership.
+      badges: ['GIS edit date is not ownership verification', ...(!addressNumber || /^0+$/.test(addressNumber) ? ['Numberless parcel — enter the house number'] : [])],
+      restrictions: { noAdvertisingMail: true }, fetchedAt, confidence: 'inside', distanceM: 0, geometry };
+  }
   const fulton = countyId === 'fulton_ga';
   // Identifiers are literal county values, including internal/trailing spaces.
   const parcelId = raw(a, fulton ? 'ParcelID' : 'PIN');
@@ -44,7 +63,7 @@ export function normalizeParcel(countyId: CountyId, a: Attributes, geometry?: Pa
   const updated = a.Date_Updated;
   const sourceUpdatedAt = !fulton && typeof updated === 'number' && Number.isFinite(updated) && !Number.isNaN(new Date(updated).getTime()) ? new Date(updated).toISOString() : undefined;
   return {
-    countyId, source: fulton ? 'fulton_arcgis' : 'chatham_sagis', parcelId, situsAddress,
+    countyId, source: PARCEL_SOURCES[countyId], parcelId, situsAddress,
     addressNumber, addressStreet: fulton ? text(a, 'AddrStreet') : undefined,
     city, state, zip, completeAddress, ownerRaw, owner2Raw,
     ownerDisplay: owner.display, ownerGreeting: '', ownerAmbiguous: owner.ambiguous, isEntity: owner.isEntity,
@@ -84,3 +103,4 @@ export class ArcGISParcelProvider implements ParcelProvider {
 }
 export class FultonArcGIS extends ArcGISParcelProvider { constructor(fetcher?: typeof fetch) { super('fulton_ga', fetcher); } }
 export class ChathamSAGIS extends ArcGISParcelProvider { constructor(fetcher?: typeof fetch) { super('chatham_ga', fetcher); } }
+export class LibertyCRC extends ArcGISParcelProvider { constructor(fetcher?: typeof fetch) { super('liberty_ga', fetcher); } }

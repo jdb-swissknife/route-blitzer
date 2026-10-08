@@ -12,5 +12,5 @@ export const parcelCacheTable = pgTable('parcel_cache', {
   primaryKey({ columns: [t.countyId, t.source, t.parcelId] }),
   index('parcel_cache_county_bounds_idx').on(t.countyId, t.minLat, t.maxLat),
   check('parcel_cache_no_advertising_mail', sql`(${t.noAdvertisingMail} = true AND ${t.payload}->'restrictions'->>'noAdvertisingMail' = 'true') IS TRUE`),
-  check('parcel_cache_county_source', sql`(${t.countyId} = 'fulton_ga' AND ${t.source} = 'fulton_arcgis') OR (${t.countyId} = 'chatham_ga' AND ${t.source} = 'chatham_sagis' AND ${t.taxYear} IS NULL)`),
+  check('parcel_cache_county_source', sql`(${t.countyId} = 'fulton_ga' AND ${t.source} = 'fulton_arcgis') OR (${t.countyId} = 'chatham_ga' AND ${t.source} = 'chatham_sagis' AND ${t.taxYear} IS NULL) OR (${t.countyId} = 'liberty_ga' AND ${t.source} = 'liberty_crc' AND ${t.taxYear} IS NULL)`),
 ]);

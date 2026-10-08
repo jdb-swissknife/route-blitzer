@@ -6,15 +6,16 @@ import { test } from 'node:test';
 test('Parcel pilot API/DB: confirmed persistence, edited-owner taint, private display, forbidden mailers and cache', async () => {
   const url = new URL(process.env.DATABASE_URL ?? '');assert.equal(url.pathname,'/pulsia_ga_disposable');assert.match(url.searchParams.get('host') ?? '',/^\/tmp\/pulsia-ga-/);
   process.env.PULSIA_GEORGIA_PILOT='true';process.env.PULSIA_PARCEL_PREFILL='true';process.env.PULSIA_PARCEL_CHATHAM_PILOT='true';
+  process.env.PULSIA_PARCEL_LIBERTY_PILOT='true';
   process.env.PULSIA_PILOT_ORIGIN='https://pulsia-georgia.trustmvs.com';
   const realFetch = globalThis.fetch;let upstreamCalls=0,blocked=false,dense=false;const queryDistances:(string|null)[]=[];
   globalThis.fetch = async (input:any,init?:RequestInit) => {
     const u = new URL(String(input));
-    if (u.host === 'gismaps.fultoncountyga.gov' || u.host === 'pub.sagis.org') {
+    if (u.host === 'gismaps.fultoncountyga.gov' || u.host === 'pub.sagis.org' || u.host === 'maps.crc.ga.gov') {
       upstreamCalls++;queryDistances.push(u.searchParams.get('distance')); if(blocked) return new Response('{}',{status:503});
       const [lon,lat] = u.searchParams.get('geometry')!.split(',').map(Number);
       const isFulton = u.host === 'gismaps.fultoncountyga.gov';
-      const attrs = isFulton ? {ParcelID:' SAME 001 ',TaxYear:2026,Address:'123 ISOLATED PARCEL ST',AddrNumber:'123',Owner:'SMITH JOHN & MARY*',LUCode:'100',ClassCode:'R',LivUnits:1} : {PIN:' SAME 001 ',Owner:'SOUTH P',Owner2:'OINT* ',PropAddress_Full:'151 ISOLATED PARCEL DR',PropAddress_Num:'151',PropAddress_City:'TYBEE ISLAND',PropAddress_State:'GA',PropAddress_Zip:'31328',Date_Updated:Date.UTC(2026,8,20),Sale_Price:0,YearBuilt:null};
+      const attrs = u.host === 'maps.crc.ga.gov' ? {Parcels_PIN:' SAME 001 ',Parcel_Number:'SAME001',Owner_Name:'WILLIAMS TAMIKA A   ',Property_Address:' 123 ISOLATED LIBERTY ST ',House_No:'123',last_edited_date:Date.UTC(2025,10,4)} : isFulton ? {ParcelID:' SAME 001 ',TaxYear:2026,Address:'123 ISOLATED PARCEL ST',AddrNumber:'123',Owner:'SMITH JOHN & MARY*',LUCode:'100',ClassCode:'R',LivUnits:1} : {PIN:' SAME 001 ',Owner:'SOUTH P',Owner2:'OINT* ',PropAddress_Full:'151 ISOLATED PARCEL DR',PropAddress_Num:'151',PropAddress_City:'TYBEE ISLAND',PropAddress_State:'GA',PropAddress_Zip:'31328',Date_Updated:Date.UTC(2026,8,20),Sale_Price:0,YearBuilt:null};
       const feature={attributes:attrs,geometry:{rings:[[[lon-.00004,lat-.00004],[lon+.00004,lat-.00004],[lon+.00004,lat+.00004],[lon-.00004,lat+.00004],[lon-.00004,lat-.00004]]]}};
       const neighbor={attributes:{...attrs,ParcelID:' DENSE NEIGHBOR '},geometry:{rings:feature.geometry.rings.map(ring=>ring.map(([x,y])=>[x+.00009,y]))}};
       return Response.json({features:[feature,...(dense?[neighbor]:[])]});
@@ -105,8 +106,43 @@ test('Parcel pilot API/DB: confirmed persistence, edited-owner taint, private di
     check('Revoked tester cannot read saved Chatham source owner',(await request(`/visits/${chCopied.body.id}/parcel-provenance`,'GET',login.cookie)).status===403);
     check('Revoked tester cannot edit/reclassify county-contact name',(await request('/visits/'+chCopied.body.id,'PATCH',login.cookie,{contactName:'Laundered name'})).status===403);
     process.env.PULSIA_PARCEL_CHATHAM_TESTER_IDS=String(owner.id);
+    // Extend the production-like original cache constraint twice; no data rewrite.
+    const cacheDigest=async()=> (await pool.query("SELECT md5(coalesce(string_agg(row_to_json(p)::text,',' ORDER BY county_id,source,parcel_id),'')) AS digest FROM parcel_cache p")).rows[0].digest;
+    const oldDigest=await cacheDigest();
+    await pool.query("ALTER TABLE parcel_cache DROP CONSTRAINT parcel_cache_county_source; ALTER TABLE parcel_cache ADD CONSTRAINT parcel_cache_county_source CHECK ((county_id='fulton_ga' AND source='fulton_arcgis') OR (county_id='chatham_ga' AND source='chatham_sagis' AND tax_year IS NULL))");
+    const migration=fs.readFileSync(new URL('../../../scripts/migrations/2026-10-08-liberty-parcel.sql',import.meta.url),'utf8');
+    await pool.query(migration);await pool.query(migration);
+    check('Liberty cache migration is repeatable and preserves every existing cache row',await cacheDigest()===oldDigest);
+    const libertyPath=`/parcel-prefill/lookup?lat=31.846&lon=-81.594&mode=tap&campaignId=${campaignId}`;
+    process.env.PULSIA_PARCEL_LIBERTY_TESTER_IDS='';const beforeLiberty=upstreamCalls;
+    check('Liberty unapproved tester makes no provider call',(await request(libertyPath,'GET',login.cookie)).body.status==='unsupported'&&upstreamCalls===beforeLiberty);
+    process.env.PULSIA_PARCEL_LIBERTY_TESTER_IDS=String(owner.id);
+    check('Capabilities expose Liberty only to approved pilot tester',(await request('/parcel-prefill/capabilities','GET',login.cookie)).body.libertyPilot);
+    const lib=await request(libertyPath,'GET',login.cookie);assert.equal(lib.body.status,'ok',JSON.stringify(lib.body));const lp=lib.body.candidates[0];
+    check('Liberty tap selects one restricted literal current PIN and GIS edit date',lib.body.countyId==='liberty_ga'&&lp.source==='liberty_crc'&&lp.parcelId===' SAME 001 '&&!lib.body.ambiguous&&lp.ownerRaw==='WILLIAMS TAMIKA A   '&&lp.sourceUpdatedAt==='2025-11-04T00:00:00.000Z'&&!('taxYear' in lp)&&lp.restrictions.noAdvertisingMail);
+    const libertyDoor={...door,clientRequestId:randomUUID(),latitude:31.846,longitude:-81.594,streetAddress:'123 ISOLATED LIBERTY ST, Hinesville, GA 31313',contactName:'Tamika A Williams',parcelSelection:{confirmationToken:lp.confirmationToken,confirmed:true,ownerDisplay:lp.ownerDisplay,ownerGreeting:'',ownerContact:{personIndex:0,confirmedAtDoor:true,confirmationToken:lp.confirmationToken}}};
+    const lcopy=await request('/visits','POST',login.cookie,libertyDoor);assert.equal(lcopy.status,201,JSON.stringify(lcopy.body));
+    check('Liberty save/readback has name, source/raw owner and no-mail restriction',(await request('/visits/'+lcopy.body.id,'GET',login.cookie)).body.contactName==='Tamika A Williams'&&lcopy.body.noAdvertisingMail&&lcopy.body.parcelPrefill.ownerRaw===lp.ownerRaw&&lcopy.body.contactNameRestricted);
+    check('Liberty equal PIN does not dedupe into Fulton or Chatham home',lcopy.body.homeId!==saved.body.homeId&&lcopy.body.homeId!==chCopied.body.homeId);
+    const lraw=(await pool.query('SELECT contact_name,parcel_prefill,no_advertising_mail FROM home_visits WHERE id=$1',[lcopy.body.id])).rows[0];
+    check('Liberty copied name stays only in restricted provenance',lraw.contact_name===null&&lraw.parcel_prefill.ownerContact.originalFirstName==='Tamika A'&&lraw.no_advertising_mail);
+    const ledit=await request('/visits/'+lcopy.body.id,'PATCH',login.cookie,{contactName:'Tamika Verified',noAdvertisingMail:false,parcelPrefill:null});
+    check('Liberty edits retain source/person proof and taint',ledit.status===200&&ledit.body.visit.parcelPrefill.ownerContact.originalLastName==='Williams'&&ledit.body.visit.parcelPrefill.ownerContact.nameEdited&&ledit.body.visit.noAdvertisingMail);
+    for(const purpose of ['advertising_mail','mailer_labels'])check('Liberty mailer purpose rejected: '+purpose,(await request(`/visits/${lcopy.body.id}/parcel-provenance?purpose=${purpose}`,'GET',login.cookie)).status===403);
+    const ls=await request(`/visits/${lcopy.body.id}/parcel-provenance?purpose=downstream_sync`,'GET',login.cookie);check('Liberty sync retains county/source/restriction but no owner/copied contact',ls.body.countyId==='liberty_ga'&&ls.body.source==='liberty_crc'&&ls.body.restrictions.noAdvertisingMail&&!('ownerContact' in ls.body)&&!('ownerRaw' in ls.body));
+    check('Liberty names excluded from bulk visits and team shared map pins',!JSON.stringify((await request('/visits?campaignId='+campaignId,'GET',login.cookie)).body).includes('Tamika Verified')&&!JSON.stringify((await request('/homes?campaignId='+campaignId,'GET',login.cookie)).body).includes('Tamika Verified'));
+    process.env.PULSIA_PARCEL_LIBERTY_TESTER_IDS='';
+    const lhidden=await request('/visits/'+lcopy.body.id,'GET',login.cookie);check('Revoked Liberty tester cannot view saved county owner/name',lhidden.body.contactName===null&&lhidden.body.parcelPrefill===null&&lhidden.body.noAdvertisingMail);
+    check('Revoked Liberty tester cannot read provenance',(await request(`/visits/${lcopy.body.id}/parcel-provenance`,'GET',login.cookie)).status===403);
+    check('Revoked Liberty tester cannot edit saved county contact',(await request('/visits/'+lcopy.body.id,'PATCH',login.cookie,{contactName:'Forbidden'})).status===403);
+    check('Revoked Liberty tester cannot save old signed selection',(await request('/visits','POST',login.cookie,{...libertyDoor,clientRequestId:randomUUID()})).status===400);
+    process.env.PULSIA_PARCEL_LIBERTY_TESTER_IDS=String(owner.id);
+    check('Liberty disabled flag blocks even listed tester',await (async()=>{process.env.PULSIA_PARCEL_LIBERTY_PILOT='false';const r=await request(libertyPath,'GET',login.cookie);process.env.PULSIA_PARCEL_LIBERTY_PILOT='true';return r.body.status==='unsupported'})());
+    check('DB rejects mismatched Liberty source',await pool.query("UPDATE parcel_cache SET source='chatham_sagis' WHERE county_id='liberty_ga'").then(()=>false,e=>e.code==='23514'));
+    check('DB rejects invented Liberty tax year',await pool.query("UPDATE parcel_cache SET tax_year=2026 WHERE county_id='liberty_ga'").then(()=>false,e=>e.code==='23514'));
+    check('DB rejects Liberty mail restriction removal',await pool.query("UPDATE parcel_cache SET no_advertising_mail=false WHERE county_id='liberty_ga'").then(()=>false,e=>e.code==='23514'));
     const caches=(await pool.query('SELECT county_id,source,parcel_id,no_advertising_mail FROM parcel_cache')).rows;
-    check('Equal IDs in counties are distinct restricted cache records',caches.filter(r=>r.parcel_id===' SAME 001 ').length===2&&caches.every(r=>r.no_advertising_mail));
+    check('Equal IDs in three counties are distinct restricted cache records',caches.filter(r=>r.parcel_id===' SAME 001 ').length===3&&caches.every(r=>r.no_advertising_mail));
     blocked=true;
     const failed=await request(`/parcel-prefill/lookup?lat=33.8&lon=-84.4&mode=gps&campaignId=${campaignId}`,'GET',login.cookie);check('Blocked endpoint returns manual fallback',failed.body.status==='unavailable');
     const manual=await request('/visits','POST',login.cookie,{...door,latitude:33.8,longitude:-84.4,parcelSelection:undefined,streetAddress:'200 MANUAL FIXTURE LN, Atlanta, GA 30303',clientRequestId:randomUUID(),contactName:'Independently entered resident'});assert.equal(manual.status,201,JSON.stringify(manual.body));check('Manual visit saves despite blocked parcel endpoint',manual.body.parcelPrefill===null&&manual.body.contactName==='Independently entered resident');

@@ -5,7 +5,7 @@ import { db, homeVisitsTable } from '@workspace/db';
 import { captureCampaign } from '../lib/field-capture';
 import { ParcelLookupService } from '../lib/parcel-lookup';
 import { postgresParcelCache, invalidateParcel } from '../lib/parcel-cache';
-import { parcelFeatureEnabled, chathamTesterAllowed, signParcel, readSignedParcel, restrictedParcelOutput, parcelForReview } from '../lib/parcel-confirmation';
+import { parcelFeatureEnabled, chathamTesterAllowed, libertyTesterAllowed, signParcel, readSignedParcel, restrictedParcelOutput, parcelForReview } from '../lib/parcel-confirmation';
 import { canAccessVisit } from '../lib/visit-access';
 import { logger } from '../lib/logger';
 import type { SavedParcelPrefill } from '../../../../lib/parcel-prefill';
@@ -20,7 +20,7 @@ const querySchema = z.object({ lat: z.coerce.number().finite().min(30.3).max(35.
   campaignId: z.coerce.number().int().positive(), refresh: z.enum(['true','false']).optional() });
 const requests = new Map<number, { started: number; count: number }>();
 parcelPrefillRouter.get('/parcel-prefill/capabilities', async (req, res) => {
-  res.json({ enabled: parcelFeatureEnabled(), chathamPilot: !!req.userId && chathamTesterAllowed(req.userId), restrictions: { noAdvertisingMail: true }, pilotOnly: true });
+  res.json({ enabled: parcelFeatureEnabled(), chathamPilot: !!req.userId && chathamTesterAllowed(req.userId), libertyPilot: !!req.userId && libertyTesterAllowed(req.userId), restrictions: { noAdvertisingMail: true }, pilotOnly: true });
 });
 parcelPrefillRouter.get('/parcel-prefill/lookup', async (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store');
@@ -35,7 +35,7 @@ parcelPrefillRouter.get('/parcel-prefill/lookup', async (req, res) => {
   requests.set(userId, count && Date.now() - count.started < 60000 ? { ...count, count: count.count + 1 } : { started: Date.now(), count: 1 });
   if (requests.size > 1000) for (const [id, c] of requests) if (Date.now() - c.started >= 60000) requests.delete(id);
   const point = { lat: q.data.lat, lon: q.data.lon };
-  const result = await parcelLookupService.lookup(point, { accuracy: q.data.accuracy, mode: q.data.mode, allowChatham: chathamTesterAllowed(userId), refresh: q.data.refresh === 'true' });
+  const result = await parcelLookupService.lookup(point, { accuracy: q.data.accuracy, mode: q.data.mode, allowChatham: chathamTesterAllowed(userId), allowLiberty: libertyTesterAllowed(userId), refresh: q.data.refresh === 'true' });
   const context = { userId, teamId: req.teamId!, campaignId: q.data.campaignId, point };
   parcelLogger.info({ parcelLookup: { countyId: result.countyId ?? 'unsupported', status: result.status, latencyMs: result.latencyMs,
     confidence: result.candidates[0]?.confidence, cached: result.candidates.some(p => p.cached), candidateCount: result.candidates.length, manualFallback: result.status !== 'ok' } }, 'Parcel lookup');

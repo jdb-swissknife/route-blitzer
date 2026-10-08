@@ -1,11 +1,15 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod/v4';
 import type { ParcelPrefill, SavedParcelPrefill, Point } from '../../../../lib/parcel-prefill';
-import { hasCompleteAddress, parcelKey } from '../../../../lib/parcel-prefill';
+import { hasCompleteAddress, parcelKey, PARCEL_SOURCES, type CountyId } from '../../../../lib/parcel-prefill';
 import { ownerPersonOptions } from './parcel-owner';
 export const parcelFeatureEnabled = () => process.env.PULSIA_GEORGIA_PILOT === 'true' && process.env.PULSIA_PARCEL_PREFILL === 'true';
 export const chathamTesterAllowed = (userId: number) => process.env.PULSIA_PARCEL_CHATHAM_PILOT === 'true' &&
   (process.env.PULSIA_PARCEL_CHATHAM_TESTER_IDS ?? '').split(',').some(id => /^\d+$/.test(id.trim()) && Number(id.trim()) === userId);
+export const libertyTesterAllowed = (userId: number) => process.env.PULSIA_PARCEL_LIBERTY_PILOT === 'true' &&
+  (process.env.PULSIA_PARCEL_LIBERTY_TESTER_IDS ?? '').split(',').some(id => /^\d+$/.test(id.trim()) && Number(id.trim()) === userId);
+export const countyTesterAllowed = (countyId: CountyId, userId: number) =>
+  countyId === 'fulton_ga' || countyId === 'chatham_ga' && chathamTesterAllowed(userId) || countyId === 'liberty_ga' && libertyTesterAllowed(userId);
 export interface ConfirmationContext { userId: number; teamId: number; campaignId: number; point: Point }
 function secret(): string {
   const s = process.env.SESSION_SECRET;
@@ -27,7 +31,7 @@ export function readSignedParcel(token: string, context: ConfirmationContext): P
   if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) throw new Error('Invalid parcel confirmation');
   const data = JSON.parse(Buffer.from(parts[0], 'base64url').toString()) as { snapshot: ParcelPrefill; context: ConfirmationContext; expiresAt: number };
   if (data.expiresAt < Date.now() || JSON.stringify(data.context) !== JSON.stringify(context) || data.snapshot.restrictions?.noAdvertisingMail !== true) throw new Error('Parcel confirmation expired or does not match this door/session');
-  if (data.snapshot.countyId === 'chatham_ga' && !chathamTesterAllowed(context.userId)) throw new Error('Chatham pilot access is not enabled');
+  if (!countyTesterAllowed(data.snapshot.countyId, context.userId) || data.snapshot.source !== PARCEL_SOURCES[data.snapshot.countyId]) throw new Error('County pilot access or parcel source is not enabled');
   return data.snapshot;
 }
 export function confirmParcelSelection(value: unknown, context: ConfirmationContext, address: string, contactName?: unknown): SavedParcelPrefill | null {
@@ -58,7 +62,7 @@ export function confirmParcelSelection(value: unknown, context: ConfirmationCont
 // Copied names live ONLY inside restricted provenance, never ordinary contact columns.
 export function parcelForReview(value: unknown, userId: number): SavedParcelPrefill | null {
   const p = value as SavedParcelPrefill | null;
-  return p && parcelFeatureEnabled() && (p.countyId !== 'chatham_ga' || chathamTesterAllowed(userId)) ? p : null;
+  return p && parcelFeatureEnabled() && countyTesterAllowed(p.countyId, userId) ? p : null;
 }
 export function visitForReview<T extends { parcelPrefill: unknown; contactName: string | null }>(visit: T, userId: number) {
   const raw = visit.parcelPrefill as SavedParcelPrefill | null;
