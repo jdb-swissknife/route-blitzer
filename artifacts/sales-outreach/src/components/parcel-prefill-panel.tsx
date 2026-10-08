@@ -5,11 +5,12 @@ import type { ParcelPrefill, ParcelResult, ParcelSelection, OwnerContactChoice }
 import { ownerPersonOptions, type OwnerPersonOption } from '../../../../lib/parcel-owner';
 import { hasCompleteAddress, parcelKey } from '../../../../lib/parcel-prefill';
 export type { ParcelSelection } from '../../../../lib/parcel-prefill';
-export function ParcelPrefillPanel({ lat, lon, accuracy, mode, campaignId, onConfirm, onBlocked, onOutlines, onNotThisHouse, manualEntry, onUseOwnerName, canUseOwnerName }: {
+export function ParcelPrefillPanel({ lat, lon, accuracy, mode, campaignId, onConfirm, onBlocked, onOutlines, onNotThisHouse, manualEntry, onUseOwnerName, canUseOwnerName, initialResult, requireParcel = false }: {
   lat: number; lon: number; accuracy?: number; mode: 'gps' | 'tap'; campaignId: number;
   onConfirm: (selection: ParcelSelection, address?: string) => void; onBlocked: (blocked: boolean) => void;
   onOutlines?: (candidates: ParcelPrefill[]) => void; onNotThisHouse?: () => void; manualEntry: boolean;
   onUseOwnerName?: (person: OwnerPersonOption, choice: OwnerContactChoice) => void; canUseOwnerName?: boolean;
+  initialResult?: ParcelResult; requireParcel?: boolean;
 }) {
   const [result, setResult] = useState<ParcelResult | null>(null), [candidate, setCandidate] = useState<ParcelPrefill | null>(null);
   const [busy, setBusy] = useState(true), [manual, setManual] = useState(false), [confirmed, setConfirmed] = useState(false);
@@ -28,7 +29,12 @@ export function ParcelPrefillPanel({ lat, lon, accuracy, mode, campaignId, onCon
   useEffect(() => {
     mounted.current = true; let ctrl = new AbortController(); let retry: ReturnType<typeof setTimeout> | undefined; let active = true;
     untouched.current = true; setBusy(true); setCandidate(null); setConfirmed(false);
-    callbacks.current.onBlocked(false);
+    callbacks.current.onBlocked(requireParcel);
+    if(initialResult && attempt===0){
+      setResult(initialResult);setBusy(false);callbacks.current.onOutlines?.(initialResult.candidates);
+      if(initialResult.status==='ok' && !initialResult.ambiguous && initialResult.candidates[0])choose(initialResult.candidates[0]);
+      return ()=>{active=false;mounted.current=false;};
+    }
     const run = async (background: boolean) => {
       if (!active) return;
       if (background) ctrl = new AbortController();
@@ -36,6 +42,7 @@ export function ParcelPrefillPanel({ lat, lon, accuracy, mode, campaignId, onCon
       try {
         const params = new URLSearchParams({ lat: String(lat), lon: String(lon), mode, campaignId: String(campaignId), ...(accuracy === undefined ? {} : { accuracy: String(accuracy) }), ...(attempt ? { refresh: 'true' } : {}) });
         const response = await fetch('/api/parcel-prefill/lookup?' + params, { credentials: 'include', signal: ctrl.signal });
+        if(!response.ok)throw new Error('Parcel lookup failed');
         const data = await response.json() as ParcelResult;
         if (!active || ctrl.signal.aborted) return;
         setResult(data); callbacks.current.onOutlines?.(data.candidates ?? []);
@@ -59,12 +66,12 @@ export function ParcelPrefillPanel({ lat, lon, accuracy, mode, campaignId, onCon
     // map taps are distinct selections, not a continuous GPS subscription.
     timer.current = setTimeout(() => { void run(false); }, 150);
     return () => { active = false; mounted.current = false; ctrl.abort(); clearTimeout(timer.current!); if (retry) clearTimeout(retry); };
-  }, [lat, lon, accuracy, mode, campaignId, attempt]);
+  }, [lat, lon, accuracy, mode, campaignId, attempt, initialResult, requireParcel]);
   useEffect(() => {
     if (!manualEntry) return;
     untouched.current = false;
     if (confirmed) { setConfirmed(false); setManual(false); callbacks.current.onBlocked(true); }
-    else { setManual(true); callbacks.current.onBlocked(false); }
+    else { setManual(true); callbacks.current.onBlocked(requireParcel); }
     // Only a new manual-address edit invalidates confirmation. Confirming the
     // card resets manualEntry in the caller; owner/name edits do not trigger it.
   }, [manualEntry]);
@@ -84,7 +91,7 @@ export function ParcelPrefillPanel({ lat, lon, accuracy, mode, campaignId, onCon
     else setNotice('Could not invalidate cached owner. You can edit the owner label manually.');
   }
   return <section className="rounded border border-slate-200 p-3 space-y-2" aria-label="County parcel pre-fill">
-    {busy && <p role="status" className="text-xs">Looking up county parcel… You can enter the address manually now.</p>}
+    {busy && <p role="status" className="text-xs">Finding address... {requireParcel ? 'Wait for the tapped roof parcel.' : 'You can enter the address manually now.'}</p>}
     {notice && <p role="status" className="text-xs">{notice}</p>}
     {!confirmed && (!candidate || manual) && result?.status === 'ok' && <div>
       <p className="text-sm">{result.ambiguous ? 'Ambiguous location — choose the actual house, not just the parcel under GPS.' : 'Fill from county data'}</p>
@@ -115,6 +122,6 @@ export function ParcelPrefillPanel({ lat, lon, accuracy, mode, campaignId, onCon
       {!confirmed ? <div className="flex gap-2"><Button onClick={confirm} disabled={!canConfirm}>Confirm</Button><Button variant="outline" onClick={() => { setManual(true); untouched.current = false; callbacks.current.onBlocked(true); onNotThisHouse?.(); }}>Not this house</Button></div> : <p role="status" className="text-xs">Parcel confirmed. Your edits retain the original owner and no-advertising-mail restriction.</p>}
       <Button variant="outline" onClick={() => { void wrongOwner(); }}>Report wrong owner</Button>
     </div>}
-    {!confirmed && <Button variant="outline" onClick={() => { setManual(true); untouched.current = false; callbacks.current.onBlocked(false); }}>Enter everything manually</Button>}
+    {!requireParcel && !confirmed && <Button variant="outline" onClick={() => { setManual(true); untouched.current = false; callbacks.current.onBlocked(false); }}>Enter everything manually</Button>}
   </section>;
 }

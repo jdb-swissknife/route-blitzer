@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { test } from 'node:test';
+import { withFictionalRoofProof } from './fictional-roof-proof';
 
 test('Georgia pilot: real disposable persistence, invites, zero homes, retry, handoff and isolation', async () => {
   const testDb=new URL(process.env.DATABASE_URL ?? '');
   assert.equal(testDb.pathname,'/pulsia_ga_disposable');
   assert.match(testDb.searchParams.get('host') ?? '', /^\/tmp\/pulsia-ga-/);
   process.env.PULSIA_GEORGIA_PILOT='true';
+  process.env.PULSIA_PARCEL_PREFILL='true';
   process.env.PULSIA_PILOT_UPLOAD_DIR=testDb.searchParams.get('host')!+'/audio-fixture';
   process.env.PULSIA_PILOT_ORIGIN='https://pulsia-georgia.trustmvs.com';
   process.env.PULSIA_PILOT_WRITE_PAUSE_FILE=process.env.PULSIA_PILOT_WRITE_PAUSE_FILE || '/tmp/pulsia-ga-fixture-20260919/WRITE-PAUSED';
@@ -27,6 +29,7 @@ test('Georgia pilot: real disposable persistence, invites, zero homes, retry, ha
   let checks=0;
   const check=(v:unknown,m:string)=>{assert.ok(v,m);checks++;};
   async function request(path:string,method='GET',cookie='',body?:unknown,headers:Record<string,string>={}) {
+    if(path==='/visits' && method==='POST')body=await withFictionalRoofProof(base,cookie,body);
     const r=await fetch(base+'/api'+path,{method,headers:{'content-type':'application/json',cookie,...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});
     const b=await r.json().catch(()=>null);return {status:r.status,body:b,cookie:r.headers.get('set-cookie')?.split(';')[0] ?? '',headers:r.headers};
   }
@@ -69,6 +72,11 @@ test('Georgia pilot: real disposable persistence, invites, zero homes, retry, ha
     check(capture.headers.get('permissions-policy')==='geolocation=(self), camera=(), microphone=(self), payment=()','least privilege location and microphone policy');
     const neighborhoodId=capture.body.neighborhood.id;
     const door={neighborhoodId,campaignId,streetAddress:'1 Fictional Fixture Lane, Atlanta, GA 30303',latitude:33.75,longitude:-84.39,locationConfirmed:true,stateCode:'GA',outcome:'not_home',productContext:'solar',propertyType:'detached_residential',notes:'Fictional first door, never a real customer',clientRequestId:randomUUID()};
+    check((await request('/visits','POST',rep.cookie,{...door,parcelSelection:null})).status===400,'raw GPS point cannot save without tapped parcel proof');
+    const diagnostic={campaignId,buildId:'fictional-build-id',buildVersion:'qa-only',buildTimestamp:new Date().toISOString(),attemptId:'qa-locate-1',reason:'open',phase:'fix',accuracy:24,timestamp:new Date().toISOString()};
+    check((await request('/field-capture/locate-diagnostics','POST',rep.cookie,diagnostic)).status===202,'scoped build/accuracy diagnostic accepted');
+    check((await request('/field-capture/locate-diagnostics','POST',foreign.cookie,diagnostic)).status===404,'foreign diagnostic campaign denied');
+    check((await request('/field-capture/locate-diagnostics','POST',rep.cookie,{...diagnostic,latitude:33.75})).status===400,'diagnostic rejects raw location data');
     for (const invalid of [{latitude:0,longitude:0},{latitude:null},{locationConfirmed:false},{stateCode:'OH'}]) check((await request('/visits','POST',rep.cookie,{...door,...invalid})).status===400,'invalid/unconfirmed location rejected');
     const saved=await request('/visits','POST',rep.cookie,door); assert.equal(saved.status,201,JSON.stringify(saved.body)); checks++;
     check(saved.body.repUserId===repId && saved.body.blitzCampaignId===campaignId,'attribution persisted');

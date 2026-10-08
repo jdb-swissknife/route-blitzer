@@ -13,6 +13,7 @@ import { STATUS_META, formatDateTime } from "@/pages/rep-board";
 import { describeLocationError } from "@/lib/geolocation";
 import { cachedLocation, requestLocationFromGesture, locationFixLabel, accuracyRadiusExpression } from '@/lib/location-cache';
 import {readMapView,saveMapView} from '@/lib/map-view-cache';
+import type { FieldNavigation } from '@/lib/field-navigation';
 import { POSITRON_STYLE_URL, positronAttributionControl, SATELLITE_STYLE, SATELLITE_ATTRIBUTION } from "@/lib/basemap";
 import {
   Flame,
@@ -88,6 +89,11 @@ export function NeighborhoodDetailMap({
   liveUserLocation,
   focusLocation,
   parcelOutlines,
+  fieldNavigation,
+  onFieldInteraction,
+  onFieldInteractionEnd,
+  onFieldRecenter,
+  selectionBusy = false,
 }: {
   centerLng: number;
   centerLat: number;
@@ -106,6 +112,11 @@ export function NeighborhoodDetailMap({
   liveUserLocation?: { lat: number; lng: number; accuracy: number } | null;
   focusLocation?: { lat: number; lng: number; label: string; key: number } | null;
   parcelOutlines?: ParcelPrefill[];
+  fieldNavigation?: FieldNavigation;
+  onFieldInteraction?: (active: boolean) => void;
+  onFieldInteractionEnd?: () => void;
+  onFieldRecenter?: () => void;
+  selectionBusy?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const {session:mapSession}=useSession();
@@ -117,7 +128,11 @@ export function NeighborhoodDetailMap({
   const locateGeneration = useRef(0);
   useEffect(() => () => { locateGeneration.current++; }, []);
   const latestLocationRef = useRef<{ lat: number; lng: number; accuracy: number | null } | null>(null);
-  latestLocationRef.current = locatedPosition ?? liveUserLocation ?? userLocation ?? null;
+  latestLocationRef.current = fieldNavigation ? fieldNavigation.location : locatedPosition ?? liveUserLocation ?? userLocation ?? null;
+  const fieldRef = useRef(fieldNavigation); fieldRef.current = fieldNavigation;
+  const handlersRef = useRef({onMapClick,onHomeClick,onFieldInteraction,onFieldInteractionEnd,onFieldRecenter,selectionBusy});
+  handlersRef.current = {onMapClick,onHomeClick,onFieldInteraction,onFieldInteractionEnd,onFieldRecenter,selectionBusy};
+  const appliedCamera = useRef<number | null>(null);
   // Satellite toggle: switching styles wipes all sources/layers, so the map
   // must be rebuilt. We remember the current basemap and re-create the map
   // in place when it changes (same container, same camera).
@@ -135,6 +150,7 @@ export function NeighborhoodDetailMap({
   // All location events originate from an explicit locate/log gesture; no watcher on mount.
   useEffect(()=>{
     const update=(event:Event)=>{
+      if (fieldRef.current) return;
       const fix=(event as CustomEvent).detail;
       const location={lat:fix.latitude,lng:fix.longitude,accuracy:fix.accuracy};
       setLocatedPosition(location);latestLocationRef.current=location;
@@ -147,6 +163,7 @@ export function NeighborhoodDetailMap({
   },[]);
 
   async function findMyLocation() {
+    if (fieldRef.current) { handlersRef.current.onFieldRecenter?.(); return; }
     if (locating) return;
     const generation = ++locateGeneration.current;
     setLocating(true); setLocationNotice("Finding your location…");
@@ -204,8 +221,8 @@ export function NeighborhoodDetailMap({
       attributionControl: basemap === "satellite"
         ? { compact: true, customAttribution: SATELLITE_ATTRIBUTION }
         : positronAttributionControl,
-      center: viewStateRef.current?.center ?? (mapViewKey?readMapView(mapViewKey)?.center:undefined) ?? (latestLocationRef.current ? [latestLocationRef.current.lng,latestLocationRef.current.lat] : [centerLng,centerLat]),
-      zoom: viewStateRef.current?.zoom ?? (mapViewKey?readMapView(mapViewKey)?.zoom:undefined) ?? (latestLocationRef.current ? 17 : 16.5),
+      center: viewStateRef.current?.center ?? (fieldRef.current ? (fieldRef.current.camera ? [fieldRef.current.camera.lng,fieldRef.current.camera.lat] : [centerLng,centerLat]) : (mapViewKey?readMapView(mapViewKey)?.center:undefined) ?? (latestLocationRef.current ? [latestLocationRef.current.lng,latestLocationRef.current.lat] : [centerLng,centerLat])),
+      zoom: viewStateRef.current?.zoom ?? (fieldRef.current ? fieldRef.current.camera?.zoom ?? 16 : (mapViewKey?readMapView(mapViewKey)?.zoom:undefined) ?? (latestLocationRef.current ? 17 : 16.5)),
       dragRotate: false,
       pitchWithRotate: false,
     });
@@ -214,6 +231,15 @@ export function NeighborhoodDetailMap({
       return;
     }
     mapRef.current = map;
+    const pause = (event: {originalEvent?: unknown}) => { if (fieldRef.current && event.originalEvent) { handlersRef.current.onFieldInteraction?.(true); } };
+    map.on('dragstart', pause);
+    map.on('zoomstart', pause);
+    map.on('moveend', () => handlersRef.current.onFieldInteractionEnd?.());
+    const pointerDown = () => { if(fieldRef.current){map.stop();handlersRef.current.onFieldInteraction?.(true);} };
+    const pointerUp = () => handlersRef.current.onFieldInteractionEnd?.();
+    map.getCanvas().addEventListener('pointerdown',pointerDown);
+    window.addEventListener('pointerup',pointerUp);
+    window.addEventListener('pointercancel',pointerUp);
     map.on("error", () => {
       setMapUnavailableReason("Basemap data could not be loaded. No map imagery is being substituted.");
       setMapUnavailable(true);
@@ -672,7 +698,7 @@ export function NeighborhoodDetailMap({
           `<div style="font-size:12px;color:#64748b;margin-top:2px;">${nb.startAddress || nb.city + ", " + nb.zip}</div>`,
       );
 
-      new maplibregl.Marker({ element: el })
+      if (!fieldRef.current) new maplibregl.Marker({ element: el })
         .setLngLat([nb.longitude || centerLng, nb.latitude || centerLat])
         .setPopup(popup)
         .addTo(map);
@@ -761,7 +787,7 @@ export function NeighborhoodDetailMap({
       const homeCoordinates = homes
         .filter((home) => home.latitude != null && home.longitude != null)
         .map((home) => [home.longitude!, home.latitude!] as [number, number]);
-      if (!userLocation && homeCoordinates.length > 0) {
+      if (!fieldRef.current && !userLocation && homeCoordinates.length > 0) {
         const bounds = homeCoordinates.reduce(
           (acc, coordinate) => acc.extend(coordinate),
           new maplibregl.LngLatBounds(homeCoordinates[0], homeCoordinates[0]),
@@ -792,7 +818,7 @@ export function NeighborhoodDetailMap({
       if (!home) return false;
       map.getCanvas().dataset.homeId = String(home.id);
       map.getCanvas().dataset.campaignId = String(campaignId);
-      onHomeClick?.(makeHomeTarget(home, campaignId));
+      handlersRef.current.onHomeClick?.(makeHomeTarget(home, campaignId));
       if (feature.source === "target-home-points") {
         const properties = feature.properties as { address?: string; statusLabel?: string };
         if (feature.geometry.type === "Point") {
@@ -809,6 +835,11 @@ export function NeighborhoodDetailMap({
     };
 
     map.on("click", (e) => {
+      if(fieldRef.current){
+        map.stop(); handlersRef.current.onFieldInteraction?.(false);
+        if(!handlersRef.current.selectionBusy) handlersRef.current.onMapClick?.(e.lngLat.lat,e.lngLat.lng);
+        return;
+      }
       const activeLayers = homeHitLayers.filter((layer) => map.getLayer(layer));
       for (const layer of activeLayers) {
         const features = map.queryRenderedFeatures(e.point, { layers: [layer] });
@@ -834,12 +865,15 @@ export function NeighborhoodDetailMap({
         .setLngLat([lng, lat])
         .addTo(map);
 
-      onMapClick?.(lat, lng);
+      handlersRef.current.onMapClick?.(lat, lng);
     });
 
     const saveCamera=()=>{if(mapViewKey)saveMapView(mapViewKey,{center:[map.getCenter().lng,map.getCenter().lat],zoom:map.getZoom()});};
     map.on('moveend',saveCamera);
     return () => {
+      map.getCanvas().removeEventListener('pointerdown',pointerDown);
+      window.removeEventListener('pointerup',pointerUp);
+      window.removeEventListener('pointercancel',pointerUp);
       map.off('moveend',saveCamera);
       viewStateRef.current = { center: [map.getCenter().lng, map.getCenter().lat], zoom: map.getZoom() };
       map.remove();
@@ -848,7 +882,7 @@ export function NeighborhoodDetailMap({
       clickMarkerRef.current = null;
       focusMarkerRef.current = null;
     };
-  }, [centerLat, centerLng, nb, homes, hull, zoneColor, zoneTint, campaignId, onMapClick, onHomeClick, basemap, mapViewKey]);
+  }, [centerLat, centerLng, nb, homes, hull, zoneColor, zoneTint, campaignId, basemap, mapViewKey]);
 
   useEffect(() => {
     const map = mapRef.current; if (!map || !parcelOutlines) return;
@@ -866,7 +900,7 @@ export function NeighborhoodDetailMap({
     };
     if (map.isStyleLoaded()) apply(); else map.once("load", apply);
     return () => { map.off("load", apply); };
-  }, [parcelOutlines, basemap, centerLat, centerLng, nb, homes, hull, zoneColor, zoneTint, campaignId, onMapClick, onHomeClick]);
+  }, [parcelOutlines, basemap, centerLat, centerLng, nb, homes, hull, zoneColor, zoneTint, campaignId]);
   // NOTE: userLocation is intentionally NOT a dependency of map init. The
   // parent passes `userLocation ?? liveLocation`, and liveLocation changes
   // identity on every GPS fix — depending on it here recreated the whole map
@@ -884,8 +918,9 @@ export function NeighborhoodDetailMap({
   useEffect(() => {
     const map = mapRef.current;
     const ensure = ensureUserLocationLayersRef.current;
-    if (!map || !ensure || !liveUserLocation) return;
-    const apply = () => ensure(liveUserLocation);
+    const location = fieldNavigation?.location ?? liveUserLocation;
+    if (!map || !ensure || !location) return;
+    const apply = () => ensure(location);
     if (map.isStyleLoaded()) {
       apply();
       return;
@@ -896,14 +931,21 @@ export function NeighborhoodDetailMap({
     return () => {
       map.off("idle", apply);
     };
-  }, [liveUserLocation]);
+  }, [liveUserLocation, fieldNavigation?.location, basemap, homes]);
+
+  useEffect(() => {
+    const map=mapRef.current, camera=fieldNavigation?.camera;
+    if(!map || !camera || appliedCamera.current===camera.key)return;
+    appliedCamera.current=camera.key;
+    map.easeTo({center:[camera.lng,camera.lat],zoom:camera.zoom,duration:350});
+  }, [fieldNavigation?.camera, basemap, homes]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     if (!focusLocation) { focusMarkerRef.current?.remove(); focusMarkerRef.current = null; return; }
 
-    map.flyTo({
+    if (!fieldRef.current) map.flyTo({
       center: [focusLocation.lng, focusLocation.lat],
       zoom: 17.5,
       duration: 700,
@@ -911,6 +953,7 @@ export function NeighborhoodDetailMap({
     });
 
     focusMarkerRef.current?.remove();
+    clickMarkerRef.current?.remove();
     const focusEl = document.createElement("div");
     focusEl.style.cssText = `
       width: 22px;
@@ -924,7 +967,14 @@ export function NeighborhoodDetailMap({
       .setLngLat([focusLocation.lng, focusLocation.lat])
       .setPopup(new maplibregl.Popup({ offset: 18 }).setText(focusLocation.label))
       .addTo(map);
-  }, [focusLocation]);
+    if (fieldRef.current) {
+      focusEl.setAttribute('aria-label',focusLocation.label);
+      const label=document.createElement('span');label.textContent=focusLocation.label;
+      label.setAttribute('role','status');
+      label.style.cssText='position:absolute;bottom:28px;left:50%;transform:translateX(-50%);white-space:nowrap;background:white;color:#1e293b;padding:6px 10px;border-radius:6px;box-shadow:0 2px 8px #0005;font:600 12px sans-serif;';
+      focusEl.appendChild(label);
+    }
+  }, [focusLocation, basemap, homes]);
 
   if (mapUnavailable) {
     return (
@@ -1005,8 +1055,8 @@ export function NeighborhoodDetailMap({
       {/* Explicit fresh GPS lookup; does not select a door or call a save API. */}
       <button
         type="button"
-        aria-label="Find my location"
-        title="Find my location"
+        aria-label={fieldNavigation ? 'Recenter and follow GPS' : 'Find my location'}
+        title={fieldNavigation ? 'Recenter and follow GPS' : 'Find my location'}
         onClick={findMyLocation}
         disabled={locating}
         aria-busy={locating}
@@ -1015,7 +1065,7 @@ export function NeighborhoodDetailMap({
       >
         {locating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Crosshair className="h-4 w-4" />}
       </button>
-      {locationNotice && <p role="status" aria-live="polite" className="absolute left-2 right-14 top-2 z-20 rounded bg-white/95 p-2 text-xs text-slate-800 shadow-sm">{locationNotice}</p>}
+      {(fieldNavigation?.notice || (!fieldNavigation && locationNotice)) && <p role="status" aria-live="polite" className="absolute left-2 right-14 top-2 z-20 rounded bg-white/95 p-2 text-xs text-slate-800 shadow-sm">{fieldNavigation?.notice ?? locationNotice}</p>}
       {/* Basemap toggle: street ↔ satellite (roof-level aerial) */}
       <div className="absolute left-2 bottom-6 z-10 flex rounded-lg overflow-hidden border border-slate-300 bg-white/95 shadow-sm text-xs font-medium">
         <button

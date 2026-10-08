@@ -23,7 +23,8 @@ export const pilotBoundary: RequestHandler = (req, res, next) => {
 // Runs after sessionContext so a bounded phone preflight is limited to explicit
 // individual accounts. WRITE-PAUSED stays present and all ordinary guards apply.
 export const pilotWriteGate: RequestHandler = (req, res, next) => {
-  if (captureEnabled() && !["GET", "HEAD", "OPTIONS"].includes(req.method) && pilotWritePaused() && !/^\/api\/auth\/(login|logout)$/.test(req.path) && !pilotSetupRequest(req.method, req.path) && !pilotPreflightUser(req.method, req.path, req.userId)) {
+  const locateDiagnostic = req.method === 'POST' && req.path === '/api/field-capture/locate-diagnostics';
+  if (captureEnabled() && !["GET", "HEAD", "OPTIONS"].includes(req.method) && pilotWritePaused() && !locateDiagnostic && !/^\/api\/auth\/(login|logout)$/.test(req.path) && !pilotSetupRequest(req.method, req.path) && !pilotPreflightUser(req.method, req.path, req.userId)) {
     res.status(503).json({error:"Field writes are paused. Contact your manager; this change was not saved."}); return;
   }
   next();

@@ -5,8 +5,24 @@ import { db, blitzCampaignsTable, blitzCampaignMembersTable, blitzCampaignProduc
 import { requireTeamManager } from "../middlewares/local-auth";
 import { captureEnabled, captureCampaign, captureContext } from "../lib/field-capture";
 import { pilotSetupWindow, pilotWritePaused, pilotPreflightUser } from "../lib/pilot-setup-window";
+import { logger } from '../lib/logger';
 
 export const fieldCaptureRouter = Router();
+const locateLogger=logger.child({component:'field_locate'},{level:'info'});
+const locateSchema=z.object({campaignId:z.number().int().positive(),buildId:z.string().min(1).max(180),buildVersion:z.string().min(1).max(60),buildTimestamp:z.iso.datetime(),attemptId:z.string().min(1).max(80),reason:z.enum(['open','recenter']),phase:z.enum(['attempt','fix','error','timeout']),accuracy:z.number().finite().nonnegative().max(10000000).nullable(),timestamp:z.iso.datetime(),code:z.number().int().min(1).max(3).optional()}).strict();
+const locateRates=new Map<number,{at:number;count:number}>();
+// Narrow, authorized diagnostics. No raw GPS coordinates, address, owner or client-error payloads.
+fieldCaptureRouter.post('/field-capture/locate-diagnostics',async(req,res)=>{
+  const parsed=locateSchema.safeParse(req.body);
+  if(!parsed.success){res.status(400).json({error:'Valid build and locate diagnostics required'});return;}
+  if(!req.userId || !await captureCampaign(req,parsed.data.campaignId)){res.status(404).end();return;}
+  const now=Date.now(),prior=locateRates.get(req.userId);
+  if(prior && now-prior.at<60000 && prior.count>=180){res.status(429).end();return;}
+  locateRates.set(req.userId,prior && now-prior.at<60000?{...prior,count:prior.count+1}:{at:now,count:1});
+  if(locateRates.size>1000)for(const [id,r] of locateRates)if(now-r.at>=60000)locateRates.delete(id);
+  locateLogger.info({locate:parsed.data,userId:req.userId,teamId:req.teamId,receivedAt:new Date(now).toISOString()},'Georgia Field locate');
+  res.setHeader('Cache-Control','no-store');res.status(202).json({accepted:true,attemptId:parsed.data.attemptId});
+});
 fieldCaptureRouter.get("/field-capture/readiness", async (req, res) => {
   if (!captureEnabled() || !req.teamId) { res.status(404).end(); return; }
   const [campaign] = await db.select().from(blitzCampaignsTable).where(and(eq(blitzCampaignsTable.teamId, req.teamId), eq(blitzCampaignsTable.slug, `georgia-field-capture-team-${req.teamId}`)));

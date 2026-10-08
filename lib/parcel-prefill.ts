@@ -16,6 +16,7 @@ export interface ParcelPrefill {
   fetchedAt: string; confidence: 'inside' | 'snapped' | 'ambiguous';
   geometry?: ParcelGeometry; distanceM: number; cached?: boolean; stale?: boolean;
   confirmationToken?: string;
+  lookupMode?: 'gps' | 'tap';
 }
 export interface ParcelResult {
   status: 'ok' | 'empty' | 'unavailable' | 'unsupported';

@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { wallClockToIso } from "@/lib/appointment-time";
 import { ParcelPrefillPanel, type ParcelSelection } from "./parcel-prefill-panel";
-import type { ParcelPrefill, OwnerContactChoice } from "../../../../lib/parcel-prefill";
+import type { ParcelPrefill, ParcelResult, OwnerContactChoice } from "../../../../lib/parcel-prefill";
 import { restoreOwnerContactChoice } from "../../../../lib/parcel-owner-draft";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearch } from "wouter";
@@ -454,6 +454,8 @@ export function VisitLogForm({
   fieldCapture = false,
   parcelAccuracy,
   parcelMode = "tap",
+  initialParcelResult,
+  requireRoofParcel = false,
   onParcelOutlines,
   onNotThisHouse,
 }: {
@@ -470,6 +472,8 @@ export function VisitLogForm({
   fieldCapture?: boolean;
   parcelAccuracy?: number;
   parcelMode?: "gps" | "tap";
+  initialParcelResult?: ParcelResult;
+  requireRoofParcel?: boolean;
   onParcelOutlines?: (candidates: ParcelPrefill[]) => void;
   onNotThisHouse?: () => void;
 }) {
@@ -480,7 +484,7 @@ export function VisitLogForm({
   const [address, setAddress] = useState(initialAddress);
   const [parcelSelection, setParcelSelection] = useState<ParcelSelection | null>(null);
   const [ownerContactChoice, setOwnerContactChoice] = useState<OwnerContactChoice | null>(null);
-  const [parcelBlocked, setParcelBlocked] = useState(false);
+  const [parcelBlocked, setParcelBlocked] = useState(requireRoofParcel);
   const [manualParcelEntry, setManualParcelEntry] = useState(false);
   const hasSelectedDoorLocation = typeof initialLat === "number" && Number.isFinite(initialLat) && initialLat >= 30.3 && initialLat <= 35.1 &&
     typeof initialLng === "number" && Number.isFinite(initialLng) && initialLng >= -85.7 && initialLng <= -80.7;
@@ -743,6 +747,7 @@ export function VisitLogForm({
 
   const handleSubmit = () => {
     if (conversationRecording || (pendingConversation && !recordingConsentConfirmed)) return;
+    if (requireRoofParcel && (!parcelSelection || parcelMode !== 'tap')) { toast({title:'Confirm the parcel/address of the tapped roof first',variant:'destructive'}); return; }
     if (parcelBlocked) { toast({ title: "Confirm the parcel or enter the address manually first", variant: "destructive" }); return; }
     if (ownerContactChoice && (!parcelSelection || !restoreOwnerContactChoice(ownerContactChoice))) {
       toast({ title: "Confirm the source parcel and person again before saving the copied name", description: "County-derived names cannot be saved as unrestricted manual contacts.", variant: "destructive" }); return;
@@ -873,7 +878,7 @@ export function VisitLogForm({
         <div className="text-xs text-slate-400">{sourceLabel}</div>
       )}
       {fieldCapture && hasSelectedDoorLocation && selectedCampaignId && !readOnly && <ParcelPrefillPanel
-        lat={initialLat!} lon={initialLng!} accuracy={parcelAccuracy} mode={parcelMode} campaignId={selectedCampaignId}
+        lat={initialLat!} lon={initialLng!} accuracy={parcelAccuracy} mode={parcelMode} campaignId={selectedCampaignId} initialResult={initialParcelResult} requireParcel={requireRoofParcel}
         manualEntry={manualParcelEntry} onBlocked={setParcelBlocked} onOutlines={onParcelOutlines} onNotThisHouse={onNotThisHouse}
         canUseOwnerName={!contactFirstName.trim() && !contactLastName.trim()}
         onUseOwnerName={(person, choice) => {

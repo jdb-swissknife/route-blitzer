@@ -39,7 +39,7 @@ parcelPrefillRouter.get('/parcel-prefill/lookup', async (req, res) => {
   const context = { userId, teamId: req.teamId!, campaignId: q.data.campaignId, point };
   parcelLogger.info({ parcelLookup: { countyId: result.countyId ?? 'unsupported', status: result.status, latencyMs: result.latencyMs,
     confidence: result.candidates[0]?.confidence, cached: result.candidates.some(p => p.cached), candidateCount: result.candidates.length, manualFallback: result.status !== 'ok' } }, 'Parcel lookup');
-  res.json({ ...result, candidates: result.candidates.map(p => ({ ...p, confirmationToken: signParcel(p, context) })) });
+  res.json({ ...result, candidates: result.candidates.map(p => ({ ...p, lookupMode:q.data.mode, confirmationToken: signParcel({...p,lookupMode:q.data.mode}, context) })) });
 });
 parcelPrefillRouter.post('/parcel-prefill/report-wrong-owner', async (req, res) => {
   const p = z.object({ confirmationToken: z.string().max(16000), lat: z.number().finite(), lon: z.number().finite(), campaignId: z.number().int().positive() }).safeParse(req.body);

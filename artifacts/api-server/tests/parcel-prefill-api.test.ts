@@ -38,7 +38,7 @@ test('Parcel pilot API/DB: confirmed persistence, edited-owner taint, private di
     const memberships=(await pool.query('SELECT id FROM team_memberships WHERE team_id=$1',[team.teamId])).rows;
     const setup=await request('/field-capture/setup','POST',login.cookie,{name:'Parcel fixture',startDate:new Date().toISOString().slice(0,10),endDate:'2026-12-31',teamMembershipIds:memberships.map(m=>m.id),acknowledge:'Georgia GPS capture; no imported homes; team-shared pins'});assert.equal(setup.status,201,JSON.stringify(setup.body));
     const campaignId=setup.body.campaignId,capture=await request('/field-capture?campaignId='+campaignId,'GET',login.cookie),neighborhoodId=capture.body.neighborhood.id;
-    const lookupPath=`/parcel-prefill/lookup?lat=33.75&lon=-84.39&accuracy=10&mode=gps&campaignId=${campaignId}`;
+    const lookupPath=`/parcel-prefill/lookup?lat=33.75&lon=-84.39&accuracy=10&mode=tap&campaignId=${campaignId}`;
     check('Unauthenticated parcel lookup denied',(await request(lookupPath)).status===401);
     check('Foreign campaign lookup denied',(await request(lookupPath,'GET',other.cookie)).status===404);
     const first=await request(lookupPath,'GET',login.cookie);assert.equal(first.body.status,'ok',JSON.stringify(first.body));const candidate=first.body.candidates[0];
@@ -46,13 +46,15 @@ test('Parcel pilot API/DB: confirmed persistence, edited-owner taint, private di
     check('Fulton original owner and literal ID retained',candidate.ownerRaw==='SMITH JOHN & MARY*'&&candidate.parcelId===' SAME 001 '&&candidate.ownerDisplay==='John & Mary Smith');
     const calls=upstreamCalls,second=await request(lookupPath,'GET',login.cookie);check('Second lookup uses candidate cache',second.body.candidates[0].cached&&upstreamCalls===calls);
     dense=true;
-    const tapPath=lookupPath.replace('mode=gps','mode=tap').replace('accuracy=10','accuracy=80');
+    const tapPath=lookupPath.replace('accuracy=10','accuracy=80');
     const tap=await request(tapPath+'&refresh=true','GET',login.cookie);
     check('Dense roof tap opens one inside candidate despite nearby lot and poor GPS',tap.status===200&&tap.body.status==='ok'&&!tap.body.ambiguous&&tap.body.candidates.length===1&&tap.body.candidates[0].parcelId===candidate.parcelId&&tap.body.candidates[0].confidence==='inside');
     check('Successful roof tap does not request a30m expansion',queryDistances.at(-1)===null);
     const tapRepeat=await request(tapPath,'GET',login.cookie);check('Cached roof tap remains one unconfirmed restricted candidate',!tapRepeat.body.ambiguous&&tapRepeat.body.candidates.length===1&&tapRepeat.body.candidates[0].cached&&tapRepeat.body.candidates[0].restrictions.noAdvertisingMail&&!('confirmedAt' in tapRepeat.body.candidates[0]));
     dense=false;
     const door={campaignId,neighborhoodId,outcome:'not_home',latitude:33.75,longitude:-84.39,locationConfirmed:true,stateCode:'GA',streetAddress:candidate.completeAddress,clientRequestId:randomUUID(),parcelSelection:{confirmationToken:candidate.confirmationToken,confirmed:true,ownerDisplay:'Rep edited owner',ownerGreeting:''}};
+    const gpsCandidate=(await request(lookupPath.replace('mode=tap','mode=gps'),'GET',login.cookie)).body.candidates[0];
+    check('GPS-derived parcel token cannot log a roof',(await request('/visits','POST',login.cookie,{...door,parcelSelection:{...door.parcelSelection,confirmationToken:gpsCandidate.confirmationToken}})).status===400);
     check('Unconfirmed source selection blocked',(await request('/visits','POST',login.cookie,{...door,parcelSelection:{...door.parcelSelection,confirmed:false}})).status===400);
     check('Tampered source token blocked',(await request('/visits','POST',login.cookie,{...door,parcelSelection:{...door.parcelSelection,confirmationToken:candidate.confirmationToken+'x'}})).status===400);
     check('Token cannot be reused for another pin',(await request('/visits','POST',login.cookie,{...door,longitude:-84.38})).status===400);
@@ -145,17 +147,19 @@ test('Parcel pilot API/DB: confirmed persistence, edited-owner taint, private di
     check('Equal IDs in three counties are distinct restricted cache records',caches.filter(r=>r.parcel_id===' SAME 001 ').length===3&&caches.every(r=>r.no_advertising_mail));
     blocked=true;
     const failed=await request(`/parcel-prefill/lookup?lat=33.8&lon=-84.4&mode=gps&campaignId=${campaignId}`,'GET',login.cookie);check('Blocked endpoint returns manual fallback',failed.body.status==='unavailable');
-    const manual=await request('/visits','POST',login.cookie,{...door,latitude:33.8,longitude:-84.4,parcelSelection:undefined,streetAddress:'200 MANUAL FIXTURE LN, Atlanta, GA 30303',clientRequestId:randomUUID(),contactName:'Independently entered resident'});assert.equal(manual.status,201,JSON.stringify(manual.body));check('Manual visit saves despite blocked parcel endpoint',manual.body.parcelPrefill===null&&manual.body.contactName==='Independently entered resident');
+    const manual=await request('/visits','POST',login.cookie,{...door,latitude:33.8,longitude:-84.4,parcelSelection:undefined,streetAddress:'200 MANUAL FIXTURE LN, Atlanta, GA 30303',clientRequestId:randomUUID(),contactName:'Independently entered resident'});assert.equal(manual.status,400,JSON.stringify(manual.body));check('Lookup failure cannot become raw/manual GPS visit',manual.status===400);
+    // Explicit pre-existing legacy record fixture, not a new capture bypass.
+    const legacyHome=(await pool.query("INSERT INTO homes(neighborhood_id,blitz_campaign_id,display_address,normalized_address,latitude,longitude,current_status) VALUES($1,$2,'200 MANUAL FIXTURE LN, Atlanta, GA 30303','200 manual fixture ln atlanta ga 30303',33.8,-84.4,'booked') RETURNING id",[neighborhoodId,campaignId])).rows[0];
     for(const streetAddress of ['0 TEST ST, Atlanta, GA 30303','SAN MARCO DR, TYBEE ISLAND, GA 31328']) check('Numberless door rejected: '+streetAddress,(await request('/visits','POST',login.cookie,{...door,parcelSelection:undefined,streetAddress,clientRequestId:randomUUID()})).status===400);
     // A legacy manually logged booked door has no parcel_identity yet. A setter
     // must not use new parcel provenance to bypass its booked-state protection.
-    await pool.query("UPDATE homes SET current_status='booked' WHERE id=$1",[manual.body.homeId]);
+    await pool.query("UPDATE homes SET current_status='booked' WHERE id=$1",[legacyHome.id]);
     await pool.query("UPDATE team_memberships SET role='rep' WHERE user_id=$1 AND team_id=$2",[owner.id,team.teamId]);
     const {signParcel}=await import('../src/lib/parcel-confirmation');
-    const legacyPoint={lat:33.8,lon:-84.4},legacyCandidate={...candidate,parcelId:' NEW LEGACY FIXTURE ',addressNumber:'200',completeAddress:manual.body.streetAddress,situsAddress:'200 MANUAL FIXTURE LN'};
+    const legacyPoint={lat:33.8,lon:-84.4},legacyCandidate={...candidate,parcelId:' NEW LEGACY FIXTURE ',addressNumber:'200',completeAddress:'200 MANUAL FIXTURE LN, Atlanta, GA 30303',situsAddress:'200 MANUAL FIXTURE LN'};
     const legacySelection={confirmationToken:signParcel(legacyCandidate,{userId:owner.id,teamId:team.teamId,campaignId,point:legacyPoint}),confirmed:true,ownerDisplay:candidate.ownerDisplay,ownerGreeting:''};
-    const denied=await request('/visits','POST',login.cookie,{...door,latitude:legacyPoint.lat,longitude:legacyPoint.lon,streetAddress:manual.body.streetAddress,parcelSelection:legacySelection,clientRequestId:randomUUID()});
-    check('Parcel adoption cannot bypass legacy booked-door protection',denied.status===409&&(await pool.query('SELECT current_status FROM homes WHERE id=$1',[manual.body.homeId])).rows[0].current_status==='booked');
+    const denied=await request('/visits','POST',login.cookie,{...door,latitude:legacyPoint.lat,longitude:legacyPoint.lon,streetAddress:legacyCandidate.completeAddress,parcelSelection:legacySelection,clientRequestId:randomUUID()});
+    check('Parcel adoption cannot bypass legacy booked-door protection',denied.status===409&&(await pool.query('SELECT current_status FROM homes WHERE id=$1',[legacyHome.id])).rows[0].current_status==='booked');
     await pool.query("UPDATE team_memberships SET role='leader' WHERE user_id=$1 AND team_id=$2",[owner.id,team.teamId]);
     blocked=false;const invalidated=await request('/parcel-prefill/report-wrong-owner','POST',login.cookie,{confirmationToken:candidate.confirmationToken,lat:33.75,lon:-84.39,campaignId});check('Report wrong owner invalidates scoped cache',invalidated.body.invalidated&&(await pool.query("SELECT count(*)::int n FROM parcel_cache WHERE county_id='fulton_ga'")).rows[0].n===0);
     check('DB rejects removing parcel restriction',await pool.query('UPDATE home_visits SET no_advertising_mail=false WHERE id=$1',[saved.body.id]).then(()=>false,e=>e.code==='23514'));

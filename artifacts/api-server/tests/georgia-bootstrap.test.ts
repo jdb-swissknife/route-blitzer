@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { withFictionalRoofProof } from './fictional-roof-proof';
 
 test('approved initial-owner, setup-only maintenance, four-role roster and late campaign enrollment', async () => {
   const url = new URL(process.env.DATABASE_URL!);
@@ -10,6 +11,7 @@ test('approved initial-owner, setup-only maintenance, four-role roster and late 
   assert.match(url.searchParams.get('host')!, /^\/tmp\/pulsia-ga-/);
   process.env.PULSIA_GEORGIA_PILOT='true';
   process.env.PULSIA_PILOT_UPLOAD_DIR=url.searchParams.get('host')!+'/bootstrap-audio-fixture';
+  process.env.PULSIA_PARCEL_PREFILL='true';
   process.env.PULSIA_PILOT_ORIGIN='https://pulsia-georgia.trustmvs.com';
   const pause=process.env.PULSIA_PILOT_WRITE_PAUSE_FILE!;
   const windowFile=path.join(path.dirname(pause),'SETUP-WINDOW.json');
@@ -23,6 +25,7 @@ test('approved initial-owner, setup-only maintenance, four-role roster and late 
   const password='Disposable-role-test-only-2026!';
   const approval='a'.repeat(64);
   async function request(p:string,method='GET',cookie='',body?:unknown) {
+    if(p==='/visits' && method==='POST')body=await withFictionalRoofProof(base,cookie,body);
     const r=await fetch(base+'/api'+p,{method,headers:{'content-type':'application/json',cookie},...(body===undefined?{}:{body:JSON.stringify(body)})});
     return {status:r.status,body:await r.json().catch(()=>null),cookie:r.headers.get('set-cookie')?.split(';')[0]??''};
   }

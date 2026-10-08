@@ -552,7 +552,7 @@ router.post("/visits", async (req, res): Promise<void> => {
     parcelPrefill = confirmParcelSelection(req.body.parcelSelection, {
       userId: req.userId!, teamId: req.teamId!, campaignId: requestedCampaignId!,
       point: { lat: req.body.latitude, lon: req.body.longitude },
-    }, String(req.body.streetAddress ?? ""), req.body.contactName);
+    }, String(req.body.streetAddress ?? ""), req.body.contactName, !!captureDoor && !isReturnVisit);
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : "Invalid parcel confirmation" }); return;
   }

@@ -34,11 +34,12 @@ export function readSignedParcel(token: string, context: ConfirmationContext): P
   if (!countyTesterAllowed(data.snapshot.countyId, context.userId) || data.snapshot.source !== PARCEL_SOURCES[data.snapshot.countyId]) throw new Error('County pilot access or parcel source is not enabled');
   return data.snapshot;
 }
-export function confirmParcelSelection(value: unknown, context: ConfirmationContext, address: string, contactName?: unknown): SavedParcelPrefill | null {
-  if (value === undefined || value === null) return null;
+export function confirmParcelSelection(value: unknown, context: ConfirmationContext, address: string, contactName?: unknown, requireRoofTap = false): SavedParcelPrefill | null {
+  if (value === undefined || value === null) { if(requireRoofTap)throw new Error('Tap the actual roof and confirm its parcel/address before logging a visit'); return null; }
   if (!parcelFeatureEnabled()) throw new Error('Parcel pilot is disabled');
   const selection = selectionSchema.parse(value);
   const original = readSignedParcel(selection.confirmationToken, context);
+  if(requireRoofTap && original.lookupMode!=='tap')throw new Error('GPS only orients the map; the visit requires a tapped-roof parcel lookup');
   if (!hasCompleteAddress(address)) throw new Error('Complete the house number, city and GA ZIP before confirming');
   if ((!original.addressNumber || /^0+$/.test(original.addressNumber)) && !selection.houseNumberConfirmed) throw new Error('County house number is missing or zero; explicitly verify the house number');
   if (original.isEntity && selection.ownerGreeting) throw new Error('Entity owners cannot supply a greeting name');
