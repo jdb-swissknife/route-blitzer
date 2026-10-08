@@ -680,7 +680,7 @@ router.post("/visits", async (req, res): Promise<void> => {
           ? eq(homesTable.id, selectedHome.id)
           : and(
               eq(homesTable.neighborhoodId, neighborhoodId),
-              parcelIdentity ? eq(homesTable.parcelIdentity, parcelIdentity) : eq(homesTable.normalizedAddress, normalizeAddress(streetAddress)),
+              parcelIdentity ? or(eq(homesTable.parcelIdentity, parcelIdentity), and(isNull(homesTable.parcelIdentity), eq(homesTable.normalizedAddress, normalizeAddress(streetAddress)))) : eq(homesTable.normalizedAddress, normalizeAddress(streetAddress)),
             ),
       )
       .limit(1);
