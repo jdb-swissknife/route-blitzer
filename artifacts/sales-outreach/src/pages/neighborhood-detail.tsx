@@ -10,7 +10,9 @@ import { useToast } from "@/hooks/use-toast";
 import { useSession } from "@/lib/use-session";
 import { OUTCOMES, VisitLogForm } from "@/components/visit-form";
 import { STATUS_META, formatDateTime } from "@/pages/rep-board";
-import { watchLocationBestFix, watchLocationUpdates, describeLocationError, type LocationFix } from "@/lib/geolocation";
+import { describeLocationError } from "@/lib/geolocation";
+import { cachedLocation, requestLocationFromGesture, locationFixLabel, accuracyRadiusExpression } from '@/lib/location-cache';
+import {readMapView,saveMapView} from '@/lib/map-view-cache';
 import { POSITRON_STYLE_URL, positronAttributionControl, SATELLITE_STYLE, SATELLITE_ATTRIBUTION } from "@/lib/basemap";
 import {
   Flame,
@@ -106,11 +108,12 @@ export function NeighborhoodDetailMap({
   parcelOutlines?: ParcelPrefill[];
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  // Finding the user is independent of selecting/logging a door. No GPS request
-  // runs on mount, and a failed request never flies to an earlier cached fix.
-  const [locatedPosition, setLocatedPosition] = useState<{ lat: number; lng: number; accuracy: number } | null>(null);
+  const {session:mapSession}=useSession();
+  const mapViewKey=mapSession?.pilotMode?`${mapSession.userId}:${campaignId??''}:${nb.id}`:null;
+  // Passive two-minute cache restore is not a GPS request or a confirmed door.
+  const [locatedPosition, setLocatedPosition] = useState<{ lat: number; lng: number; accuracy: number } | null>(()=>{const f=cachedLocation();return f?{lat:f.latitude,lng:f.longitude,accuracy:f.accuracy}:null;});
   const [locating, setLocating] = useState(false);
-  const [locationNotice, setLocationNotice] = useState("");
+  const [locationNotice, setLocationNotice] = useState(()=>{const f=cachedLocation();return f?`${locationFixLabel(f,true)}. No door selected.`:'';});
   const locateGeneration = useRef(0);
   useEffect(() => () => { locateGeneration.current++; }, []);
   const latestLocationRef = useRef<{ lat: number; lng: number; accuracy: number | null } | null>(null);
@@ -129,19 +132,26 @@ export function NeighborhoodDetailMap({
   const [mapUnavailable, setMapUnavailable] = useState(false);
   const [mapUnavailableReason, setMapUnavailableReason] = useState("This browser does not provide WebGL.");
 
+  // All location events originate from an explicit locate/log gesture; no watcher on mount.
+  useEffect(()=>{
+    const update=(event:Event)=>{
+      const fix=(event as CustomEvent).detail;
+      const location={lat:fix.latitude,lng:fix.longitude,accuracy:fix.accuracy};
+      setLocatedPosition(location);latestLocationRef.current=location;
+      const map=mapRef.current;if(!map)return;
+      if(map.isStyleLoaded())ensureUserLocationLayersRef.current?.(location);
+      map.flyTo({center:[location.lng,location.lat],zoom:fix.accuracy>50?14:17,duration:700,essential:true});
+    };
+    window.addEventListener('pulsia-location-fix',update);
+    return()=>window.removeEventListener('pulsia-location-fix',update);
+  },[]);
+
   async function findMyLocation() {
     if (locating) return;
     const generation = ++locateGeneration.current;
-    setLocating(true); setLocatedPosition(null); setLocationNotice("Finding your location…");
-    const oldSource = mapRef.current?.getSource("user-location") as maplibregl.GeoJSONSource | undefined;
-    oldSource?.setData({ type: "FeatureCollection", features: [] });
+    setLocating(true); setLocationNotice("Finding your location…");
     try {
-      // Some browsers can return a very recent cached fix even after permission
-      // is revoked. Respect an explicit denial before starting the GPS request.
-      const permission = await navigator.permissions?.query({ name: "geolocation" }).catch(() => null);
-      if (generation !== locateGeneration.current) return;
-      if (permission?.state === "denied") throw { code: 1 };
-      const fix = await watchLocationBestFix({ maximumAgeMs: 0 });
+      const {fix,reused}=await requestLocationFromGesture();
       if (generation !== locateGeneration.current) return;
       const map = mapRef.current;
       if (!map) return;
@@ -150,9 +160,12 @@ export function NeighborhoodDetailMap({
       latestLocationRef.current = location;
       if (map.isStyleLoaded()) ensureUserLocationLayersRef.current?.(location);
       map.flyTo({ center: [location.lng, location.lat], zoom: fix.accuracy > 50 ? 14 : 17, duration: 700, essential: true });
-      setLocationNotice(`Your location ±${Math.round(fix.accuracy)} m${fix.accuracy > 50 ? " — approximate" : ""}. No door selected or visit saved.`);
+      setLocationNotice(`${locationFixLabel(fix,reused)}. No door selected or visit saved.`);
     } catch (error) {
-      if (generation === locateGeneration.current) setLocationNotice(describeLocationError(error));
+      if (generation === locateGeneration.current) {
+        setLocationNotice(describeLocationError(error));
+        if(typeof error==='object'&&error&&'code' in error&&error.code===1){setLocatedPosition(null);latestLocationRef.current=null;const s=mapRef.current?.getSource('user-location') as maplibregl.GeoJSONSource|undefined;s?.setData({type:'FeatureCollection',features:[]});}
+      }
     } finally {
       if (generation === locateGeneration.current) setLocating(false);
     }
@@ -191,10 +204,8 @@ export function NeighborhoodDetailMap({
       attributionControl: basemap === "satellite"
         ? { compact: true, customAttribution: SATELLITE_ATTRIBUTION }
         : positronAttributionControl,
-      center: userLocation
-        ? [userLocation.lng, userLocation.lat]
-        : viewStateRef.current?.center ?? [centerLng, centerLat],
-      zoom: userLocation ? 17 : viewStateRef.current?.zoom ?? 16.5,
+      center: viewStateRef.current?.center ?? (mapViewKey?readMapView(mapViewKey)?.center:undefined) ?? (latestLocationRef.current ? [latestLocationRef.current.lng,latestLocationRef.current.lat] : [centerLng,centerLat]),
+      zoom: viewStateRef.current?.zoom ?? (mapViewKey?readMapView(mapViewKey)?.zoom:undefined) ?? (latestLocationRef.current ? 17 : 16.5),
       dragRotate: false,
       pitchWithRotate: false,
     });
@@ -329,7 +340,7 @@ export function NeighborhoodDetailMap({
       }
       if (accuracyMeters != null && accuracyMeters > 0) {
         if (map.getLayer("user-location-accuracy")) {
-          map.setPaintProperty("user-location-accuracy", "circle-radius", accuracyMeters);
+          map.setPaintProperty("user-location-accuracy", "circle-radius", accuracyRadiusExpression(location.lat,accuracyMeters));
         } else {
           map.addLayer(
             {
@@ -337,7 +348,7 @@ export function NeighborhoodDetailMap({
               type: "circle",
               source: "user-location",
               paint: {
-                "circle-radius": accuracyMeters,
+                "circle-radius": accuracyRadiusExpression(location.lat,accuracyMeters),
                 "circle-color": "#2563eb",
                 "circle-opacity": 0.12,
                 "circle-stroke-color": "#2563eb",
@@ -826,7 +837,10 @@ export function NeighborhoodDetailMap({
       onMapClick?.(lat, lng);
     });
 
+    const saveCamera=()=>{if(mapViewKey)saveMapView(mapViewKey,{center:[map.getCenter().lng,map.getCenter().lat],zoom:map.getZoom()});};
+    map.on('moveend',saveCamera);
     return () => {
+      map.off('moveend',saveCamera);
       viewStateRef.current = { center: [map.getCenter().lng, map.getCenter().lat], zoom: map.getZoom() };
       map.remove();
       mapRef.current = null;
@@ -834,7 +848,7 @@ export function NeighborhoodDetailMap({
       clickMarkerRef.current = null;
       focusMarkerRef.current = null;
     };
-  }, [centerLat, centerLng, nb, homes, hull, zoneColor, zoneTint, campaignId, onMapClick, onHomeClick, basemap]);
+  }, [centerLat, centerLng, nb, homes, hull, zoneColor, zoneTint, campaignId, onMapClick, onHomeClick, basemap, mapViewKey]);
 
   useEffect(() => {
     const map = mapRef.current; if (!map || !parcelOutlines) return;
@@ -1476,16 +1490,8 @@ export default function NeighborhoodDetail({
   // field-sales apps). An effect — not a useState initializer — because it
   // must wait for the neighborhood record and its coordinates.
   const [fieldMapOpen, setFieldMapOpen] = useState(false);
-  // Live GPS watch for the map dot while the map is open (throttled in
-  // lib/geolocation). Falls back silently when GPS is unavailable; the URL
-  // param location from the territory handoff is unaffected.
-  const [liveLocation, setLiveLocation] = useState<LocationFix | null>(null);
-  const liveLocationActive = session != null && fieldMapOpen;
-  useEffect(() => {
-    if (!liveLocationActive) return;
-    const stop = watchLocationUpdates((fix) => setLiveLocation(fix));
-    return stop;
-  }, [liveLocationActive]);
+  // No automatic GPS watch when opening a house/map. Locate Me owns requests.
+  const [liveLocation] = useState<ReturnType<typeof cachedLocation>>(cachedLocation);
 
   useEffect(() => {
     if (!fieldMapOpen) return;
@@ -1568,9 +1574,8 @@ export default function NeighborhoodDetail({
   }, [data, userLocation]);
 
   // --- GPS "Log This Door" ---
-  // Converged fix: watchPosition collects fixes for up to 8s, resolves early
-  // at <=25m accuracy, and never blocks logging — manual entry stays available
-  // on any failure.
+  // Explicit GPS-log gesture shares Locate Me's short cache; an approximate or
+  // reused fix centers the map only, never chooses the next door.
   const handleLogWithGps = useCallback(async () => {
     setSelectedHomeTarget(null);
     setInitialOutcome(undefined);
@@ -1586,10 +1591,11 @@ export default function NeighborhoodDetail({
     setGpsAccuracy(null);
 
     try {
-      const fix = await watchLocationBestFix();
+      const {fix,reused}=await requestLocationFromGesture();
       const accuracy = Math.round(fix.accuracy);
       setGpsAccuracy(accuracy);
       setGpsState("success");
+      if(reused||fix.accuracy>20){setPrefillCoords(null);setPrefillAddress('');setSourceLabel(`${locationFixLabel(fix,reused)}. Tap the actual roof.`);setFieldMapOpen(true);return;}
       setPrefillCoords({ lat: fix.latitude, lng: fix.longitude });
       setReverseGeocoding(true);
       // Warn (never silently use) a poor fix per the accuracy gate.
@@ -1617,7 +1623,7 @@ export default function NeighborhoodDetail({
       setGpsAccuracy(null);
       const code = (err as GeolocationPositionError | null)?.code;
       const msg =
-        code === GeolocationPositionError.PERMISSION_DENIED
+        code === 1
           ? "Location permission denied -- enter address manually"
           : "GPS unavailable -- enter address manually";
       setSourceLabel(msg);

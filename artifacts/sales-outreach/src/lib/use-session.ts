@@ -9,6 +9,8 @@
  * redirect to /login.
  */
 import { useEffect, useState, useCallback } from "react";
+import { clearLocationCache } from './location-cache';
+import {clearMapViews} from './map-view-cache';
 
 export interface Session {
   pilotMode?: boolean;
@@ -33,6 +35,7 @@ let inMemorySession: Session | null = null;
 // ---------------------------------------------------------------------------
 
 export async function login(username: string, password: string): Promise<Session> {
+  clearLocationCache();clearMapViews();
   const res = await fetch("/api/auth/login", {
     method: "POST",
     credentials: "include",
@@ -49,6 +52,7 @@ export async function login(username: string, password: string): Promise<Session
 }
 
 export async function redeemInvite(tokenOrCode: string, password: string): Promise<Session> {
+  clearLocationCache();clearMapViews();
   const res = await fetch("/api/auth/redeem", {
     method: "POST",
     credentials: "include",
@@ -131,6 +135,7 @@ export function useSession(): UseSessionResult {
   }, []);
 
   const logout = useCallback(async () => {
+    clearLocationCache();clearMapViews();
     try {
       await fetch("/api/auth/logout", {
         method: "POST",

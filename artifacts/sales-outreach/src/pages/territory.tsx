@@ -45,7 +45,8 @@ import {
   Users,
 } from "lucide-react";
 import { marketConfig } from "@workspace/market-config";
-import { describeLocationError, findNearestNeighborhood, getCurrentLocation } from "@/lib/geolocation";
+import { describeLocationError, findNearestNeighborhood } from "@/lib/geolocation";
+import {requestLocationFromGesture} from '@/lib/location-cache';
 
 const TIER_LABEL: Record<string, { label: string; color: string }> = {
   priority: { label: "Priority", color: "text-emerald-700 bg-emerald-50 border-emerald-200" },
@@ -2118,7 +2119,8 @@ function CampaignTerritoryExplorer({ campaignId }: { campaignId: number }) {
     setLocationError(null);
 
     try {
-      const position = await getCurrentLocation();
+      const {fix}=await requestLocationFromGesture();
+      const position={coords:fix};
       const location = {
         latitude: position.coords.latitude,
         longitude: position.coords.longitude,

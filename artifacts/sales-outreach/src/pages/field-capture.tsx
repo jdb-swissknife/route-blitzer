@@ -4,7 +4,8 @@ import { Link } from "wouter";
 import { api, type Neighborhood } from "@/lib/api";
 import { NeighborhoodDetailMap, VisitSheet, type HomeTarget } from "./neighborhood-detail";
 import { VisitLogForm } from "@/components/visit-form";
-import { watchLocationBestFix } from "@/lib/geolocation";
+import { describeLocationError } from "@/lib/geolocation";
+import { requestLocationFromGesture, locationFixLabel } from '@/lib/location-cache';
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/lib/use-session";
 import { useGeorgiaReadiness } from "./georgia-setup";
@@ -35,14 +36,13 @@ export function FieldCaptureMap({ campaignId, neighborhood }: { campaignId: numb
     return true;
   }
   async function locate() {
-    const version = ++generation.current; setPin(null); setTarget(null); setOpen(false); setBusy(true); setMessage("Requesting a fresh location…");
+    const version = ++generation.current; setBusy(true); setMessage("Finding your location…");
     try {
-      const fix = await watchLocationBestFix();
+      const {fix,reused}=await requestLocationFromGesture();
       if (version !== generation.current) return;
-      const selected = select(fix.latitude, fix.longitude, `GPS ±${Math.round(fix.accuracy)} m`, fix.accuracy);
-      if (fix.accuracy > 50) { setPin(null); setMessage(`GPS is too broad (±${Math.round(fix.accuracy)} m). Tap the actual door on the map or enter confirmed coordinates; no door selected.`); }
-      else if (selected) { setOpen(true); }
-    } catch { if (version === generation.current) { setPin(null); setMessage("GPS denied or unavailable. Tap the actual door on the map or enter its coordinates. No previous location was reused."); } }
+      if(reused||fix.accuracy>20){setMessage(`${locationFixLabel(fix,reused)}. Tap the actual roof to choose this door. A recent or approximate GPS fix never chooses the next house for you.`);}
+      else if(select(fix.latitude,fix.longitude,locationFixLabel(fix,false),fix.accuracy)){setOpen(true);}
+    } catch(error) { if (version === generation.current) { setMessage(`${describeLocationError(error)} Tap the actual roof or enter its coordinates; your selected door was not reset.`); } }
     finally { if (version === generation.current) setBusy(false); }
   }
   function logThisDoor() {
