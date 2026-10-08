@@ -6,7 +6,7 @@ export const PARCEL_ENDPOINTS = {
 } as const;
 // Mailing addresses deliberately NOT requested: pilot has no on-demand matching
 // purpose needing them, and may not distribute owners or feed advertising mail.
-const FIELDS = {
+export const PARCEL_FIELDS = {
   fulton_ga: 'ParcelID,TaxYear,Address,AddrNumber,AddrStreet,Owner,LUCode,ClassCode,LivUnits',
   chatham_ga: 'PIN,Owner,Owner2,PropAddress_Full,PropAddress_Num,PropAddress_City,PropAddress_State,PropAddress_Zip,Property_Use,YearBuilt,Sale_Price,Sale_YY,Sale_MM,Sale_DD,Sale_Quality,Date_Updated',
 };
@@ -67,7 +67,7 @@ export class ArcGISParcelProvider implements ParcelProvider {
   nearby(point: Point, radiusM: number, signal: AbortSignal) { return this.query(point, signal, Math.min(30, radiusM)); }
   private async query(point: Point, signal: AbortSignal, radiusM?: number): Promise<ParcelResult> {
     const url = new URL(PARCEL_ENDPOINTS[this.countyId]);
-    const params: Record<string, string> = { f: 'json', geometry: `${point.lon},${point.lat}`, geometryType: 'esriGeometryPoint', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: FIELDS[this.countyId], returnGeometry: 'true', outSR: '4326', resultRecordCount: '20' };
+    const params: Record<string, string> = { f: 'json', geometry: `${point.lon},${point.lat}`, geometryType: 'esriGeometryPoint', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: PARCEL_FIELDS[this.countyId], returnGeometry: 'true', outSR: '4326', resultRecordCount: '20' };
     if (radiusM !== undefined) Object.assign(params, { distance: String(radiusM), units: 'esriSRUnit_Meter' });
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
     const response = await this.fetcher(url, { signal });

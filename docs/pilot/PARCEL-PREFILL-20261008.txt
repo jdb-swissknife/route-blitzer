@@ -41,6 +41,12 @@ Implementation
   1 request/sec cap and manual completion if unavailable. No mailing fallback.
   Only the top-ranked candidate receives locality lookup per door budget. Rep
   can supply missing city/ZIP or tap another parcel to make it the top candidate.
+  TCP egress remains denied except inside validated, flagged HTTPS fetches to
+  the exact parcel query URLs (point geometry, at most20 records, optional30m
+  buffer, no where scans or mailing fields) and property-locality reverse lookup.
+  Rehearsal and non-parcel pilot modes remain database-socket-only. Redirects,
+  ad endpoints and arbitrary TCP/HTTPS destinations are rejected. Both native
+  TLS egress and exact compiled launcher behavior must pass before rollout.
   Four-second server budget includes cache, point/buffer and one transient
   retry. Manual entry is always available; one late UI retry offers county data
   without overwriting typed values. Stale fallback is timestamped and ambiguous.

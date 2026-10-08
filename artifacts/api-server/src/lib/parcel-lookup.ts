@@ -56,7 +56,8 @@ export class ParcelLookupService {
   private observedFultonTaxYear = 0;
   private candidatesCache = new Map<string, { at: number; point: Point; candidates: ParcelPrefill[] }>();
   constructor(private cache: ParcelCache, private providers: Record<CountyId, ParcelProvider> = { fulton_ga: new FultonArcGIS(), chatham_ga: new ChathamSAGIS() },
-    private locality = reverseParcelLocality, private resolveCounty = resolveParcelCounty, private budgetMs = 4000) {}
+    private locality = reverseParcelLocality, private resolveCounty = resolveParcelCounty, private budgetMs = 4000,
+    private onFailure: (event: {countyId: CountyId; stage: string; code: string}) => void = () => {}) {}
   clearCandidateCache() { this.candidatesCache.clear(); }
   async lookup(point: Point, options: { accuracy?: number; mode: 'gps' | 'tap'; allowChatham: boolean; refresh?: boolean }): Promise<ParcelResult> {
     const started = performance.now(), countyId = this.resolveCounty(point);
@@ -68,6 +69,7 @@ export class ParcelLookupService {
     const source = countyId === 'fulton_ga' ? 'fulton_arcgis' : 'chatham_sagis';
     const cell = `${countyId}:${source}:${Math.floor(point.lat * 11119)}:${Math.floor(point.lon * 11119 * Math.cos(point.lat * Math.PI / 180))}:${options.mode}`;
     let stale: ParcelPrefill[] = [];
+    let stage = 'cache_read';
     const timed = async <T>(p: Promise<T>): Promise<T> => {
       if (signal.aborted) throw new Error('Parcel budget exceeded');
       return new Promise<T>((resolve, reject) => {
@@ -89,6 +91,7 @@ export class ParcelLookupService {
       // fresh query obtains full nearby coverage before we reuse per-parcel data.
       let r: ParcelResult = { status: 'empty', candidates: [] }; let retried = false;
       const call = async (buffer: boolean) => {
+        stage = buffer ? 'provider_buffer' : 'provider_point';
         const run = () => buffer ? this.providers[countyId].nearby(point, 30, signal) : this.providers[countyId].lookup(point, signal);
         try { return await timed(run()); }
         catch (e) { if (signal.aborted || retried) throw e; retried = true; return await timed(run()); }
@@ -127,11 +130,15 @@ export class ParcelLookupService {
         });
       }
       if (signal.aborted) return done({ status: 'unavailable', candidates: [], reason: '4-second lookup budget reached; enter manually' });
+      stage = 'cache_write';
       await timed(Promise.all(candidates.map(p => this.cache.put(p))));
       if (this.candidatesCache.size >= 1000) this.candidatesCache.delete(this.candidatesCache.keys().next().value!);
       this.candidatesCache.set(cell, { at: Date.now(), point: { ...point }, candidates });
       return done(rankCandidates(candidates, point, options.accuracy));
-    } catch {
+    } catch (error) {
+      const failure = error as { code?: string; name?: string; cause?: {code?: string} };
+      const rawCode = failure?.cause?.code ?? failure?.code ?? failure?.name ?? 'unavailable';
+      this.onFailure({countyId,stage,code:/^[A-Za-z0-9_]{1,50}$/.test(rawCode) ? rawCode : 'unavailable'});
       if (stale.length && !options.refresh) {
         const fallback = rankCandidates(stale.map(p => ({ ...p, cached: true, stale: !cacheFresh(p) })), point, 26);
         return done({ ...fallback, reason: 'Cached candidates only; current neighboring coverage unavailable. Explicit choice required.' });

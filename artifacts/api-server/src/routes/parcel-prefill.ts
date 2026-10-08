@@ -10,7 +10,11 @@ import { canAccessVisit } from '../lib/visit-access';
 import { logger } from '../lib/logger';
 import type { SavedParcelPrefill } from '../../../../lib/parcel-prefill';
 export const parcelPrefillRouter = Router();
-export const parcelLookupService = new ParcelLookupService(postgresParcelCache);
+// Targeted county/status/latency telemetry only. Do not enable general request
+// or client-error logging in the privacy-restricted pilot configuration.
+const parcelLogger = logger.child({ component: 'parcel_prefill' }, parcelFeatureEnabled() ? { level: 'info' } : {});
+export const parcelLookupService = new ParcelLookupService(postgresParcelCache, undefined, undefined, undefined, undefined,
+  event => parcelLogger.warn({ parcelLookupFailure: event }, 'Parcel lookup fallback; no owner data logged'));
 const querySchema = z.object({ lat: z.coerce.number().finite().min(30.3).max(35.1), lon: z.coerce.number().finite().min(-85.7).max(-80.7),
   accuracy: z.coerce.number().finite().nonnegative().max(10000).optional(), mode: z.enum(['gps', 'tap']).default('gps'),
   campaignId: z.coerce.number().int().positive(), refresh: z.enum(['true','false']).optional() });
@@ -33,7 +37,7 @@ parcelPrefillRouter.get('/parcel-prefill/lookup', async (req, res) => {
   const point = { lat: q.data.lat, lon: q.data.lon };
   const result = await parcelLookupService.lookup(point, { accuracy: q.data.accuracy, mode: q.data.mode, allowChatham: chathamTesterAllowed(userId), refresh: q.data.refresh === 'true' });
   const context = { userId, teamId: req.teamId!, campaignId: q.data.campaignId, point };
-  logger.info({ parcelLookup: { countyId: result.countyId ?? 'unsupported', status: result.status, latencyMs: result.latencyMs,
+  parcelLogger.info({ parcelLookup: { countyId: result.countyId ?? 'unsupported', status: result.status, latencyMs: result.latencyMs,
     confidence: result.candidates[0]?.confidence, cached: result.candidates.some(p => p.cached), candidateCount: result.candidates.length, manualFallback: result.status !== 'ok' } }, 'Parcel lookup');
   res.json({ ...result, candidates: result.candidates.map(p => ({ ...p, confirmationToken: signParcel(p, context) })) });
 });
