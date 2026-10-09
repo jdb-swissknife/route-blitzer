@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { ParcelPrefill, ParcelResult, ParcelSelection, OwnerContactChoice } from '../../../../lib/parcel-prefill';
-import { ownerPersonOptions, type OwnerPersonOption } from '../../../../lib/parcel-owner';
+import { ownerPersonOptions, ownerNameReviewAllowed, reviewedOwnerPerson, type OwnerPersonOption } from '../../../../lib/parcel-owner';
 import { hasCompleteAddress, parcelKey } from '../../../../lib/parcel-prefill';
 export type { ParcelSelection } from '../../../../lib/parcel-prefill';
 export function ParcelPrefillPanel({ lat, lon, accuracy, mode, campaignId, onConfirm, onBlocked, onOutlines, onNotThisHouse, manualEntry, onUseOwnerName, canUseOwnerName, initialResult, requireParcel = false }: {
@@ -17,15 +17,19 @@ export function ParcelPrefillPanel({ lat, lon, accuracy, mode, campaignId, onCon
   const [complete, setComplete] = useState(''), [owner, setOwner] = useState(''), [greeting, setGreeting] = useState('');
   const [notice, setNotice] = useState(''), [attempt, setAttempt] = useState(0);
   const [houseNumberConfirmed, setHouseNumberConfirmed] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false), [reviewFirst, setReviewFirst] = useState(''), [reviewLast, setReviewLast] = useState('');
+  const [reviewVerified, setReviewVerified] = useState(false);
   const missingCountyNumber = !!candidate && (!candidate.addressNumber || /^0+$/.test(candidate.addressNumber));
   const canConfirm = hasCompleteAddress(complete) && (!missingCountyNumber || houseNumberConfirmed);
   const people = candidate && !candidate.isEntity && !candidate.ownerAmbiguous ? ownerPersonOptions(candidate.ownerRaw, candidate.owner2Raw) : [];
+  const reviewAllowed = !!candidate && !candidate.isEntity && candidate.ownerAmbiguous && ownerNameReviewAllowed(candidate.ownerRaw, candidate.owner2Raw);
+  const reviewedPerson = candidate ? reviewedOwnerPerson(candidate.ownerRaw, candidate.owner2Raw, { firstName: reviewFirst, lastName: reviewLast }) : null;
   const selection = (display = owner, name = greeting): ParcelSelection => ({ confirmationToken: candidate!.confirmationToken!, confirmed: true,
     ownerDisplay: display, ownerGreeting: candidate!.isEntity ? '' : name, ...(missingCountyNumber && houseNumberConfirmed ? {houseNumberConfirmed: true as const} : {}) });
   const mounted = useRef(true), untouched = useRef(true), timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const callbacks = useRef({ onConfirm, onBlocked, onOutlines }); callbacks.current = { onConfirm, onBlocked, onOutlines };
   const typed = useRef(manualEntry); typed.current = manualEntry;
-  function choose(p: ParcelPrefill) { setCandidate(p); setComplete(p.completeAddress); setOwner(p.ownerDisplay); setGreeting(''); setHouseNumberConfirmed(false); setConfirmed(false); setManual(false); callbacks.current.onBlocked(true); }
+  function choose(p: ParcelPrefill) { setCandidate(p); setComplete(p.completeAddress); setOwner(p.ownerDisplay); setGreeting(''); setHouseNumberConfirmed(false); setConfirmed(false); setManual(false); setReviewOpen(false); setReviewFirst(''); setReviewLast(''); setReviewVerified(false); callbacks.current.onBlocked(true); }
   useEffect(() => {
     mounted.current = true; let ctrl = new AbortController(); let retry: ReturnType<typeof setTimeout> | undefined; let active = true;
     untouched.current = true; setBusy(true); setCandidate(null); setConfirmed(false);
@@ -116,6 +120,23 @@ export function ParcelPrefillPanel({ lat, lon, accuracy, mode, campaignId, onCon
         </Button>)}
         {!confirmed && <p className="text-xs">Confirm the property address first. Then one click fills First name and Last name.</p>}
         {confirmed && !canUseOwnerName && <p className="text-xs">Your entered name is not overwritten. Keep it, or clear both name fields before using this shortcut.</p>}
+      </div>}
+      {onUseOwnerName && reviewAllowed && <div className="space-y-2" aria-label="Review recorded owner name">
+        <Button type="button" variant="outline" className="w-full min-h-11" disabled={!confirmed || !canUseOwnerName || !candidate.confirmationToken}
+          onClick={() => { setReviewOpen(true); setReviewVerified(false); }}>Review recorded name</Button>
+        {!confirmed && <p className="text-xs">Confirm the property address first, then review the full name.</p>}
+        {confirmed && !canUseOwnerName && <p className="text-xs">Your entered name is not overwritten. Clear both name fields before reviewing this shortcut.</p>}
+        {reviewOpen && <div className="space-y-2 rounded border p-2">
+          <p className="text-xs break-words">Recorded name (unchanged): {candidate.ownerRaw}</p>
+          <p className="text-xs">No name order is assumed. Ask the person to verify their given name(s) and surname(s), then enter both below.</p>
+          <label className="block text-xs">First / given name(s)<Input aria-label="Reviewed first name" maxLength={100} value={reviewFirst} onChange={e => { setReviewFirst(e.target.value); setReviewVerified(false); }} /></label>
+          <label className="block text-xs">Last / surname(s)<Input aria-label="Reviewed last name" maxLength={100} value={reviewLast} onChange={e => { setReviewLast(e.target.value); setReviewVerified(false); }} /></label>
+          <label className="flex items-start gap-2 text-xs min-h-11"><input type="checkbox" checked={reviewVerified} onChange={e => setReviewVerified(e.target.checked)} />I verified this name and its first/last-name split with the person at the door</label>
+          <Button type="button" className="w-full min-h-11" disabled={!confirmed || !canUseOwnerName || !candidate.confirmationToken || !reviewVerified || !reviewedPerson}
+            onClick={() => { if (reviewedPerson && candidate.confirmationToken) { onUseOwnerName(reviewedPerson, { personIndex: 0, confirmedAtDoor: true, confirmationToken: candidate.confirmationToken, reviewedName: reviewedPerson }); setReviewOpen(false); } }}>Use reviewed name</Button>
+          <Button type="button" variant="outline" onClick={() => { setReviewOpen(false); setReviewFirst(''); setReviewLast(''); setReviewVerified(false); }}>Cancel name review</Button>
+          <p className="text-xs">This remains county-derived information. Edits retain the no-advertising-mail restriction.</p>
+        </div>}
       </div>}
       {!hasCompleteAddress(complete) && <p className="text-xs text-amber-800">Enter the house number, city, GA and ZIP. County street-only data cannot be saved as a complete home address.</p>}
       {!confirmed ? <div className="flex gap-2"><Button onClick={confirm} disabled={!canConfirm}>Confirm</Button><Button variant="outline" onClick={() => { setManual(true); untouched.current = false; callbacks.current.onBlocked(true); onNotThisHouse?.(); }}>Not this house</Button></div> : <p role="status" className="text-xs">Address confirmed.</p>}

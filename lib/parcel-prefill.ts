@@ -23,10 +23,15 @@ export interface ParcelResult {
   countyId?: CountyId; candidates: ParcelPrefill[]; ambiguous?: boolean;
   reason?: string; latencyMs?: number;
 }
-export interface OwnerContactChoice { personIndex: number; confirmedAtDoor: true; confirmationToken: string }
+export interface OwnerContactChoice {
+  personIndex: number; confirmedAtDoor: true; confirmationToken: string;
+  /** Explicit rep-reviewed split; the raw county label is never auto-split. */
+  reviewedName?: { firstName: string; lastName: string };
+}
 export interface OwnerContactCopy extends Omit<OwnerContactChoice, 'confirmationToken'> {
   originalFirstName: string; originalLastName: string; visitContactName: string | null;
   confirmedAt: string; confirmedByUserId: number; nameEdited: boolean;
+  nameInterpretation?: 'rep_reviewed';
   restrictions: { noAdvertisingMail: true };
 }
 export interface ParcelSelection {

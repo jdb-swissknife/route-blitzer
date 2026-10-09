@@ -1,1 +1,1 @@
-export { titleCase, parseOwner, ownerPersonOptions } from '../../../../lib/parcel-owner';
+export { titleCase, parseOwner, ownerPersonOptions, ownerNameReviewAllowed, reviewedOwnerPerson } from '../../../../lib/parcel-owner';

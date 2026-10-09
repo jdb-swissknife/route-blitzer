@@ -38,6 +38,26 @@ export function parseOwner(raw: string, owner2Raw = ''): { display: string; gree
   return { display: `${titleCase(left[1])}${spouse ? ' & ' + titleCase(spouse[0]) : ''} ${titleCase(left[0])}${end}`, greeting: '', isEntity: false, ambiguous: false };
 }
 export interface OwnerPersonOption { firstName: string; lastName: string }
+// A single multi-part person label may be reviewed, but never auto-split.
+// Keep entities, continuation lines and uncertain multiple-person labels out.
+export function ownerNameReviewAllowed(raw: string, owner2Raw = ''): boolean {
+  const s = clean(raw), parsed = parseOwner(raw, owner2Raw);
+  const words = s.split(' ');
+  return !clean(owner2Raw) && !parsed.isEntity && parsed.ambiguous &&
+    !/[&,;/\n\r]/.test(raw) && !/\b(?:AND|OR|OF|THE|ET AL|ETAL|FAMILY)\b/i.test(s) &&
+    words.length >= 3 && words.length <= 6 &&
+    words.every(w => /^[\p{L}][\p{L}'’.-]*$/u.test(w) && w.replace(/[^\p{L}]/gu, '').length >= 2);
+}
+export function reviewedOwnerPerson(raw: string, owner2Raw: string | undefined, value: unknown): OwnerPersonOption | null {
+  if (!ownerNameReviewAllowed(raw, owner2Raw) || !value || typeof value !== 'object') return null;
+  const x = value as Partial<OwnerPersonOption>;
+  if (typeof x.firstName !== 'string' || typeof x.lastName !== 'string') return null;
+  const firstName = x.firstName.trim(), lastName = x.lastName.trim();
+  const name = /^[\p{L}][\p{L} '’.-]*$/u;
+  if (!firstName || !lastName || firstName.length > 100 || lastName.length > 100 ||
+      `${firstName} ${lastName}`.length > 200 || !name.test(firstName) || !name.test(lastName)) return null;
+  return { firstName, lastName };
+}
 export function ownerPersonOptions(raw: string, owner2Raw = ''): OwnerPersonOption[] {
   const parsed = parseOwner(raw, owner2Raw);
   if (parsed.isEntity || parsed.ambiguous) return [];
