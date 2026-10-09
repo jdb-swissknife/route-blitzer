@@ -9,7 +9,21 @@ const ENTITY = /\b(LLC|L L C|INC|CORP|CORPORATION|CO|COMPANY|LP|LLP|LTD|TRUST|TR
 const clean = (s: string) => s.replace(/\*+\s*$/, '').replace(/\s+/g, ' ').trim();
 export function parseOwner(raw: string, owner2Raw = ''): { display: string; greeting: ''; isEntity: boolean; ambiguous: boolean } {
   const s = clean(raw), second = clean(owner2Raw);
-  if (second) return { display: titleCase(s), greeting: '', isEntity: ENTITY.test(s) || ENTITY.test(second), ambiguous: true };
+  if (second) {
+    const isEntity = ENTITY.test(s) || ENTITY.test(second);
+    // Owner2 can be continuation text OR a complete, independently recorded
+    // person. Never combine fragments or borrow a surname across these lines.
+    const primary = isEntity ? [] : ownerPersonOptions(s);
+    const secondary = isEntity ? [] : ownerPersonOptions(second);
+    const continuationMarker = /\b(?:AND|OR|OF|THE|ET AL|ETAL|FAMILY)\b/i;
+    if (!isEntity && !s.includes('&') && !second.includes('&') &&
+        !continuationMarker.test(s) && !continuationMarker.test(second) &&
+        primary.length === 1 && secondary.length === 1 &&
+        `${primary[0].firstName} ${primary[0].lastName}` !== `${secondary[0].firstName} ${secondary[0].lastName}`) {
+      return { display: `${parseOwner(s).display}; ${parseOwner(second).display}`, greeting: '', isEntity: false, ambiguous: false };
+    }
+    return { display: titleCase(s), greeting: '', isEntity, ambiguous: true };
+  }
   if (ENTITY.test(s)) return { display: titleCase(s), greeting: '', isEntity: true, ambiguous: false };
   const halves = s.split(/\s*&\s*/), left = halves[0].split(' ');
   const suffix = /^(JR|SR|II|III|IV)$/;
@@ -27,10 +41,11 @@ export interface OwnerPersonOption { firstName: string; lastName: string }
 export function ownerPersonOptions(raw: string, owner2Raw = ''): OwnerPersonOption[] {
   const parsed = parseOwner(raw, owner2Raw);
   if (parsed.isEntity || parsed.ambiguous) return [];
+  if (clean(owner2Raw)) return [...ownerPersonOptions(raw), ...ownerPersonOptions(owner2Raw)];
   const halves = clean(raw).split(/\s*&\s*/), left = halves[0].split(' ');
   const suffix = /^(JR|SR|II|III|IV)$/i.test(left.at(-1) ?? '') ? ' ' + titleCase(left.pop()!) : '';
   // Require words, not numeric IDs or initials-only given names. Never infer
-  // people from Owner2 continuations, compound surnames or entity labels.
+  // people from Owner2 fragments, compound surnames or entity labels.
   const word = /^[\p{L}][\p{L}'’.-]*$/u;
   if (!word.test(left[0]) || !word.test(left[1]) || left[1].replace(/\W/g, '').length < 2) return [];
   const options = [{ firstName: titleCase(left.slice(1).join(' ')), lastName: titleCase(left[0]) + suffix }];

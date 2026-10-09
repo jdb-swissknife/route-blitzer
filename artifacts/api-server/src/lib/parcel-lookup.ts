@@ -2,6 +2,7 @@ import boundaries from './parcel-county-boundaries.json';
 import libertyBoundary from './parcel-liberty-boundary.json';
 import { distanceToPolygon, parcelKey, PARCEL_SOURCES, type CountyId, type ParcelPrefill, type ParcelResult, type Point } from '../../../../lib/parcel-prefill';
 import { ChathamSAGIS, FultonArcGIS, LibertyCRC, type ParcelProvider } from './parcel-providers';
+import { parseOwner } from './parcel-owner';
 import { buildNominatimUserAgent } from '@workspace/market-config';
 export const CACHE_DAYS = { fulton_ga: 30, chatham_ga: 7, liberty_ga: 7 } as const;
 export function cacheFresh(p: ParcelPrefill, now = Date.now()): boolean {
@@ -33,7 +34,12 @@ export function rankCandidates(candidates: ParcelPrefill[], point: Point, accura
   const unique = new Map(candidates.map(p => [parcelKey(p), p]));
   const ranked: ParcelPrefill[] = [...unique.values()].flatMap(p => {
     const distanceM = p.geometry ? distanceToPolygon(point, p.geometry) : Infinity;
-    return distanceM <= 30 ? [{ ...p, distanceM, confidence: distanceM === 0 ? 'inside' as const : 'snapped' as const }] : [];
+    // Derive current owner interpretation from unchanged source lines, including
+    // legacy cached records. Do not require a cache purge/source rewrite or
+    // change historical saved-visit snapshots to correct the old blanket flag.
+    const owner = parseOwner(p.ownerRaw, p.owner2Raw);
+    return distanceM <= 30 ? [{ ...p, ownerDisplay: owner.display, ownerAmbiguous: owner.ambiguous, isEntity: owner.isEntity,
+      distanceM, confidence: distanceM === 0 ? 'inside' as const : 'snapped' as const }] : [];
   }).sort((a, b) => a.distanceM - b.distanceM);
   // A deliberate map tap is not a GPS estimate. A unique containing parcel
   // wins even in a dense block; neighboring lots do not require another choice.

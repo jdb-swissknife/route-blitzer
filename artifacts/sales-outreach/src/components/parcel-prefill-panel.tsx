@@ -108,7 +108,7 @@ export function ParcelPrefillPanel({ lat, lon, accuracy, mode, campaignId, onCon
       {candidate.badges.map(b => <p className="text-xs" key={b}>{b}</p>)}
       <p className="text-xs">Owner of record is not automatically the person at the door. Confirm who you spoke with or enter the resident contact independently. No advertising mail or owner-data distribution.</p>
       {onUseOwnerName && people.length > 0 && <div className="space-y-1" aria-label="Use confirmed owner name">
-        {people.length > 1 && <p className="text-xs">Joint owners — choose only the person you spoke with.</p>}
+        {people.length > 1 && <p className="text-xs">Multiple recorded owner names — choose only the person you spoke with.</p>}
         {people.map((person, personIndex) => <Button key={personIndex} type="button" variant="outline" className="w-full whitespace-normal h-auto min-h-11"
           disabled={!confirmed || !canUseOwnerName || !candidate.confirmationToken}
           onClick={() => onUseOwnerName(person, { personIndex, confirmedAtDoor: true, confirmationToken: candidate.confirmationToken! })}>
