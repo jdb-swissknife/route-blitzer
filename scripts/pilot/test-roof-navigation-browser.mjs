@@ -72,7 +72,10 @@ try{
  check('Open automatically starts one GPS watch and opens at neighborhood zoom16',await page.evaluate(()=>window.__geoCalls===1)&&(await camera()).zoom===16);
  check('GPS never opens logger or selects address',lookupCalls===0&&writes===0&&await page.getByRole('button',{name:'Log This Door',exact:true}).isDisabled());
  check('Clean map has no GPS banner or roof-tapping instructions',!/(GPS for orientation|GPS only orients|Tap (?:a|the actual) roof|GPS ±)/.test(await page.locator('body').innerText()));
- const build=await page.locator('[data-field-build]').getAttribute('data-field-build');check('Visible version and immutable timestamp stamp',build.startsWith('ga-roof-1-')&&/\d{4}-\d\d-\d\dT/.test(await page.locator('[data-field-build]').innerText()));
+ const build=await page.locator('[data-field-build]').getAttribute('data-field-build');
+ const rawBuildTime=await page.locator('[data-field-build]').getAttribute('data-field-build-time');
+ const centralTime=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short'}).format(new Date(rawBuildTime));
+ check('Version stamp uses Central Time even on an Eastern-Time device; raw build ID and UTC time stay immutable',build.startsWith('ga-roof-1-')&&build.endsWith(rawBuildTime)&&(await page.locator('[data-field-build]').innerText()).replace(/\s+/g,' ')===`ga-roof-1 · ${centralTime}`.replace(/\s+/g,' '));
  await page.evaluate(()=>window.__gpsEmit(40));await settled(18);check('40m accuracy progressively zooms18',Math.abs((await camera()).zoom-18)<0.01);
  await page.evaluate(()=>window.__gpsEmit(10));await settled(20);check('10m accuracy reaches roof zoom20',Math.abs((await camera()).zoom-20)<0.01);
  const box=await page.locator('.maplibregl-map').boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();

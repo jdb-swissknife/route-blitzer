@@ -7,7 +7,7 @@ import { VisitLogForm } from "@/components/visit-form";
 import { FieldNavigator, RoofLookupLock, readFieldPosition, saveFieldPosition, validGeorgiaPoint, mappedHomeOrientation, type FieldNavigation } from '@/lib/field-navigation';
 import { provisionalDraftKey, readProvisionalDraft, visitDraftKey, type ProvisionalDraft } from '@/lib/field-draft';
 import { PRESENCE_IDLE_MS, type FieldPresence } from '../../../../lib/field-presence';
-import { FIELD_BUILD, logFieldLocate } from '@/lib/field-build';
+import { FIELD_BUILD, FIELD_BUILD_DISPLAY_TIMESTAMP, logFieldLocate } from '@/lib/field-build';
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/lib/use-session";
 import { useGeorgiaReadiness } from "./georgia-setup";
@@ -224,7 +224,7 @@ export function FieldCaptureMap({ campaignId, neighborhood }: { campaignId: numb
       onFieldInteraction={active=>navigatorRef.current?.pause(active)} onFieldInteractionEnd={()=>navigatorRef.current?.endInteraction()} onFieldRecenter={()=>navigatorRef.current?.recenter()} onMapClick={selectRoof} /> : <div className="flex-1 rounded bg-slate-50 p-4"><p role="status">{navigation.notice}</p><Button variant="outline" onClick={()=>navigatorRef.current?.recenter()}>Recenter and retry GPS</Button><p className="mt-2 text-xs">No default statewide view or invented campaign center is used.</p></div>}
     {choices&&pin&&<section aria-label="Choose provisional property" className="rounded border bg-white p-2"><p>Choose the property</p>{choices.candidates.map(p=><Button key={parcelKey(p)} variant="outline" className="my-1 h-auto min-h-11 w-full whitespace-normal" disabled={busy} onClick={()=>{void lock.current.run(async()=>{setBusy(true);try{await acceptCandidate(p,pin.lat,pin.lng,pin.key,false);}catch(error){setMessage(String(error));}finally{setBusy(false);}});}}>{p.completeAddress||'Confirm house number'}</Button>)}</section>}
     <p className="text-xs">{homes.data?.length ?? 0} saved homes · Team-shared status pins.</p>
-    <small data-field-build={FIELD_BUILD.id} title={FIELD_BUILD.id} className="self-end text-[10px] text-slate-500">{FIELD_BUILD.version} · {FIELD_BUILD.timestamp}</small>
+    <small data-field-build={FIELD_BUILD.id} data-field-build-time={FIELD_BUILD.timestamp} title={FIELD_BUILD.id} className="self-end text-[10px] text-slate-500">{FIELD_BUILD.version} · {FIELD_BUILD_DISPLAY_TIMESTAMP}</small>
     <VisitSheet open={open&&!!pin&&!!parcelResult} keepMounted={formStarted&&!!draft} closeDisabled={pauseBlocked} onClose={pause} title="Log Visit">
       {formStarted&&pin&&parcelResult&&<VisitLogForm key={pin.key} neighborhoodId={neighborhood.id} campaignId={campaignId} initialAddress={firstAddress} initialLat={pin.lat} initialLng={pin.lng} fieldCapture parcelMode="tap" initialParcelResult={parcelResult} requireRoofParcel readOnly={conflict} onParcelOutlines={setParcelOutlines} onDraftDirtyChange={onDirty} onPauseBlockedChange={setPauseBlocked} onVisitSaved={onSaved} onVisitCompleted={onCompleted} onCancel={pause} onNotThisHouse={()=>{if(pauseBlocked)return;pause();setSwitchTarget('discard');}} onDone={clearDraft}/>}
     </VisitSheet>
