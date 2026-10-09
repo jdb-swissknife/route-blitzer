@@ -15,6 +15,7 @@ await ctx.addInitScript(()=>{
 });
 function candidate(point,index=0){
  const p={countyId:'fulton_ga',source:'fulton_arcgis',parcelId:' FICTIONAL ROOF '+index,lookupMode:'tap',situsAddress:`${123+index} FICTIONAL ROOF LN`,addressNumber:String(123+index),completeAddress:`${123+index} FICTIONAL ROOF LN, Atlanta, GA 30303`,ownerRaw:'',ownerDisplay:'',ownerGreeting:'',ownerAmbiguous:false,isEntity:false,taxYear:2026,badges:[],restrictions:{noAdvertisingMail:true},fetchedAt:new Date().toISOString(),confidence:index?'snapped':'inside',distanceM:index?10:0,geometry:{rings:[[[point.lon-.00004,point.lat-.00004],[point.lon+.00004,point.lat-.00004],[point.lon+.00004,point.lat+.00004],[point.lon-.00004,point.lat+.00004],[point.lon-.00004,point.lat-.00004]]]}};
+ if(lookupMode==='chatham')Object.assign(p,{countyId:'chatham_ga',source:'chatham_sagis',taxYear:undefined,sourceUpdatedAt:'2026-10-08',cached:true});
  const {geometry,...snapshot}=p;
  const body=Buffer.from(JSON.stringify({snapshot,context:{userId:me.userId,teamId:me.teamId,campaignId,point:{lat:point.lat,lon:point.lon}},expiresAt:Date.now()+3600000})).toString('base64url');
  return {...p,confirmationToken:body+'.'+createHmac('sha256',process.env.SESSION_SECRET).update(body).digest('base64url')};
@@ -54,6 +55,7 @@ try{
  await page.goto(base+'/my-zone?campaignId='+campaignId);await mapReady();await settled();
  check('Open automatically starts one GPS watch and opens at neighborhood zoom16',await page.evaluate(()=>window.__geoCalls===1)&&(await camera()).zoom===16);
  check('GPS never opens logger or selects address',lookupCalls===0&&writes===0&&await page.getByRole('button',{name:'Log This Door',exact:true}).isDisabled());
+ check('Clean map has no GPS banner or roof-tapping instructions',!/(GPS for orientation|GPS only orients|Tap (?:a|the actual) roof|GPS ±)/.test(await page.locator('body').innerText()));
  const build=await page.locator('[data-field-build]').getAttribute('data-field-build');check('Visible version and immutable timestamp stamp',build.startsWith('ga-roof-1-')&&/\d{4}-\d\d-\d\dT/.test(await page.locator('[data-field-build]').innerText()));
  await page.evaluate(()=>window.__gpsEmit(40));await settled(18);check('40m accuracy progressively zooms18',Math.abs((await camera()).zoom-18)<0.01);
  await page.evaluate(()=>window.__gpsEmit(10));await settled(20);check('10m accuracy reaches roof zoom20',Math.abs((await camera()).zoom-20)<0.01);
@@ -71,23 +73,28 @@ try{
  await page.evaluate(()=>window.__gpsEmit(3,33.754,-84.394));await settled();check('Lookup pauses camera and never switches selected roof to GPS',Math.abs((await camera()).lat-33.7512)<0.00001&&lastLookup.lat===33.75125&&lastLookup.mode==='tap');
  lookupMode='ok';releaseLookup();await page.getByLabel('Parcel confirm card',{exact:true}).waitFor();
  check('One resolved lookup opens one form with parcel address and no duplicate fetch',lookupCalls===1&&await page.getByLabel('Complete property address for confirmation').inputValue()==='123 FICTIONAL ROOF LN, Atlanta, GA 30303');
+ check('Visit logger omits county source, tax year, fetch/cache metadata and GPS provenance text',!/(Fulton County|Chatham County|Liberty County|fulton_arcgis|chatham_sagis|liberty_crc|Tax year|Fetched |capabilities-testing pilot|Tapped roof — verified)/.test(await page.locator('body').innerText()));
+ await page.screenshot({path:out+'/clean-visit-log-mobile.png'});
  await page.getByRole('button',{name:'Not Home',exact:true}).click();await page.getByRole('button',{name:'Log Visit',exact:true}).click();
  await page.getByText('Confirm the parcel/address of the tapped roof first',{exact:true}).waitFor();check('Cannot save before parcel confirmation',writes===0);
  await page.getByRole('button',{name:'Confirm',exact:true}).click();await page.getByRole('button',{name:'Log Visit',exact:true}).click();await page.getByText('Visit logged',{exact:true}).waitFor();
  const visits=await api('/visits?campaignId='+campaignId),detail=await api('/visits/'+visits[0].id),savedHomes=await api('/homes?campaignId='+campaignId),savedHome=savedHomes.find(h=>h.id===detail.homeId);
  check('Real disposable DB save/readback uses tapped roof coords and signed parcel, not moving GPS',savedHome.latitude===33.75125&&savedHome.longitude===-84.39128&&detail.parcelPrefill.lookupMode==='tap'&&detail.streetAddress==='123 FICTIONAL ROOF LN, Atlanta, GA 30303');
  await page.getByRole('button',{name:'Done',exact:true}).click();
+ lookupMode='chatham';await tap(33.75128,-84.39128);await page.getByLabel('Parcel confirm card',{exact:true}).waitFor();
+ check('Chatham visit card shows address confirmation without county/pilot/source/cache details',!/(Chatham County|chatham_sagis|capabilities-testing pilot|County update|Fetched | · cached)/.test(await page.locator('body').innerText())&&await page.getByRole('button',{name:'Confirm',exact:true}).isVisible());
+ await page.screenshot({path:out+'/clean-chatham-visit-log-mobile.png'});await page.getByRole('button',{name:'Not this house',exact:true}).click();
  lookupMode='fail';await tap(33.7513,-84.3913);await page.getByText('Parcel lookup failed. Reconnect and tap the roof again.',{exact:true}).waitFor();check('Failed lookup does not open logger or permit GPS/manual save',await page.getByRole('button',{name:'Log This Door',exact:true}).isDisabled()&&writes===1);
- lookupMode='ambiguous';await tap(33.7514,-84.3914);await page.getByText('Ambiguous location — choose the actual house, not just the parcel under GPS.',{exact:true}).waitFor();check('Ambiguous roof lookup requires an explicit parcel choice',await page.getByLabel('Parcel confirm card',{exact:true}).count()===0);
+ lookupMode='ambiguous';await tap(33.7514,-84.3914);await page.getByText('Choose the property',{exact:true}).waitFor();check('Ambiguous roof lookup requires an explicit parcel choice',await page.getByLabel('Parcel confirm card',{exact:true}).count()===0);
  await page.getByRole('button',{name:'124 FICTIONAL ROOF LN, Atlanta, GA 30303',exact:true}).click();await page.getByLabel('Parcel confirm card',{exact:true}).waitFor();await page.getByRole('button',{name:'Not this house',exact:true}).click();
- check('Not this house returns to roof selection without a GPS-selected visit',await page.getByText('Tap the actual roof to find its parcel/address.',{exact:true}).isVisible());
+ check('Not this house returns to clean roof selection without a GPS-selected visit',await page.getByRole('button',{name:'Log This Door',exact:true}).isDisabled()&&await page.getByLabel('Parcel confirm card',{exact:true}).count()===0);
  await page.evaluate(()=>localStorage.setItem('qa-gps-mode','denied'));await page.reload();await mapReady();await settled();
- check('Denied GPS restores rep saved position at neighborhood zoom, not statewide',Math.abs((await camera()).lat-33.754)<0.00001&&(await camera()).zoom===16&&await page.getByText(/GPS unavailable — showing your saved position or campaign zone/).isVisible());
+ check('Denied GPS restores rep saved position at neighborhood zoom, not statewide',Math.abs((await camera()).lat-33.754)<0.00001&&(await camera()).zoom===16&&diagnostics.some(d=>d.phase==='error'&&d.code===1));
  // The fixture owner ID is not assumed when deleting the scoped position.
  await page.evaluate(({userId,campaignId})=>{localStorage.removeItem(`pulsia-field-position:${userId}:${campaignId}`);},{userId:me.userId,campaignId});await page.reload();await mapReady();await settled();
  check('Denied GPS with no saved position or zone still renders last mapped campaign home area',Math.abs((await camera()).lat-savedHome.latitude)<0.00001&&(await camera()).zoom===16&&await page.getByRole('button',{name:'Log This Door',exact:true}).isDisabled());
  await page.evaluate(()=>localStorage.setItem('qa-gps-mode','silent'));await page.reload();await mapReady();await page.evaluate(()=>window.__gpsEmit(30,44.9778,-93.265));await settled();
- check('Minnesota GPS opens a map instead of being silently discarded',Math.abs((await camera()).lat-44.9778)<0.00001&&await page.getByText(/You are outside Georgia/).isVisible());
+ check('Minnesota GPS opens a clean map instead of being silently discarded',Math.abs((await camera()).lat-44.9778)<0.00001&&!/You are outside Georgia|GPS ±/.test(await page.locator('body').innerText()));
  const beforeOutsideTap=lookupCalls;await tap(44.9778,-93.265);check('Minnesota roof cannot start a Georgia parcel lookup',lookupCalls===beforeOutsideTap&&await page.getByRole('button',{name:'Log This Door',exact:true}).isDisabled());
  await page.getByRole('button',{name:'Show Georgia campaign area',exact:true}).click();await settled(16);check('Explicit Georgia-area button returns from Minnesota without selecting a visit',Math.abs((await camera()).lat-savedHome.latitude)<0.00001&&await page.getByRole('button',{name:'Log This Door',exact:true}).isDisabled());
  await page.evaluate(()=>window.__gpsEmit(25,44.9779,-93.265));await settled();check('Minnesota GPS updates do not fight explicit Georgia-area selection',Math.abs((await camera()).lat-savedHome.latitude)<0.00001);
@@ -96,8 +103,8 @@ try{
  await page.getByText(/GPS unavailable and no saved position or mapped campaign zone/).waitFor();check('No-GPS/no-zone first run is explicit recovery, never fabricated statewide view',await page.locator('.maplibregl-map').count()===0);
  fixtureZone=true;await page.reload();await mapReady();await settled();
  check('Denied GPS falls back to mapped campaign zone center at neighborhood scale',Math.abs((await camera()).lat-33.75)<0.00001&&Math.abs((await camera()).lng+84.39)<0.00001&&(await camera()).zoom===16);
- await page.evaluate(()=>localStorage.setItem('qa-gps-mode','silent'));await page.reload();await mapReady();
- await page.getByText(/GPS unavailable — showing your saved position or campaign zone/).waitFor();
+ const diagnosticStart=diagnostics.length;await page.evaluate(()=>localStorage.setItem('qa-gps-mode','silent'));await page.reload();await mapReady();
+ const deadline=Date.now()+20000;while(!diagnostics.slice(diagnosticStart).some(d=>d.phase==='timeout'&&d.code===3)){assert.ok(Date.now()<deadline,'15s locate timeout diagnostics');await new Promise(r=>setTimeout(r,100));}
  check('Actual15s no-fix deadline retains mapped campaign zone, not statewide',(await camera()).zoom===16&&diagnostics.some(d=>d.phase==='timeout'&&d.code===3));
  check('Locate diagnostics carry exact build ID, accuracy and timestamps without coordinates',diagnostics.length>0&&diagnostics.every(d=>d.buildId===build&&'accuracy' in d&&d.timestamp&&!('latitude' in d))&&diagnostics.some(d=>d.accuracy===10));
  const logs=await fs.readFile(out+'/service.log','utf8');check('Remote server log readback contains the same build ID and GPS quality',logs.includes(build)&&logs.includes('"accuracy": 10'));

@@ -94,12 +94,11 @@ export function ParcelPrefillPanel({ lat, lon, accuracy, mode, campaignId, onCon
     {busy && <p role="status" className="text-xs">Finding address... {requireParcel ? 'Wait for the tapped roof parcel.' : 'You can enter the address manually now.'}</p>}
     {notice && <p role="status" className="text-xs">{notice}</p>}
     {!confirmed && (!candidate || manual) && result?.status === 'ok' && <div>
-      <p className="text-sm">{result.ambiguous ? 'Ambiguous location — choose the actual house, not just the parcel under GPS.' : 'Fill from county data'}</p>
+      <p className="text-sm">{result.ambiguous ? 'Choose the property' : 'Choose an address'}</p>
       {result.candidates.map(p => <Button className="my-1 w-full whitespace-normal h-auto min-h-11" variant="outline" key={parcelKey(p)} onClick={() => choose(p)}>{p.completeAddress || 'Numberless parcel — manual address needed'}</Button>)}
     </div>}
     {candidate && (!manual || confirmed) && <div className="space-y-2" aria-label="Parcel confirm card">
-      <p className="text-xs">{candidate.countyId === 'fulton_ga' ? 'Fulton County · fulton_arcgis' : candidate.countyId === 'chatham_ga' ? 'Chatham County · chatham_sagis · capabilities-testing pilot only' : 'Liberty County · liberty_crc · capabilities-testing pilot only'}</p>
-      <p className="text-xs">{candidate.taxYear ? `Tax year ${candidate.taxYear}` : `${candidate.countyId === 'liberty_ga' ? 'GIS edit' : 'County update'} ${candidate.sourceUpdatedAt ?? 'unknown'}`} · Fetched {candidate.fetchedAt}{candidate.cached ? ' · cached' : ''}{candidate.stale ? ' · stale — verify carefully' : ''}</p>
+      {candidate.stale && <p role="status" className="text-xs text-amber-800">Address data may be outdated — verify carefully.</p>}
       <label className="block text-xs">Complete property address for confirmation<Input aria-label="Complete property address for confirmation" value={complete} onChange={e => { setComplete(e.target.value); setHouseNumberConfirmed(false); if (confirmed) { setConfirmed(false); callbacks.current.onBlocked(true); } }} /></label>
       {missingCountyNumber && <label className="flex items-center gap-2 text-xs min-h-11"><input type="checkbox" checked={houseNumberConfirmed} onChange={e => setHouseNumberConfirmed(e.target.checked)} />I checked the house number at this door</label>}
       <label className="block text-xs">Owner of record<Input aria-label="Owner of record" value={owner} onChange={e => editOwner(e.target.value)} /></label>
@@ -119,7 +118,7 @@ export function ParcelPrefillPanel({ lat, lon, accuracy, mode, campaignId, onCon
         {confirmed && !canUseOwnerName && <p className="text-xs">Your entered name is not overwritten. Keep it, or clear both name fields before using this shortcut.</p>}
       </div>}
       {!hasCompleteAddress(complete) && <p className="text-xs text-amber-800">Enter the house number, city, GA and ZIP. County street-only data cannot be saved as a complete home address.</p>}
-      {!confirmed ? <div className="flex gap-2"><Button onClick={confirm} disabled={!canConfirm}>Confirm</Button><Button variant="outline" onClick={() => { setManual(true); untouched.current = false; callbacks.current.onBlocked(true); onNotThisHouse?.(); }}>Not this house</Button></div> : <p role="status" className="text-xs">Parcel confirmed. Your edits retain the original owner and no-advertising-mail restriction.</p>}
+      {!confirmed ? <div className="flex gap-2"><Button onClick={confirm} disabled={!canConfirm}>Confirm</Button><Button variant="outline" onClick={() => { setManual(true); untouched.current = false; callbacks.current.onBlocked(true); onNotThisHouse?.(); }}>Not this house</Button></div> : <p role="status" className="text-xs">Address confirmed.</p>}
       <Button variant="outline" onClick={() => { void wrongOwner(); }}>Report wrong owner</Button>
     </div>}
     {!requireParcel && !confirmed && <Button variant="outline" onClick={() => { setManual(true); untouched.current = false; callbacks.current.onBlocked(false); }}>Enter everything manually</Button>}

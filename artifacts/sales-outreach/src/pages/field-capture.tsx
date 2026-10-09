@@ -35,7 +35,7 @@ export function FieldCaptureMap({ campaignId, neighborhood }: { campaignId: numb
   const [pin,setPin]=useState<{lat:number;lng:number;label:string;key:number}|null>(null);
   const [parcelResult,setParcelResult]=useState<ParcelResult|null>(null);
   const [parcelOutlines,setParcelOutlines]=useState<ParcelPrefill[]>([]);
-  const [message,setMessage]=useState('Tap the actual roof to find its parcel/address and open the visit form. GPS only orients the map.');
+  const [message,setMessage]=useState('');
   const [busy,setBusy]=useState(false),[open,setOpen]=useState(false);
   const lock=useRef(new RoofLookupLock()),generation=useRef(0),lookupAbort=useRef<AbortController|null>(null);
   useEffect(()=>{
@@ -68,7 +68,7 @@ export function FieldCaptureMap({ campaignId, neighborhood }: { campaignId: numb
         setParcelOutlines(result.candidates ?? []);
         if(result.status!=='ok'||!result.candidates?.some(p=>p.confirmationToken))throw new Error('No verified parcel/address was found for this roof. No visit selected. Try another roof or ask your manager about county coverage.');
         const label=result.ambiguous?'Choose the roof’s parcel':result.candidates[0].completeAddress || 'Confirm house number';
-        setPin({lat,lng,label,key:version});setParcelResult(result);setMessage('Review and confirm the parcel/address for the tapped roof. GPS cannot change this door.');setOpen(true);
+        setPin({lat,lng,label,key:version});setParcelResult(result);setMessage('');setOpen(true);
       }catch(error){
         if(version===generation.current){setPin({lat,lng,label:'Address not found — tap to retry',key:version});setMessage(error instanceof Error && error.name!=='AbortError'?error.message:'Address lookup timed out. Tap the roof to retry. No visit selected.');navigatorRef.current?.holdSelection(false);}
       }finally{clearTimeout(timer);if(version===generation.current)setBusy(false);}
@@ -77,18 +77,18 @@ export function FieldCaptureMap({ campaignId, neighborhood }: { campaignId: numb
   const origin=initialFallback.current ?? {lat:0,lng:0};
   const firstAddress=parcelResult && !parcelResult.ambiguous ? parcelResult.candidates[0]?.completeAddress ?? '' : '';
   return <div className="fixed inset-0 z-40 flex flex-col gap-2 bg-white p-2" aria-label="Georgia field capture map">
-    <header className="flex items-center justify-between gap-2"><div><strong>Georgia Field</strong><p className="text-xs">GPS for orientation · Tap a roof for visits</p></div><Link href={`/my-zone?campaignId=${campaignId}&view=zones`} className="min-h-11 p-2 text-sm">My zones</Link><Link href={`/calendar?campaignId=${campaignId}`} className={`min-h-11 p-2 text-sm ${attention.data?.overdue || attention.data?.late || attention.isError ? 'font-semibold text-rose-700' : ''}`}>Calendar{calendarBadge ? ` · ${calendarBadge}` : ' / Back'}</Link></header>
+    <header className="flex items-center justify-between gap-2"><strong>Georgia Field</strong><Link href={`/my-zone?campaignId=${campaignId}&view=zones`} className="min-h-11 p-2 text-sm">My zones</Link><Link href={`/calendar?campaignId=${campaignId}`} className={`min-h-11 p-2 text-sm ${attention.data?.overdue || attention.data?.late || attention.isError ? 'font-semibold text-rose-700' : ''}`}>Calendar{calendarBadge ? ` · ${calendarBadge}` : ' / Back'}</Link></header>
     {readiness.data?.writePaused && <p role="status" className="text-xs text-amber-900">{readiness.data.preflightAllowed ? 'Supervised phone preflight is temporarily enabled for your account only. Normal capture remains paused.' : 'Setup only — field capture remains paused pending phone acceptance.'}</p>}
     {session?.role==='manager' && <Link href="/pilot-setup" className="text-xs text-emerald-800 underline">Pilot accounts / campaign selection</Link>}
     <Button disabled={busy || !parcelResult || homes.isError} onClick={()=>{navigatorRef.current?.holdSelection(true);setOpen(true);}}>{busy?'Finding address...':'Log This Door'}</Button>
-    <p role="status" className="text-xs">{message}</p>
+    {message && <p role="status" className="text-xs">{message}</p>}
     {campaignArea && <Button variant="outline" onClick={()=>navigatorRef.current?.showCampaignArea(campaignArea)}>Show Georgia campaign area</Button>}
     {homes.isError ? <p role="alert">Could not verify saved pins. Reconnect and reload before logging.</p> : navigation.camera ? <NeighborhoodDetailMap nb={neighborhood} homes={homes.data ?? NO_HOMES} campaignId={campaignId} centerLat={origin.lat} centerLng={origin.lng} hull={null} zoneColor={null} expanded focusLocation={pin} parcelOutlines={parcelOutlines} fieldNavigation={navigation} selectionBusy={busy}
       onFieldInteraction={active=>navigatorRef.current?.pause(active)} onFieldInteractionEnd={()=>navigatorRef.current?.endInteraction()} onFieldRecenter={()=>navigatorRef.current?.recenter()} onMapClick={(a,b)=>{void selectRoof(a,b);}} /> : <div className="flex-1 rounded bg-slate-50 p-4"><p role="status">{navigation.notice}</p><Button variant="outline" onClick={()=>navigatorRef.current?.recenter()}>Recenter and retry GPS</Button><p className="mt-2 text-xs">No default statewide view or invented campaign center is used.</p></div>}
     <p className="text-xs">{homes.data?.length ?? 0} saved homes · Team-shared status pins. No offline saving or automatic customer messages.</p>
     <small data-field-build={FIELD_BUILD.id} title={FIELD_BUILD.id} className="self-end text-[10px] text-slate-500">{FIELD_BUILD.version} · {FIELD_BUILD.timestamp}</small>
-    <VisitSheet open={open && !!pin && !!parcelResult} onClose={()=>{setOpen(false);navigatorRef.current?.holdSelection(false);}} title="Log Visit — tapped roof">
-      {pin && parcelResult && <VisitLogForm key={`${pin.key}`} neighborhoodId={neighborhood.id} campaignId={campaignId} initialAddress={firstAddress} initialLat={pin.lat} initialLng={pin.lng} fieldCapture parcelMode="tap" initialParcelResult={parcelResult} requireRoofParcel onParcelOutlines={setParcelOutlines} onNotThisHouse={()=>{setOpen(false);setParcelResult(null);navigatorRef.current?.holdSelection(false);setMessage('Tap the actual roof to find its parcel/address.');}} sourceLabel="Tapped roof — verified parcel lookup, never GPS" onDone={()=>{setOpen(false);setPin(null);setParcelResult(null);setParcelOutlines([]);navigatorRef.current?.holdSelection(false);}} />}
+    <VisitSheet open={open && !!pin && !!parcelResult} onClose={()=>{setOpen(false);navigatorRef.current?.holdSelection(false);}} title="Log Visit">
+      {pin && parcelResult && <VisitLogForm key={`${pin.key}`} neighborhoodId={neighborhood.id} campaignId={campaignId} initialAddress={firstAddress} initialLat={pin.lat} initialLng={pin.lng} fieldCapture parcelMode="tap" initialParcelResult={parcelResult} requireRoofParcel onParcelOutlines={setParcelOutlines} onNotThisHouse={()=>{setOpen(false);setParcelResult(null);navigatorRef.current?.holdSelection(false);setMessage('');}} onDone={()=>{setOpen(false);setPin(null);setParcelResult(null);setParcelOutlines([]);navigatorRef.current?.holdSelection(false);}} />}
     </VisitSheet>
   </div>;
 }

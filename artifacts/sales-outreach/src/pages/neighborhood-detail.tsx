@@ -1065,7 +1065,7 @@ export function NeighborhoodDetailMap({
       >
         {locating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Crosshair className="h-4 w-4" />}
       </button>
-      {(fieldNavigation?.notice || (!fieldNavigation && locationNotice)) && <p role="status" aria-live="polite" className="absolute left-2 right-14 top-2 z-20 rounded bg-white/95 p-2 text-xs text-slate-800 shadow-sm">{fieldNavigation?.notice ?? locationNotice}</p>}
+      {!fieldNavigation && locationNotice && <p role="status" aria-live="polite" className="absolute left-2 right-14 top-2 z-20 rounded bg-white/95 p-2 text-xs text-slate-800 shadow-sm">{locationNotice}</p>}
       {/* Basemap toggle: street ↔ satellite (roof-level aerial) */}
       <div className="absolute left-2 bottom-6 z-10 flex rounded-lg overflow-hidden border border-slate-300 bg-white/95 shadow-sm text-xs font-medium">
         <button
