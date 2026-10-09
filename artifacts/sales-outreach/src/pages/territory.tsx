@@ -2115,6 +2115,11 @@ function CampaignTerritoryExplorer({ campaignId }: { campaignId: number }) {
     : "All residential";
 
   const handleLocateAndStart = async () => {
+    // Georgia's field navigator owns GPS/fallback, not nearest-neighborhood matching.
+    if(settings.fieldCaptureMode==='georgia_gps_v1'){
+      window.location.assign(`/my-zone?campaignId=${campaignId}`);
+      return;
+    }
     setIsLocating(true);
     setLocationError(null);
 

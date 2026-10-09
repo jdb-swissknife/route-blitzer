@@ -5,7 +5,7 @@ import {createHmac} from 'node:crypto';
 import {chromium} from '/root/projects/pulsia-standing-staging-20260919/qa/playwright-core/index.mjs';
 const out=process.env.GEORGIA_EVIDENCE_DIR,access=JSON.parse(await fs.readFile(out+'/.browser-access.json','utf8'));
 const base='https://pulsia-georgia.trustmvs.com',transport='http://127.0.0.1:18449',checks=[],errors=[],diagnostics=[],writeResults=[];
-let lookupCalls=0,writes=0,lookupMode='ok',releaseLookup=null,lastLookup=null,campaignId,me,fixtureZone=false;
+let lookupCalls=0,writes=0,lookupMode='ok',releaseLookup=null,lastLookup=null,campaignId,me,fixtureZone=false,hideHomes=false,fixtureRepUi=false;
 const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,timezoneId:'America/New_York',serviceWorkers:'block'});
 await ctx.addInitScript(()=>{
@@ -21,6 +21,8 @@ function candidate(point,index=0){
 }
 await ctx.route(base+'/**',async route=>{
  const u=new URL(route.request().url());
+ if(fixtureRepUi && u.pathname==='/api/auth/me'){await route.fulfill({status:200,json:{...me,role:'rep'}});return;}
+ if(hideHomes && u.pathname==='/api/homes'){await route.fulfill({status:200,json:[]});return;}
  if(fixtureZone && u.pathname===`/api/blitz-campaigns/${campaignId}/zones`){
   await route.fulfill({status:200,json:{zones:[{id:9001,name:'Explicitly fictional QA zone',blitzCampaignId:campaignId,ownerRep:null,boundary:[[-84.392,33.749],[-84.388,33.749],[-84.388,33.751],[-84.392,33.751]],hullPolygon:null,neighborhoods:[]}]}});return;
  }
@@ -82,7 +84,15 @@ try{
  await page.evaluate(()=>localStorage.setItem('qa-gps-mode','denied'));await page.reload();await mapReady();await settled();
  check('Denied GPS restores rep saved position at neighborhood zoom, not statewide',Math.abs((await camera()).lat-33.754)<0.00001&&(await camera()).zoom===16&&await page.getByText(/GPS unavailable — showing your saved position or campaign zone/).isVisible());
  // The fixture owner ID is not assumed when deleting the scoped position.
- await page.evaluate(({userId,campaignId})=>{localStorage.removeItem(`pulsia-field-position:${userId}:${campaignId}`);},{userId:me.userId,campaignId});await page.reload();
+ await page.evaluate(({userId,campaignId})=>{localStorage.removeItem(`pulsia-field-position:${userId}:${campaignId}`);},{userId:me.userId,campaignId});await page.reload();await mapReady();await settled();
+ check('Denied GPS with no saved position or zone still renders last mapped campaign home area',Math.abs((await camera()).lat-savedHome.latitude)<0.00001&&(await camera()).zoom===16&&await page.getByRole('button',{name:'Log This Door',exact:true}).isDisabled());
+ await page.evaluate(()=>localStorage.setItem('qa-gps-mode','silent'));await page.reload();await mapReady();await page.evaluate(()=>window.__gpsEmit(30,44.9778,-93.265));await settled();
+ check('Minnesota GPS opens a map instead of being silently discarded',Math.abs((await camera()).lat-44.9778)<0.00001&&await page.getByText(/You are outside Georgia/).isVisible());
+ const beforeOutsideTap=lookupCalls;await tap(44.9778,-93.265);check('Minnesota roof cannot start a Georgia parcel lookup',lookupCalls===beforeOutsideTap&&await page.getByRole('button',{name:'Log This Door',exact:true}).isDisabled());
+ await page.getByRole('button',{name:'Show Georgia campaign area',exact:true}).click();await settled(16);check('Explicit Georgia-area button returns from Minnesota without selecting a visit',Math.abs((await camera()).lat-savedHome.latitude)<0.00001&&await page.getByRole('button',{name:'Log This Door',exact:true}).isDisabled());
+ await page.evaluate(()=>window.__gpsEmit(25,44.9779,-93.265));await settled();check('Minnesota GPS updates do not fight explicit Georgia-area selection',Math.abs((await camera()).lat-savedHome.latitude)<0.00001);
+ fixtureRepUi=true;await page.goto(base+'/territory?campaignId='+campaignId);await page.getByRole('button',{name:'Locate me and start logging',exact:true}).click();await mapReady();check('Rep UI Georgia territory Locate button opens field map without nearest-neighborhood gate',new URL(page.url()).pathname==='/my-zone');
+ fixtureRepUi=false;hideHomes=true;await page.evaluate(()=>localStorage.setItem('qa-gps-mode','denied'));await page.reload();
  await page.getByText(/GPS unavailable and no saved position or mapped campaign zone/).waitFor();check('No-GPS/no-zone first run is explicit recovery, never fabricated statewide view',await page.locator('.maplibregl-map').count()===0);
  fixtureZone=true;await page.reload();await mapReady();await settled();
  check('Denied GPS falls back to mapped campaign zone center at neighborhood scale',Math.abs((await camera()).lat-33.75)<0.00001&&Math.abs((await camera()).lng+84.39)<0.00001&&(await camera()).zoom===16);

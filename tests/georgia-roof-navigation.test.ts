@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FieldNavigator, accuracyZoom, RoofLookupLock, type LocateDiagnostic } from '../artifacts/sales-outreach/src/lib/field-navigation';
+import { FieldNavigator, accuracyZoom, RoofLookupLock, mappedHomeOrientation, type LocateDiagnostic } from '../artifacts/sales-outreach/src/lib/field-navigation';
 import { signParcel, confirmParcelSelection } from '../artifacts/api-server/src/lib/parcel-confirmation';
 import type { ParcelPrefill } from '../lib/parcel-prefill';
 
@@ -22,6 +22,17 @@ test('map open creates one watch, starts at neighborhood zoom and progressively 
   assert.ok(h.events.every(e=>typeof e.timestamp==='string' && 'accuracy' in e));h.nav.stop();assert.equal(h.clears,1);
 });
 test('accuracy zoom is proportional and bounded',()=>{assert.equal(accuracyZoom(160),16);assert.equal(accuracyZoom(80),17);assert.equal(accuracyZoom(20),19);assert.equal(accuracyZoom(5),20);});
+test('Minnesota GPS orients the map, then explicit campaign-area jump stays in Georgia',()=>{
+  const h=harness();h.nav.start();h.fix(30,44.9778,-93.265);assert.equal(h.nav.state.camera?.lat,44.9778);assert.match(h.nav.state.notice,/outside Georgia/);assert.equal(h.events.at(-1)?.accuracy,30);
+  h.nav.showCampaignArea();assert.equal(h.nav.state.camera?.lat,32.08);assert.equal(h.nav.state.following,false);h.fix(25,44.9779,-93.265);assert.equal(h.nav.state.camera?.lat,32.08);h.nav.stop();
+});
+test('repeat recenter while no fix is pending never restarts watch or deadline',async()=>{
+  const h=harness(null,10);h.nav.start();h.nav.recenter();h.nav.recenter();assert.equal(h.calls,1);await new Promise(r=>setTimeout(r,20));assert.equal(h.events.at(-1)?.phase,'timeout');h.nav.recenter();assert.equal(h.calls,2);h.nav.stop();
+});
+test('last mapped home fallback excludes missing/invalid coordinates and never selects a home',()=>{
+  const homes=[{latitude:null,longitude:null,lastVisitedAt:'2026-10-09'},{latitude:44.9,longitude:-93.2,lastVisitedAt:'2026-10-09'},{latitude:33.75,longitude:-84.39,lastVisitedAt:'2026-10-01'},{latitude:32.08,longitude:-81.09,lastVisitedAt:'2026-10-08'}];
+  assert.deepEqual(mappedHomeOrientation(homes),{lat:32.08,lng:-81.09});assert.equal(mappedHomeOrientation([]),null);assert.equal(homes[0].latitude,null);
+});
 test('one excellent stationary fix stages neighborhood then roof detail without another locate',async()=>{
   const h=harness();h.nav.start();h.fix(10);assert.equal(h.nav.state.camera?.zoom,16);
   await new Promise(r=>setTimeout(r,720));assert.equal(h.nav.state.camera?.zoom,20);assert.equal(h.calls,1);h.nav.stop();
@@ -44,7 +55,7 @@ test('door lookup/review holds follow even after significant movement',()=>{
   const h=harness();h.nav.start();h.fix();h.nav.holdSelection(true);h.advance(16000);h.fix(5,32.085);assert.equal(h.nav.state.following,false);
   h.nav.holdSelection(false);h.fix(5,32.085);assert.equal(h.nav.state.following,true);h.nav.stop();
 });
-test('low accuracy drift, stale and non-Georgia fixes do not hijack camera',()=>{
+test('low accuracy drift, stale and invalid fixes do not hijack camera',()=>{
   const h=harness();h.nav.start();h.fix();h.nav.pause();h.advance(16000);h.fix(500,32.084);assert.equal(h.nav.state.following,false);
   const loc=h.nav.state.location;h.fix(5,0,0);h.fix(5,32.08,-81.09,20000);h.fix(NaN);assert.equal(h.nav.state.location,loc);h.nav.stop();
 });

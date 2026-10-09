@@ -4,7 +4,7 @@ import { Link } from "wouter";
 import { api, type Neighborhood, type ManagerZone } from "@/lib/api";
 import { NeighborhoodDetailMap, VisitSheet } from "./neighborhood-detail";
 import { VisitLogForm } from "@/components/visit-form";
-import { FieldNavigator, RoofLookupLock, readFieldPosition, saveFieldPosition, validGeorgiaPoint, type FieldNavigation } from '@/lib/field-navigation';
+import { FieldNavigator, RoofLookupLock, readFieldPosition, saveFieldPosition, validGeorgiaPoint, mappedHomeOrientation, type FieldNavigation } from '@/lib/field-navigation';
 import { FIELD_BUILD, logFieldLocate } from '@/lib/field-build';
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/lib/use-session";
@@ -28,6 +28,7 @@ export function FieldCaptureMap({ campaignId, neighborhood }: { campaignId: numb
   const homes = useQuery({ queryKey: ["homes", "capture", campaignId], queryFn: () => api.getHomes({ campaignId }), refetchInterval: 15000 });
   const zones=useQuery({queryKey:['field-orientation-zones',campaignId,session?.userId],queryFn:()=>session?.role==='manager'?api.getCampaignZones(campaignId):api.getMyZones(),enabled:!!session,retry:false});
   const positionKey=`${session?.userId}:${campaignId}`;
+  const campaignArea=zoneCenter(zones.data?.zones ?? [],campaignId,session?.userId) ?? mappedHomeOrientation(homes.data ?? []);
   const initialFallback=useRef(readFieldPosition(positionKey));
   const navigatorRef=useRef<FieldNavigator|null>(null);
   const [navigation,setNavigation]=useState<FieldNavigation>({camera:initialFallback.current?{...initialFallback.current,zoom:16,key:0}:null,location:null,following:true,notice:'Finding your location…'});
@@ -46,8 +47,9 @@ export function FieldCaptureMap({ campaignId, neighborhood }: { campaignId: numb
   useEffect(()=>{
     const saved=readFieldPosition(positionKey);
     const center=zoneCenter(zones.data?.zones ?? [],campaignId,session?.userId);
-    navigatorRef.current?.setFallback(saved ?? center);
-  },[zones.data,campaignId,positionKey,session?.userId]);
+    const mapped=mappedHomeOrientation(homes.data ?? []);
+    navigatorRef.current?.setFallback(saved ?? center ?? mapped,saved || center ? 'your saved position or campaign zone' : 'the last mapped campaign area');
+  },[zones.data,homes.data,campaignId,positionKey,session?.userId]);
   async function selectRoof(lat:number,lng:number){
     await lock.current.run(async()=>{
       if(!validGeorgiaPoint(lat,lng)){setMessage('Choose an actual roof in Georgia. No door selected.');return;}
@@ -80,6 +82,7 @@ export function FieldCaptureMap({ campaignId, neighborhood }: { campaignId: numb
     {session?.role==='manager' && <Link href="/pilot-setup" className="text-xs text-emerald-800 underline">Pilot accounts / campaign selection</Link>}
     <Button disabled={busy || !parcelResult || homes.isError} onClick={()=>{navigatorRef.current?.holdSelection(true);setOpen(true);}}>{busy?'Finding address...':'Log This Door'}</Button>
     <p role="status" className="text-xs">{message}</p>
+    {campaignArea && <Button variant="outline" onClick={()=>navigatorRef.current?.showCampaignArea(campaignArea)}>Show Georgia campaign area</Button>}
     {homes.isError ? <p role="alert">Could not verify saved pins. Reconnect and reload before logging.</p> : navigation.camera ? <NeighborhoodDetailMap nb={neighborhood} homes={homes.data ?? NO_HOMES} campaignId={campaignId} centerLat={origin.lat} centerLng={origin.lng} hull={null} zoneColor={null} expanded focusLocation={pin} parcelOutlines={parcelOutlines} fieldNavigation={navigation} selectionBusy={busy}
       onFieldInteraction={active=>navigatorRef.current?.pause(active)} onFieldInteractionEnd={()=>navigatorRef.current?.endInteraction()} onFieldRecenter={()=>navigatorRef.current?.recenter()} onMapClick={(a,b)=>{void selectRoof(a,b);}} /> : <div className="flex-1 rounded bg-slate-50 p-4"><p role="status">{navigation.notice}</p><Button variant="outline" onClick={()=>navigatorRef.current?.recenter()}>Recenter and retry GPS</Button><p className="mt-2 text-xs">No default statewide view or invented campaign center is used.</p></div>}
     <p className="text-xs">{homes.data?.length ?? 0} saved homes · Team-shared status pins. No offline saving or automatic customer messages.</p>
