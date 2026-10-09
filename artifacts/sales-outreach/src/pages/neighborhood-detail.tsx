@@ -72,6 +72,7 @@ function makeHomeTarget(home: HomeRecord, campaignId: number): HomeTarget {
 }
 
 // ---- Street-level map with tap-to-geocode and home status pins ----
+type ActiveDoorPin = import('../../../../lib/field-presence').FieldPresence;
 export function NeighborhoodDetailMap({
   centerLng,
   centerLat,
@@ -94,6 +95,10 @@ export function NeighborhoodDetailMap({
   onFieldInteractionEnd,
   onFieldRecenter,
   selectionBusy = false,
+  onFocusClick,
+  focusActive = false,
+  focusAction = 'Log visit',
+  activeDoors = [],
 }: {
   centerLng: number;
   centerLat: number;
@@ -117,6 +122,10 @@ export function NeighborhoodDetailMap({
   onFieldInteractionEnd?: () => void;
   onFieldRecenter?: () => void;
   selectionBusy?: boolean;
+  onFocusClick?: () => void;
+  focusActive?: boolean;
+  focusAction?: string;
+  activeDoors?: ActiveDoorPin[];
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const {session:mapSession}=useSession();
@@ -133,6 +142,8 @@ export function NeighborhoodDetailMap({
   const handlersRef = useRef({onMapClick,onHomeClick,onFieldInteraction,onFieldInteractionEnd,onFieldRecenter,selectionBusy});
   handlersRef.current = {onMapClick,onHomeClick,onFieldInteraction,onFieldInteractionEnd,onFieldRecenter,selectionBusy};
   const appliedCamera = useRef<number | null>(null);
+  const focusClickRef=useRef(onFocusClick);focusClickRef.current=onFocusClick;
+  const doorSignature=JSON.stringify(activeDoors.map(p=>[p.id,p.lat,p.lng,p.address,p.repName]));
   // Satellite toggle: switching styles wipes all sources/layers, so the map
   // must be rebuilt. We remember the current basemap and re-create the map
   // in place when it changes (same container, same camera).
@@ -836,6 +847,7 @@ export function NeighborhoodDetailMap({
 
     map.on("click", (e) => {
       if(fieldRef.current){
+        if((e.originalEvent?.target as Element|null)?.closest?.('.maplibregl-marker'))return;
         map.stop(); handlersRef.current.onFieldInteraction?.(false);
         if(!handlersRef.current.selectionBusy) handlersRef.current.onMapClick?.(e.lngLat.lat,e.lngLat.lng);
         return;
@@ -969,12 +981,35 @@ export function NeighborhoodDetailMap({
       .addTo(map);
     if (fieldRef.current) {
       focusEl.setAttribute('aria-label',focusLocation.label);
-      const label=document.createElement('span');label.textContent=focusLocation.label;
+      focusEl.dataset.provisionalPin='true';
+      focusEl.style.background=focusActive?'#dc2626':'#64748b';
+      focusEl.style.boxShadow='0 2px 6px #0005';
+      if(focusActive){const ring=document.createElement('span');ring.className='field-presence-pulse';ring.setAttribute('aria-hidden','true');focusEl.appendChild(ring);focusEl.dataset.activeDoor='true';}
+      const label=document.createElement(onFocusClick&&!selectionBusy?'button':'span');label.textContent=focusLocation.label;
       label.setAttribute('role','status');
       label.style.cssText='position:absolute;bottom:28px;left:50%;transform:translateX(-50%);white-space:nowrap;background:white;color:#1e293b;padding:6px 10px;border-radius:6px;box-shadow:0 2px 8px #0005;font:600 12px sans-serif;';
+      if(label instanceof HTMLButtonElement){
+        label.type='button';label.removeAttribute('role');label.setAttribute('aria-label',`${focusAction} at ${focusLocation.label}`);label.style.minHeight='44px';
+        const action=document.createElement('small');action.textContent=focusAction;action.style.cssText='display:block;font-weight:400;font-size:11px';label.appendChild(action);
+        label.addEventListener('click',event=>{event.stopPropagation();focusClickRef.current?.();});
+        focusEl.addEventListener('click',event=>{event.stopPropagation();focusClickRef.current?.();});
+      }
       focusEl.appendChild(label);
     }
-  }, [focusLocation, basemap, homes]);
+  }, [focusLocation, basemap, homes,focusActive,focusAction,!!onFocusClick,selectionBusy]);
+
+  useEffect(()=>{
+    const map=mapRef.current;if(!map||!fieldRef.current)return;
+    const markers=activeDoors.map(p=>{
+      const el=document.createElement('button');el.type='button';el.dataset.presenceId=p.id;
+      el.setAttribute('aria-label',`At door · ${p.repName} · ${p.address}`);
+      el.style.cssText='width:24px;height:24px;border-radius:50%;background:#dc2626;border:3px solid white;position:relative;box-shadow:0 2px 6px #0005;';
+      const ring=document.createElement('span');ring.className='field-presence-pulse';ring.setAttribute('aria-hidden','true');el.appendChild(ring);
+      const marker=new maplibregl.Marker({element:el}).setLngLat([p.lng,p.lat]).setPopup(new maplibregl.Popup({offset:18}).setText(`${p.address} — At door · ${p.repName}`)).addTo(map);
+      el.addEventListener('click',e=>{e.stopPropagation();marker.togglePopup();});return marker;
+    });
+    return()=>markers.forEach(m=>m.remove());
+  },[doorSignature,basemap,homes]);
 
   if (mapUnavailable) {
     return (
@@ -1107,17 +1142,22 @@ export function VisitSheet({
   title,
   directionsUrl,
   children,
+  keepMounted = false,
+  closeDisabled = false,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   directionsUrl?: string;
   children: React.ReactNode;
+  keepMounted?: boolean;
+  closeDisabled?: boolean;
 }) {
-  if (!open) return null;
+  useEffect(()=>{if(!open)return;const handler=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!closeDisabled)onClose();};window.addEventListener('keydown',handler);return()=>window.removeEventListener('keydown',handler);},[open,closeDisabled,onClose]);
+  if (!open&&!keepMounted) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
-      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
+    <div role="dialog" aria-label={title} aria-modal={open||undefined} aria-hidden={!open} style={{display:open?undefined:'none'}} className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
+      <div data-visit-backdrop className="absolute inset-0 bg-black/40" onClick={()=>{if(!closeDisabled)onClose();}} />
       <div className="relative z-10 flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:max-w-lg sm:rounded-2xl">
         <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3">
           <h3 className="font-semibold text-slate-900">{title}</h3>
@@ -1135,6 +1175,7 @@ export function VisitSheet({
             <button
               onClick={onClose}
               aria-label="Close visit form"
+              disabled={closeDisabled}
               className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
             >
               <X className="h-5 w-5" />

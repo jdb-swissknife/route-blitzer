@@ -6,8 +6,50 @@ import { requireTeamManager } from "../middlewares/local-auth";
 import { captureEnabled, captureCampaign, captureContext } from "../lib/field-capture";
 import { pilotSetupWindow, pilotWritePaused, pilotPreflightUser } from "../lib/pilot-setup-window";
 import { logger } from '../lib/logger';
+import { readSignedParcel, parcelFeatureEnabled, countyTesterAllowed } from '../lib/parcel-confirmation';
+import { hasCompleteAddress, parcelKey } from '../../../../lib/parcel-prefill';
+import { fieldPresenceStore, PresenceConflict } from '../lib/field-presence-store';
 
 export const fieldCaptureRouter = Router();
+const presenceSchema=z.object({campaignId:z.number().int().positive(),lat:z.number().finite().min(30.3).max(35.1),lng:z.number().finite().min(-85.7).max(-80.7),confirmationToken:z.string().min(1).max(16000)}).strict();
+const leaseSchema=z.object({campaignId:z.number().int().positive(),id:z.uuid()}).strict();
+fieldCaptureRouter.get('/field-capture/presence',async(req,res)=>{
+  res.setHeader('Cache-Control','private, no-store');
+  const campaignId=Number(req.query.campaignId);
+  if(!parcelFeatureEnabled()||!await captureCampaign(req,campaignId)){res.status(404).end();return;}
+  res.json({presence:fieldPresenceStore.list(req.teamId!,campaignId).filter(p=>countyTesterAllowed(JSON.parse(p.parcelKey)[0],req.userId!))});
+});
+fieldCaptureRouter.post('/field-capture/presence',async(req,res)=>{
+  res.setHeader('Cache-Control','private, no-store');
+  const parsed=presenceSchema.safeParse(req.body);
+  if(!parsed.success){res.status(400).json({error:'A signed Georgia roof selection is required.'});return;}
+  const {campaignId,lat,lng,confirmationToken}=parsed.data;
+  if(!parcelFeatureEnabled()||!await captureCampaign(req,campaignId)){res.status(404).end();return;}
+  try{
+    const p=readSignedParcel(confirmationToken,{userId:req.userId!,teamId:req.teamId!,campaignId,point:{lat,lon:lng}});
+    if(p.lookupMode!=='tap'||!hasCompleteAddress(p.completeAddress))throw new Error('Choose a verified roof with a complete address before marking at door.');
+    const presence=fieldPresenceStore.claim({teamId:req.teamId!,campaignId,userId:req.userId!,repName:req.repName||'Team member',parcelKey:parcelKey(p),lat,lng,address:p.completeAddress});
+    res.status(201).json({presence});
+  }catch(error){res.status(error instanceof PresenceConflict?409:400).json({error:error instanceof Error?error.message:'Activity could not be shared.'});}
+});
+fieldCaptureRouter.patch('/field-capture/presence',async(req,res)=>{
+  res.setHeader('Cache-Control','private, no-store');const parsed=leaseSchema.safeParse(req.body);
+  if(!parsed.success){res.status(400).end();return;}
+  const {campaignId,id}=parsed.data;
+  if(!parcelFeatureEnabled()||!await captureCampaign(req,campaignId)){res.status(404).end();return;}
+  const existing=fieldPresenceStore.list(req.teamId!,campaignId).find(p=>p.id===id&&p.userId===req.userId);
+  if(existing&&!countyTesterAllowed(JSON.parse(existing.parcelKey)[0],req.userId!)){res.status(404).end();return;}
+  const presence=fieldPresenceStore.renew(req.teamId!,campaignId,req.userId!,id);
+  if(!presence){res.status(410).json({error:'At-door indicator expired. Resume explicitly when ready.'});return;}
+  res.json({presence});
+});
+fieldCaptureRouter.delete('/field-capture/presence',async(req,res)=>{
+  res.setHeader('Cache-Control','private, no-store');const parsed=leaseSchema.safeParse(req.body);
+  if(!parsed.success){res.status(400).end();return;}
+  const {campaignId,id}=parsed.data;
+  if(!parcelFeatureEnabled()||!await captureCampaign(req,campaignId)){res.status(404).end();return;}
+  fieldPresenceStore.leave(req.teamId!,campaignId,req.userId!,id);res.status(204).end();
+});
 const locateLogger=logger.child({component:'field_locate'},{level:'info'});
 const locateSchema=z.object({campaignId:z.number().int().positive(),buildId:z.string().min(1).max(180),buildVersion:z.string().min(1).max(60),buildTimestamp:z.iso.datetime(),attemptId:z.string().min(1).max(80),reason:z.enum(['open','recenter']),phase:z.enum(['attempt','fix','error','timeout']),accuracy:z.number().finite().nonnegative().max(10000000).nullable(),timestamp:z.iso.datetime(),code:z.number().int().min(1).max(3).optional()}).strict();
 const locateRates=new Map<number,{at:number;count:number}>();

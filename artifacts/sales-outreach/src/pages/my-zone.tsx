@@ -25,7 +25,7 @@ export default function MyZone() {
   useEffect(() => { try { const id = Number(localStorage.getItem(storageKey)); setChosenId(Number.isSafeInteger(id) && id > 0 ? id : null); } catch { setChosenId(null); } }, [storageKey]);
   if (session?.role === "manager" && rawCampaign === null && active.isPending) return <p role="status">Opening Field map…</p>;
   if (campaignId && capture.isPending) return <p role="status">Opening Field map…</p>;
-  if (capture.data?.enabled && new URLSearchParams(search).get("view") !== "zones") return <FieldCaptureMap campaignId={campaignId!} neighborhood={capture.data.neighborhood} />;
+  if (capture.data?.enabled && new URLSearchParams(search).get("view") !== "zones") return <FieldCaptureMap key={`${session?.userId}:${campaignId}`} campaignId={campaignId!} neighborhood={capture.data.neighborhood} />;
   if (session?.pilotMode && !active.isPending && !campaignId && !active.isError) return session.role === "manager" ? <Redirect to="/pilot-setup" /> : <p>Your account is active. Ask John or Erica to select you in Georgia pilot setup, then reload Field.</p>;
   if (session?.role === "manager") return <Redirect to={campaignId ? `/territory?campaignId=${campaignId}` : "/territory"} />;
   if (invalidCampaign) return <p role="alert">Invalid campaign. Open Field from your account.</p>;
