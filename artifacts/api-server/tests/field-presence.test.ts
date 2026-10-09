@@ -23,3 +23,14 @@ test('at most one active home per rep across team campaigns; hard expiry require
  assert.equal(s.list(1,2).length,0);assert.equal(now,1000+PRESENCE_MAX_MS);
  const b=s.claim(input);assert.notEqual(a.id,b.id);s.claim({...input,campaignId:7});assert.equal(s.list(1,2).length,0);assert.equal(s.list(1,7).length,1);
 });
+test('same-property taps preserve original anchor, operation UUID and activity start',()=>{
+ let now=1000;const s=new FieldPresenceStore(()=>now),op='00000000-0000-4000-8000-000000000001',first=s.claim(input,op);now+=100;
+ const second=s.claim({...input,lat:input.lat+.00002,lng:input.lng-.00002},'00000000-0000-4000-8000-000000000002');
+ assert.equal(second.id,first.id);assert.equal(second.lat,first.lat);assert.equal(second.lng,first.lng);assert.equal(s.list(1,2).length,1);
+ now=1000+PRESENCE_MAX_MS;assert.equal(s.list(1,2).length,0);assert.equal(s.claim(input,op).id,op);
+});
+test('operation IDs cannot be borrowed by another actor, campaign or property',()=>{
+ const s=new FieldPresenceStore(),a=s.claim(input,'00000000-0000-4000-8000-000000000001');
+ for(const change of [{userId:4,parcelKey:'elsewhere'},{campaignId:7},{parcelKey:'elsewhere'}])assert.throws(()=>s.claim({...input,...change},a.id),PresenceConflict);
+ assert.equal(s.list(1,2).length,1);
+});

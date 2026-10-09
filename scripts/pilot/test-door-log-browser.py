@@ -29,7 +29,7 @@ try:
    except Exception:
     assert server.poll() is None and time.monotonic()<deadline,'Disposable service not ready'
     time.sleep(.2)
-  script='test-roof-navigation-browser.mjs' if os.environ.get('GEORGIA_ROOF_BROWSER') == 'true' else ('test-gps-origin-browser.mjs' if os.environ.get('GEORGIA_GPS_BROWSER') == 'true' else ('test-scheduling-browser.mjs' if os.environ.get('GEORGIA_SCHEDULING_BROWSER') == 'true' else ('test-parcel-live-egress.mjs' if os.environ.get('GEORGIA_PARCEL_LIVE_EGRESS') == 'true' else ('test-parcel-browser.mjs' if os.environ.get('GEORGIA_PARCEL_BROWSER') == 'true' else 'test-door-log-browser.mjs'))))
+  script='test-field-cleanup-browser.mjs' if os.environ.get('GEORGIA_FIELD_CLEANUP_BROWSER') == 'true' else ('test-roof-navigation-browser.mjs' if os.environ.get('GEORGIA_ROOF_BROWSER') == 'true' else ('test-gps-origin-browser.mjs' if os.environ.get('GEORGIA_GPS_BROWSER') == 'true' else ('test-scheduling-browser.mjs' if os.environ.get('GEORGIA_SCHEDULING_BROWSER') == 'true' else ('test-parcel-live-egress.mjs' if os.environ.get('GEORGIA_PARCEL_LIVE_EGRESS') == 'true' else ('test-parcel-browser.mjs' if os.environ.get('GEORGIA_PARCEL_BROWSER') == 'true' else 'test-door-log-browser.mjs')))))
   subprocess.run(['node',str(D/script)],env=env,cwd=R,check=True,timeout=240)
  print((E/'RESULT.json').read_text())
 finally:

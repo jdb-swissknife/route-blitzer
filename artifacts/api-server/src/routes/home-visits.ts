@@ -2,6 +2,7 @@ import { Router, type IRouter, type Request } from "express";
 import { captureCampaign, confirmedGeorgiaDoor } from "../lib/field-capture";
 import { confirmParcelSelection, visitForReview, parcelForReview } from "../lib/parcel-confirmation";
 import { fieldPresenceStore } from '../lib/field-presence-store';
+import { fieldPropertyKey } from '../../../../lib/field-presence';
 import { parcelKey } from '../../../../lib/parcel-prefill';
 import type { SavedParcelPrefill } from "../../../../lib/parcel-prefill";
 import { and, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
@@ -675,7 +676,7 @@ router.post("/visits", async (req, res): Promise<void> => {
         res.status(409).json({ error: "clientRequestId belongs to a different visit request" });
         return;
       }
-      if(captureDoor && parcelPrefill)fieldPresenceStore.saved(req.teamId!,requestedCampaignId!,req.userId!,parcelKey(parcelPrefill));
+      if(captureDoor && parcelPrefill)fieldPresenceStore.saved(req.teamId!,requestedCampaignId!,req.userId!,fieldPropertyKey(parcelPrefill));
       res.status(200).json({ ...visitForReview(saved, req.userId!), idempotent: true });
       return;
     }
@@ -1065,7 +1066,7 @@ router.post("/visits", async (req, res): Promise<void> => {
     });
   }
 
-  if(captureDoor && parcelPrefill)fieldPresenceStore.saved(req.teamId!,requestedCampaignId!,req.userId!,parcelKey(parcelPrefill));
+  if(captureDoor && parcelPrefill)fieldPresenceStore.saved(req.teamId!,requestedCampaignId!,req.userId!,fieldPropertyKey(parcelPrefill));
   res.status(idempotent ? 200 : 201).json({ ...visitForReview(result, req.userId!), idempotent });
 });
 

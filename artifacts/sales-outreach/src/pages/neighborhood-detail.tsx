@@ -73,6 +73,8 @@ function makeHomeTarget(home: HomeRecord, campaignId: number): HomeTarget {
 
 // ---- Street-level map with tap-to-geocode and home status pins ----
 type ActiveDoorPin = import('../../../../lib/field-presence').FieldPresence;
+type UnifiedFieldPin=import('@/lib/field-pins').FieldPin;
+import {renderFieldPins} from '@/lib/field-map-pins';
 export function NeighborhoodDetailMap({
   centerLng,
   centerLat,
@@ -99,6 +101,9 @@ export function NeighborhoodDetailMap({
   focusActive = false,
   focusAction = 'Log visit',
   activeDoors = [],
+  unifiedFieldPins,
+  onFieldPinToggle,
+  onFieldPinAction,
 }: {
   centerLng: number;
   centerLat: number;
@@ -126,6 +131,9 @@ export function NeighborhoodDetailMap({
   focusActive?: boolean;
   focusAction?: string;
   activeDoors?: ActiveDoorPin[];
+  unifiedFieldPins?:UnifiedFieldPin[];
+  onFieldPinToggle?:(pin:UnifiedFieldPin)=>void;
+  onFieldPinAction?:(pin:UnifiedFieldPin,intent:'primary'|'secondary'|'cleanup')=>void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const {session:mapSession}=useSession();
@@ -144,6 +152,10 @@ export function NeighborhoodDetailMap({
   const appliedCamera = useRef<number | null>(null);
   const focusClickRef=useRef(onFocusClick);focusClickRef.current=onFocusClick;
   const doorSignature=JSON.stringify(activeDoors.map(p=>[p.id,p.lat,p.lng,p.address,p.repName]));
+  const unifiedSignature=JSON.stringify(unifiedFieldPins);
+  const unifiedHandlers=useRef({onFieldPinToggle,onFieldPinAction,selectionBusy});unifiedHandlers.current={onFieldPinToggle,onFieldPinAction,selectionBusy};
+  const mapHomesDependency=fieldNavigation?null:homes;
+  const gestureUntil=useRef(0);
   // Satellite toggle: switching styles wipes all sources/layers, so the map
   // must be rebuilt. We remember the current basemap and re-create the map
   // in place when it changes (same container, same camera).
@@ -242,11 +254,13 @@ export function NeighborhoodDetailMap({
       return;
     }
     mapRef.current = map;
-    const pause = (event: {originalEvent?: unknown}) => { if (fieldRef.current && event.originalEvent) { handlersRef.current.onFieldInteraction?.(true); } };
+    const pause = (event: {originalEvent?: unknown}) => { if (fieldRef.current && event.originalEvent) { gestureUntil.current=Date.now()+350;handlersRef.current.onFieldInteraction?.(true); } };
     map.on('dragstart', pause);
     map.on('zoomstart', pause);
+    map.on('dragend',event=>{if(event.originalEvent)gestureUntil.current=Date.now()+350;});
+    if(fieldRef.current)map.doubleClickZoom.disable();
     map.on('moveend', () => handlersRef.current.onFieldInteractionEnd?.());
-    const pointerDown = () => { if(fieldRef.current){map.stop();handlersRef.current.onFieldInteraction?.(true);} };
+    const pointerDown = () => { if(fieldRef.current){handlersRef.current.onFieldInteraction?.(true);} };
     const pointerUp = () => handlersRef.current.onFieldInteractionEnd?.();
     map.getCanvas().addEventListener('pointerdown',pointerDown);
     window.addEventListener('pointerup',pointerUp);
@@ -737,7 +751,7 @@ export function NeighborhoodDetailMap({
           // Imported campaign homes are parcel targets, not status pins.
           // A pin exists only after a rep has logged an actual visit.
           .filter((home) =>
-            home.lastVisitedAt != null
+            !unifiedFieldPins && home.lastVisitedAt != null
             && ["callback_due", "booked", "retry_not_home", "not_interested"].includes(home.currentStatus)
             && home.latitude != null
             && home.longitude != null,
@@ -848,7 +862,8 @@ export function NeighborhoodDetailMap({
     map.on("click", (e) => {
       if(fieldRef.current){
         if((e.originalEvent?.target as Element|null)?.closest?.('.maplibregl-marker'))return;
-        map.stop(); handlersRef.current.onFieldInteraction?.(false);
+        if(Date.now()<gestureUntil.current)return;
+        handlersRef.current.onFieldInteraction?.(false);
         if(!handlersRef.current.selectionBusy) handlersRef.current.onMapClick?.(e.lngLat.lat,e.lngLat.lng);
         return;
       }
@@ -894,7 +909,7 @@ export function NeighborhoodDetailMap({
       clickMarkerRef.current = null;
       focusMarkerRef.current = null;
     };
-  }, [centerLat, centerLng, nb, homes, hull, zoneColor, zoneTint, campaignId, basemap, mapViewKey]);
+  }, [centerLat, centerLng, nb, mapHomesDependency, hull, zoneColor, zoneTint, campaignId, basemap, mapViewKey]);
 
   useEffect(() => {
     const map = mapRef.current; if (!map || !parcelOutlines) return;
@@ -955,7 +970,7 @@ export function NeighborhoodDetailMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    if (!focusLocation) { focusMarkerRef.current?.remove(); focusMarkerRef.current = null; return; }
+    if (unifiedFieldPins||!focusLocation) { focusMarkerRef.current?.remove(); focusMarkerRef.current = null; return; }
 
     if (!fieldRef.current) map.flyTo({
       center: [focusLocation.lng, focusLocation.lat],
@@ -999,7 +1014,7 @@ export function NeighborhoodDetailMap({
   }, [focusLocation, basemap, homes,focusActive,focusAction,!!onFocusClick,selectionBusy]);
 
   useEffect(()=>{
-    const map=mapRef.current;if(!map||!fieldRef.current)return;
+    const map=mapRef.current;if(!map||!fieldRef.current||unifiedFieldPins)return;
     const markers=activeDoors.map(p=>{
       const el=document.createElement('button');el.type='button';el.dataset.presenceId=p.id;
       el.setAttribute('aria-label',`At door · ${p.repName} · ${p.address}`);
@@ -1010,6 +1025,11 @@ export function NeighborhoodDetailMap({
     });
     return()=>markers.forEach(m=>m.remove());
   },[doorSignature,basemap,homes]);
+  useEffect(()=>{
+    const map=mapRef.current;if(!map||!unifiedFieldPins)return;
+    const markers=renderFieldPins(map,unifiedFieldPins,p=>unifiedHandlers.current.onFieldPinToggle?.(p),(p,intent)=>unifiedHandlers.current.onFieldPinAction?.(p,intent),selectionBusy);
+    return()=>markers.forEach(m=>m.remove());
+  },[unifiedSignature,basemap,centerLat,centerLng,nb,mapHomesDependency,hull,zoneColor,zoneTint,campaignId,selectionBusy]);
 
   if (mapUnavailable) {
     return (

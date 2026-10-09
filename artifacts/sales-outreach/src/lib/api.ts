@@ -316,6 +316,7 @@ export interface HomeRecord {
   latitude: number | null;
   longitude: number | null;
   parcelId: string | null;
+  parcelIdentity?: string | null;
   parcelBoundary: number[][][] | null;
   buildingBoundary: {
     type: "Polygon" | "MultiPolygon";

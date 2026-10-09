@@ -6,7 +6,8 @@ import { restoreOwnerContactChoice } from "../../../../lib/parcel-owner-draft";
 import { visitDraftKey } from '@/lib/field-draft';
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearch } from "wouter";
-import { api, type VisitMedia, type VisitProductInterestInput } from "@/lib/api";
+import { api, type HomeVisit, type VisitMedia, type VisitProductInterestInput } from "@/lib/api";
+import { addFieldNote } from '@/lib/field-notes';
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -257,10 +258,12 @@ export function ConversationRecorder({
   onReady,
   consentConfirmed,
   onRecordingChange,
+  memo=false,
 }: {
   onReady: (recording: PendingConversation) => void;
   consentConfirmed: boolean;
   onRecordingChange?: (recording: boolean) => void;
+  memo?:boolean;
 }) {
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -276,52 +279,27 @@ export function ConversationRecorder({
     streamRef.current = null;
   };
 
+  const starting=useRef(false),mounted=useRef(true),consent=useRef(consentConfirmed);consent.current=consentConfirmed;
   const startRecording = async () => {
+    if(starting.current||recording||!consent.current)return;
+    starting.current=true;onRecordingChange?.(true);
     try {
-      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-        throw new Error("This browser does not support microphone recording");
-      }
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      });
-      const mimeType = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"].find((type) =>
-        MediaRecorder.isTypeSupported(type),
-      ) ?? "";
-      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-      streamRef.current = stream;
-      chunksRef.current = [];
-      recorder.ondataavailable = (event) => {
-        if (event.data.size > 0) chunksRef.current.push(event.data);
+      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw new Error("This browser does not support microphone recording");
+      const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+      if(!mounted.current||!consent.current){stream.getTracks().forEach(t=>t.stop());onRecordingChange?.(false);return;}
+      streamRef.current=stream;
+      const mimeType=["audio/webm;codecs=opus","audio/mp4","audio/webm"].find(t=>MediaRecorder.isTypeSupported(t))??'';
+      const recorder=new MediaRecorder(stream,mimeType?{mimeType}:undefined);chunksRef.current=[];
+      recorder.ondataavailable=e=>{if(e.data.size>0)chunksRef.current.push(e.data);};
+      recorder.onstop=()=>{
+        stopTracks();if(!mounted.current)return;setRecording(false);onRecordingChange?.(false);
+        const type=recorder.mimeType||mimeType||'audio/webm',extension=type.includes('mp4')?'m4a':'webm',blob=new Blob(chunksRef.current,{type});
+        if(blob.size<1000){toast({title:'Recording was too short',variant:'destructive'});return;}
+        onReady({blob,filename:`${memo?'observation':'conversation'}-${Date.now()}.${extension}`,mimeType:type});setReady(true);
       };
-      recorder.onstop = () => {
-        stopTracks();
-        setRecording(false);
-        onRecordingChange?.(false);
-        const type = recorder.mimeType || mimeType || "audio/webm";
-        const extension = type.includes("mp4") ? "m4a" : "webm";
-        const blob = new Blob(chunksRef.current, { type });
-        if (blob.size < 1000) {
-          toast({ title: "Conversation recording was too short", variant: "destructive" });
-          return;
-        }
-        onReady({ blob, filename: `conversation-${Date.now()}.${extension}`, mimeType: type });
-        setReady(true);
-      };
-      recorder.start();
-      mediaRef.current = recorder;
-      setRecording(true);
-      setReady(false);
-      onRecordingChange?.(true);
-      setElapsed(0);
-      timerRef.current = setInterval(() => setElapsed((value) => value + 1), 1000);
-    } catch (error) {
-      stopTracks();
-      toast({
-        title: error instanceof Error && error.message.includes("does not support") ? "Microphone unavailable" : "Microphone access denied",
-        description: error instanceof Error && error.message.includes("does not support") ? error.message : "Allow microphone access in the browser and try again.",
-        variant: "destructive",
-      });
-    }
+      recorder.start();mediaRef.current=recorder;setRecording(true);setReady(false);setElapsed(0);timerRef.current=setInterval(()=>setElapsed(v=>v+1),1000);
+    }catch(error){stopTracks();onRecordingChange?.(false);toast({title:'Microphone unavailable',description:error instanceof Error?error.message:'Allow microphone access and try again.',variant:'destructive'});}
+    finally{starting.current=false;}
   };
 
   const stopRecording = () => {
@@ -333,7 +311,9 @@ export function ConversationRecorder({
   };
 
   useEffect(() => {
+    mounted.current=true;
     return () => {
+      mounted.current=false;
       if (timerRef.current) clearInterval(timerRef.current);
       mediaRef.current?.stop();
       stopTracks();
@@ -358,9 +338,9 @@ export function ConversationRecorder({
           ? `Stop (${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")})`
           : ready
             ? "Record Again"
-            : "Record Conversation"}
+            : memo?'Record my voice note':"Record Conversation"}
       </Button>
-      {ready && <span className="text-xs font-medium text-emerald-700">Ready — will save with this visit</span>}
+      {ready && <span className="text-xs font-medium text-emerald-700">{memo?'Voice note ready — press Save note':'Ready — will save with this visit'}</span>}
     </div>
   );
 }
@@ -464,6 +444,9 @@ export function VisitLogForm({
   onPauseBlockedChange,
   onVisitSaved,
   onVisitCompleted,
+  autoSaveQuick=false,
+  operationId,
+  beforeSave,
 }: {
   neighborhoodId: number;
   homeId?: number;
@@ -485,7 +468,10 @@ export function VisitLogForm({
   onCancel?: () => void;
   onDraftDirtyChange?: (dirty:boolean) => void;
   onPauseBlockedChange?: (blocked:boolean) => void;
-  onVisitSaved?: (visitId:number) => void;
+  onVisitSaved?: (visitId:number,visit?:HomeVisit) => void;
+  autoSaveQuick?:boolean;
+  operationId?:string;
+  beforeSave?:()=>Promise<void>;
   onVisitCompleted?: () => void;
 }) {
   const search = useSearch();
@@ -525,7 +511,8 @@ export function VisitLogForm({
   const [conversationRecording, setConversationRecording] = useState(false);
   const [createdVisitId, setCreatedVisitId] = useState<number | null>(null);
   const [handoffError, setHandoffError] = useState<string | null>(null);
-  const clientRequestIdRef = useRef<string>(crypto.randomUUID());
+  const clientRequestIdRef = useRef<string>(operationId||crypto.randomUUID());
+  const submitLock=useRef(false);
   const [draftLoaded, setDraftLoaded] = useState(false);
   const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
   const { toast } = useToast();
@@ -664,10 +651,12 @@ export function VisitLogForm({
   });
 
   const createMutation = useMutation({
-    mutationFn: (data: Record<string, unknown>) =>
-      api.createVisit({ ...data, neighborhoodId } as never),
+    mutationFn: async (data: Record<string, unknown>) => {
+      await beforeSave?.();
+      return api.createVisit({ ...data, neighborhoodId } as never);
+    },
     onSuccess: async (visit) => {
-      onVisitSaved?.(visit.id);
+      onVisitSaved?.(visit.id,visit);
       setHandoffError(null);
       queryClient.invalidateQueries({ queryKey: ["visits"] });
       queryClient.invalidateQueries({ queryKey: ["homes"] });
@@ -703,6 +692,10 @@ export function VisitLogForm({
         }
       }
 
+      if(autoSaveQuick&&selectedCampaignId&&notes.trim()){
+        try{await addFieldNote(selectedCampaignId,visit.id,clientRequestIdRef.current,notes);}
+        catch(error){setHandoffError(`Visit saved; team note has not finished saving. Retry without changing the form. ${error instanceof Error?error.message:''}`);return;}
+      }
       // Scheduled Book and Callback outcomes both create calendar appointments.
       // Callback may remain open-ended; in that case its existing task is enough.
       // closerChoice determines who gets assigned for Book:
@@ -747,7 +740,7 @@ export function VisitLogForm({
         }
       } else {
         toast({
-          title: conversationSaved ? "Visit and conversation saved" : "Visit logged - add photos/voice below",
+          title: conversationSaved ? "Visit and conversation saved" : autoSaveQuick?'Visit saved':"Visit logged - add photos/voice below",
           description: conversationError ?? undefined,
           variant: conversationError ? "destructive" : undefined,
         });
@@ -759,18 +752,23 @@ export function VisitLogForm({
     onError: (err: Error) => {
       toast({ title: "Failed to log visit", description: err.message, variant: "destructive" });
     },
+    onSettled:()=>{submitLock.current=false;onPauseBlockedChange?.(false);},
   });
 
   useEffect(()=>{onPauseBlockedChange?.(conversationRecording||createMutation.isPending);return()=>onPauseBlockedChange?.(false);},[conversationRecording,createMutation.isPending,onPauseBlockedChange]);
 
   const handleOutcomeChange = (nextOutcome: string) => {
+    if(submitLock.current||createMutation.isPending)return;
     setOutcome(nextOutcome);
     if (nextOutcome !== "callback" && nextOutcome !== "book") setNextActionDate("");
     if (nextOutcome !== "not_home") setDoorContactObservation("");
     if (nextOutcome !== "not_interested") setSolarPitchStatus("");
+    if(autoSaveQuick&&(nextOutcome==='not_home'||nextOutcome==='not_interested'))handleSubmit(nextOutcome);
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = (selectedOutcome?:string) => {
+    if(submitLock.current||createMutation.isPending)return;
+    const chosenOutcome=selectedOutcome??outcome;
     if (conversationRecording || (pendingConversation && !recordingConsentConfirmed)) return;
     if (requireRoofParcel && (!parcelSelection || parcelMode !== 'tap')) { toast({title:'Confirm the parcel/address of the tapped roof first',variant:'destructive'}); return; }
     if (parcelBlocked) { toast({ title: "Confirm the parcel or enter the address manually first", variant: "destructive" }); return; }
@@ -785,7 +783,7 @@ export function VisitLogForm({
       toast({ title: "Booked home", description: "This home is already booked. Review its appointment instead of logging a new setter outcome." });
       return;
     }
-    if (!outcome) {
+    if (!chosenOutcome) {
       toast({ title: "Select an outcome first", variant: "destructive" });
       return;
     }
@@ -793,24 +791,25 @@ export function VisitLogForm({
       toast({ title: "Street address is required", variant: "destructive" });
       return;
     }
-    if (outcome === "book" && !nextActionDate) {
+    if (chosenOutcome === "book" && !nextActionDate) {
       toast({ title: "Book requires an appointment date and time", variant: "destructive" });
       return;
     }
     let scheduledAt: string | undefined;
-    try { scheduledAt = nextActionDate ? (fieldCapture ? wallClockToIso(nextActionDate, "America/New_York") : new Date(nextActionDate).toISOString()) : undefined; }
+    try { scheduledAt = (chosenOutcome==='book'||chosenOutcome==='callback')&&nextActionDate ? (fieldCapture ? wallClockToIso(nextActionDate, "America/New_York") : new Date(nextActionDate).toISOString()) : undefined; }
     catch (error) { toast({ title: "Check appointment time", description: error instanceof Error ? error.message : "Invalid time", variant: "destructive" }); return; }
+    submitLock.current=true;onPauseBlockedChange?.(true);
     createMutation.mutate({
-      outcome,
+      outcome:chosenOutcome,
       clientRequestId: clientRequestIdRef.current,
       streetAddress: address.trim(),
       ...(parcelSelection ? { parcelSelection: { ...parcelSelection, ...(ownerContactChoice ? { ownerContact: ownerContactChoice } : {}) } } : {}),
       contactName: [contactFirstName.trim(), contactLastName.trim()].filter(Boolean).join(" ") || undefined,
       contactPhone: normalizePhone(contactPhone) || undefined,
       productContext,
-      solarDisposition: solarDisposition || (outcome === "callback" ? "callback" : outcome === "book" ? "booked" : undefined),
-      doorContactObservation: outcome === "not_home" ? doorContactObservation || undefined : undefined,
-      solarPitchStatus: outcome === "not_interested" ? solarPitchStatus || undefined : undefined,
+      solarDisposition: solarDisposition || (chosenOutcome === "callback" ? "callback" : chosenOutcome === "book" ? "booked" : undefined),
+      doorContactObservation: chosenOutcome === "not_home" ? doorContactObservation || undefined : undefined,
+      solarPitchStatus: chosenOutcome === "not_interested" ? solarPitchStatus || undefined : undefined,
       hoaStatus,
       financingReadiness,
       shadeConcern,
@@ -938,7 +937,7 @@ export function VisitLogForm({
                 type="button"
                 data-selected={selected}
                 onClick={() => handleOutcomeChange(o.key)}
-                disabled={readOnly}
+                disabled={readOnly||createMutation.isPending||submitLock.current||(autoSaveQuick&&(o.key==='not_home'||o.key==='not_interested')&&(parcelBlocked||!hasSelectedDoorLocation||!parcelSelection||conversationRecording))}
                 className={`flex flex-col items-center gap-1 rounded-lg border-2 p-3 text-xs font-medium transition-all ${o.color} ${
                   selected ? "text-white" : "text-slate-600 hover:border-slate-300"
                 }`}
@@ -1283,9 +1282,9 @@ export function VisitLogForm({
           Occupant explicitly consented to this recording
         </label>
         <div className="mt-2">
-          <ConversationRecorder onReady={setPendingConversation} consentConfirmed={recordingConsentConfirmed} onRecordingChange={setConversationRecording} />
+          <ConversationRecorder onReady={setPendingConversation} consentConfirmed={recordingConsentConfirmed} onRecordingChange={active=>{if(active)onPauseBlockedChange?.(true);setConversationRecording(active);}} />
         </div>
-        {fieldCapture && <p className="mt-2 text-xs text-slate-600">Up to 5 minutes per recording. Stop before saving or pausing. Keep this page open until audio uploads; a reload does not recover unsaved audio. Audio is private; automatic transcription is off.</p>}
+        {fieldCapture && <p className="mt-2 text-xs text-slate-600">Up to 5 minutes per recording. Stop before saving or closing. Keep this page open until audio uploads; a reload does not recover unsaved audio. Audio is private; automatic transcription is off.</p>}
       </div>
 
       <div className="rounded-lg border border-sky-100 bg-sky-50/60 p-3">
@@ -1321,17 +1320,15 @@ export function VisitLogForm({
       </div>
 
       <div className="flex gap-2">
-        <Button
-          onClick={handleSubmit}
+        {(!autoSaveQuick||!(outcome==='not_home'||outcome==='not_interested')||createMutation.isError||!!handoffError)&&<Button
+          onClick={()=>handleSubmit()}
           disabled={readOnly || createMutation.isPending || !outcome || conversationRecording || (!!pendingConversation && !recordingConsentConfirmed)}
           style={{ minHeight: "44px" }}
           className="flex-1"
         >
-          {createMutation.isPending ? "Saving..." : "Log Visit"}
-        </Button>
-        <Button variant="outline" onClick={onCancel ?? onDone} disabled={conversationRecording||createMutation.isPending} style={{ minHeight: "44px" }}>
-          {onCancel ? 'Pause' : 'Cancel'}
-        </Button>
+          {createMutation.isPending ? "Saving..." : autoSaveQuick&&(outcome==='not_home'||outcome==='not_interested')?'Retry save':"Log Visit"}
+        </Button>}
+        {!autoSaveQuick&&<Button variant="outline" onClick={onCancel ?? onDone} disabled={conversationRecording||createMutation.isPending} style={{ minHeight: "44px" }}>Cancel</Button>}
       </div>
     </div>
   );
