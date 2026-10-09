@@ -25,7 +25,11 @@ export function renderFieldPins(
     if (pin.kind === "provisional") el.dataset.provisionalPin = "true";
     if (pin.active) el.dataset.activeDoor = "true";
     if (pin.homeId) el.dataset.homeId = String(pin.homeId);
-    el.style.cssText = `width:44px;height:44px;position:relative;z-index:${pin.flagOpen ? 20 : 1};`;
+    // MapLibre projects this outer element from the map origin. Relative
+    // positioning puts markers in document flow and shifts each later pin by
+    // another 44px. Absolute positioning also anchors the address flag inside
+    // this fixed-size hit target without moving the geographic dot.
+    el.style.cssText = `width:44px;height:44px;position:absolute;z-index:${pin.flagOpen ? 20 : 1};`;
     for (const event of [
       "pointerdown",
       "pointerup",
@@ -93,7 +97,12 @@ export function renderFieldPins(
       if (pin.cleanup) addButton("Wrong home / clear selection", "cleanup");
       el.appendChild(flag);
     }
-    return new maplibregl.Marker({ element: el })
+    return new maplibregl.Marker({
+      element: el,
+      anchor: "center",
+      offset: [0, 0],
+      subpixelPositioning: true,
+    })
       .setLngLat([pin.lng, pin.lat])
       .addTo(map);
   });
