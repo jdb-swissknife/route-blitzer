@@ -1,5 +1,6 @@
 import type { HomeRecord as Home } from "./api";
 import type { FieldPresence } from "../../../../lib/field-presence";
+import type { FieldAddressLocation } from "../../../../lib/field-address";
 export interface FieldPin {
   key: string;
   lat: number;
@@ -9,7 +10,7 @@ export interface FieldPin {
   repName?: string;
   status: string;
   homeId?: number;
-  kind: "home" | "provisional" | "presence" | "saved";
+  kind: "home" | "provisional" | "presence" | "saved" | "address";
   flagOpen?: boolean;
   action?: string;
   secondary?: string;
@@ -17,6 +18,17 @@ export interface FieldPin {
 }
 export const homeFieldKey = (home: Home) =>
   home.parcelIdentity || `home:${home.id}`;
+// One device-local slot, never a parcel identity. Exact displayed-address
+// comparison avoids piling a search preview onto an already marked door;
+// neighboring roofs and different units must never be merged by proximity.
+export function addressFieldPin(address: FieldAddressLocation | null, existing: FieldPin[]): FieldPin | null {
+  if (!address) return null;
+  const displayKey = (value: string) => value.trim().toUpperCase().replace(/,/g, " ").replace(/\s+/g, " ");
+  if (existing.some(pin => displayKey(pin.address) === displayKey(address.matchedAddress))) return null;
+  return { key: "address-search", lat: address.latitude, lng: address.longitude,
+    address: address.matchedAddress, active: false, status: "unvisited", kind: "address",
+    action: "Choose actual roof", cleanup: true };
+}
 export function fieldPins(
   homes: Home[],
   presence: FieldPresence[],

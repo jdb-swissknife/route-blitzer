@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { fieldPropertyKey } from "../lib/field-presence";
 import {
   fieldPins,
+  addressFieldPin,
   type FieldPin,
 } from "../artifacts/sales-outreach/src/lib/field-pins";
 import type { HomeRecord } from "../artifacts/sales-outreach/src/lib/api";
@@ -118,4 +119,20 @@ test("one address flag, stable saved anchor under presence, distinct neighboring
   assert.equal(pins.length, 2);
   assert.equal(pins.filter((p) => p.flagOpen).length, 1);
   assert.equal(pins.find((p) => p.key === key)?.lat, home.latitude);
+});
+test("address lookup makes one stable temporary pin, never a lease, home or save identity", () => {
+  const address = { latitude: 33.75, longitude: -84.39, matchedAddress: "123 TEST ST, ATLANTA, GA, 30303", source: "census" as const };
+  const pin = addressFieldPin(address, []);
+  assert.equal(pin?.kind, "address");assert.equal(pin?.active, false);
+  assert.equal(pin?.homeId, undefined);assert.equal(pin?.action, "Choose actual roof");
+  assert.notEqual(pin?.key, key);
+  assert.equal(addressFieldPin({ ...address, latitude: 33.76, matchedAddress: "456 OTHER ST, ATLANTA, GA, 30303" }, [])?.key, pin?.key);
+  assert.equal(addressFieldPin(null, []), null);
+});
+test("address preview cannot duplicate an already marked identical address or merge different units by location", () => {
+  const address = { latitude: 33.75, longitude: -84.39, matchedAddress: "123 TEST ST, ATLANTA, GA, 30303", source: "census" as const };
+  assert.equal(addressFieldPin(address, fieldPins([home], [], null, null, 0)), null);
+  assert.equal(addressFieldPin(address, [focus]), null);
+  assert.ok(addressFieldPin({ ...address, matchedAddress: "123 TEST ST UNIT B, ATLANTA, GA, 30303" }, [focus]));
+  assert.ok(addressFieldPin({ ...address, matchedAddress: "125 TEST ST, ATLANTA, GA, 30303" }, [focus]));
 });
