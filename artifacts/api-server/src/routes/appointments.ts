@@ -1,4 +1,6 @@
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type Request } from "express";
+import { appointmentAttention, appointmentAttentionCounts } from '../../../../lib/appointment-attention';
+import { visitForReview } from '../lib/parcel-confirmation';
 import { and, desc, eq, gte, lte, or, isNull, inArray, sql, type SQL } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
@@ -151,13 +153,7 @@ const ListQuery = z.object({
   campaignId: z.coerce.number().int().positive().optional(),
 });
 
-router.get("/appointments", async (req, res): Promise<void> => {
-  const parsed = ListQuery.safeParse(req.query);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.message });
-    return;
-  }
-
+async function appointmentConditions(req: Request, filters: z.infer<typeof ListQuery>): Promise<SQL[]> {
   const conditions: SQL[] = [];
   if (req.teamId) {
     const campaignScope = campaignScopeCondition(
@@ -173,8 +169,8 @@ router.get("/appointments", async (req, res): Promise<void> => {
   //   scope=mine -> only appointments the current user closes or created
   //   scope=team -> all appointments (managers always; reps allowed for read-only team view)
   //   no scope   -> legacy behavior: reps auto-scoped to mine, managers see all
-  const wantsMine = parsed.data.scope === "mine";
-  const wantsTeam = parsed.data.scope === "team";
+  const wantsMine = filters.scope === "mine";
+  const wantsTeam = filters.scope === "team";
   const autoScopeRep = !wantsTeam && !canSeeAllReps(req.userRole) && !!req.userId;
 
   if ((wantsMine || autoScopeRep) && req.userId) {
@@ -186,23 +182,43 @@ router.get("/appointments", async (req, res): Promise<void> => {
     );
   }
 
-  if (parsed.data.closerUserId) {
-    conditions.push(eq(appointmentsTable.closerUserId, parsed.data.closerUserId));
+  if (filters.closerUserId) {
+    conditions.push(eq(appointmentsTable.closerUserId, filters.closerUserId));
   }
-  if (parsed.data.status) {
-    conditions.push(eq(appointmentsTable.status, parsed.data.status));
+  if (filters.status) {
+    conditions.push(eq(appointmentsTable.status, filters.status));
   }
-  if (parsed.data.from) {
-    conditions.push(gte(appointmentsTable.scheduledAt, new Date(parsed.data.from)));
+  if (filters.from) {
+    conditions.push(gte(appointmentsTable.scheduledAt, new Date(filters.from)));
   }
-  if (parsed.data.to) {
-    conditions.push(lte(appointmentsTable.scheduledAt, new Date(parsed.data.to)));
+  if (filters.to) {
+    conditions.push(lte(appointmentsTable.scheduledAt, new Date(filters.to)));
   }
-  if (parsed.data.campaignId) {
-    conditions.push(eq(homeVisitsTable.blitzCampaignId, parsed.data.campaignId));
+  if (filters.campaignId) {
+    conditions.push(eq(homeVisitsTable.blitzCampaignId, filters.campaignId));
     conditions.push(eq(blitzCampaignsTable.teamId, req.teamId ?? -1));
   }
 
+  return conditions;
+}
+
+// No date horizon: an unresolved appointment must not vanish after 24 hours
+// or when the calendar navigates to a different week. Same authorization as list.
+router.get('/appointments/attention-count', async (req, res): Promise<void> => {
+  const parsed = ListQuery.pick({scope:true,campaignId:true}).safeParse(req.query);
+  if (!parsed.success) { res.status(400).json({error:parsed.error.message}); return; }
+  const conditions = await appointmentConditions(req, {...parsed.data,status:'scheduled'});
+  const rows = await db.select({scheduledAt:appointmentsTable.scheduledAt,durationMinutes:appointmentsTable.durationMinutes,status:appointmentsTable.status,closerUserId:appointmentsTable.closerUserId})
+    .from(appointmentsTable).leftJoin(homeVisitsTable,eq(appointmentsTable.homeVisitId,homeVisitsTable.id))
+    .leftJoin(blitzCampaignsTable,eq(homeVisitsTable.blitzCampaignId,blitzCampaignsTable.id)).where(and(...conditions));
+  res.setHeader('Cache-Control','private, no-store');
+  res.json(appointmentAttentionCounts(rows));
+});
+
+router.get("/appointments", async (req, res): Promise<void> => {
+  const parsed = ListQuery.safeParse(req.query);
+  if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
+  const conditions = await appointmentConditions(req, parsed.data);
   const rows = await db
     .select({
       id: appointmentsTable.id,
@@ -233,7 +249,8 @@ router.get("/appointments", async (req, res): Promise<void> => {
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(appointmentsTable.scheduledAt));
 
-  res.json(rows);
+  const now = Date.now();
+  res.json(rows.map(row => ({...row,attention:appointmentAttention(row,now)})));
 });
 
 // S68: lightweight unassigned count for the persistent manager flag. A
@@ -603,7 +620,7 @@ router.get("/appointments/:id", async (req, res): Promise<void> => {
     }
   }
 
-  res.json(appt);
+  res.json({...appt,attention:appointmentAttention(appt)});
 });
 
 // --- Return Visit Brief ------------------------------------------------------
@@ -746,7 +763,7 @@ router.get("/appointments/:id/brief", async (req, res): Promise<void> => {
     appointment,
     home,
     neighborhood: neighborhood ?? null,
-    visits: visitRows,
+    visits: visitRows.map(visit => visitForReview(visit, req.userId!)),
     productInterests,
     appointments: appointmentRows,
     tasks,

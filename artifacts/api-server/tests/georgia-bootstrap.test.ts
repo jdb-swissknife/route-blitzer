@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { withFictionalRoofProof } from './fictional-roof-proof';
 
 test('approved initial-owner, setup-only maintenance, four-role roster and late campaign enrollment', async () => {
   const url = new URL(process.env.DATABASE_URL!);
@@ -10,6 +11,7 @@ test('approved initial-owner, setup-only maintenance, four-role roster and late 
   assert.match(url.searchParams.get('host')!, /^\/tmp\/pulsia-ga-/);
   process.env.PULSIA_GEORGIA_PILOT='true';
   process.env.PULSIA_PILOT_UPLOAD_DIR=url.searchParams.get('host')!+'/bootstrap-audio-fixture';
+  process.env.PULSIA_PARCEL_PREFILL='true';
   process.env.PULSIA_PILOT_ORIGIN='https://pulsia-georgia.trustmvs.com';
   const pause=process.env.PULSIA_PILOT_WRITE_PAUSE_FILE!;
   const windowFile=path.join(path.dirname(pause),'SETUP-WINDOW.json');
@@ -23,6 +25,7 @@ test('approved initial-owner, setup-only maintenance, four-role roster and late 
   const password='Disposable-role-test-only-2026!';
   const approval='a'.repeat(64);
   async function request(p:string,method='GET',cookie='',body?:unknown) {
+    if(p==='/visits' && method==='POST')body=await withFictionalRoofProof(base,cookie,body);
     const r=await fetch(base+'/api'+p,{method,headers:{'content-type':'application/json',cookie},...(body===undefined?{}:{body:JSON.stringify(body)})});
     return {status:r.status,body:await r.json().catch(()=>null),cookie:r.headers.get('set-cookie')?.split(';')[0]??''};
   }
@@ -69,6 +72,28 @@ test('approved initial-owner, setup-only maintenance, four-role roster and late 
     await pool.query(revisionSql);
     check('live additive revision SQL preserves accounts invitations campaign and enrollment',JSON.stringify(preserved)===JSON.stringify(await Promise.all(stableTables.map(async t=>(await pool.query(`SELECT json_agg(t ORDER BY id) AS rows FROM ${t} t`)).rows[0].rows))));
     check('live additive revision SQL enables HVAC exactly once',Number((await pool.query("SELECT count(*) FROM blitz_campaign_products cp JOIN products p ON p.id=cp.product_id WHERE cp.blitz_campaign_id=$1 AND p.code='hvac' AND cp.role='offer_only' AND cp.weight=0",[campaignId])).rows[0].count)===1);
+    // Owner-approved extension and expired Ilia reconciliation, disposable only.
+    const expiredIlia=await request('/manager/invites','POST',john.cookie,{firstName:'Ilia',lastName:'Kvasha',role:'rep',deliveryMode:'private_forward'});
+    check('extension fixture invite uses normal manager API',expiredIlia.status===200);
+    await pool.query("UPDATE invites SET expires_at=now()-interval '1 day' WHERE id=$1",[expiredIlia.body.inviteId]);
+    const launchTables=stableTables.filter(t=>!['invites','blitz_campaigns'].includes(t));
+    const launchBefore=await Promise.all(launchTables.map(async t=>(await pool.query(`SELECT json_agg(t ORDER BY id) AS rows FROM ${t} t`)).rows[0].rows));
+    const originalCampaign=(await pool.query('SELECT row_to_json(c) AS row FROM blitz_campaigns c WHERE id=$1',[campaignId])).rows[0].row;
+    const launchToken='disposable-renewed-token-20261006';
+    const launchExpiry=new Date(Date.now()+7*86400000).toISOString();
+    const launchSql=fs.readFileSync(new URL('../../../scripts/pilot/extend-launch.sql',import.meta.url),'utf8').replaceAll('__INVITE_TOKEN__',launchToken).replaceAll('__SHORT_CODE__','ABCD23').replaceAll('__EXPIRES_AT__',launchExpiry);
+    await pool.query(launchSql);
+    const firstLaunchRows=(await pool.query('SELECT row_to_json(c) AS row FROM blitz_campaigns c WHERE id=$1',[campaignId])).rows[0].row;
+    await pool.query(launchSql);
+    check('launch extension repeat preserves exact campaign row',JSON.stringify(firstLaunchRows)===JSON.stringify((await pool.query('SELECT row_to_json(c) AS row FROM blitz_campaigns c WHERE id=$1',[campaignId])).rows[0].row));
+    const {end_date:oldEnd,updated_at:oldUpdated,...campaignFields}=originalCampaign;
+    const {end_date:newEnd,updated_at:newUpdated,...newCampaignFields}=firstLaunchRows;
+    check('only campaign end and modification timestamp change',newEnd==='2026-12-31'&&JSON.stringify(campaignFields)===JSON.stringify(newCampaignFields));
+    check('launch extension preserves users roles memberships and other progress',JSON.stringify(launchBefore)===JSON.stringify(await Promise.all(launchTables.map(async t=>(await pool.query(`SELECT json_agg(t ORDER BY id) AS rows FROM ${t} t`)).rows[0].rows))));
+    check('old expired invite is invalid and fresh lookup does not redeem',(await request(`/auth/invite/${expiredIlia.body.token}`)).status===404&&(await request(`/auth/invite/${launchToken}`)).status===200&&!((await pool.query('SELECT redeemed_at FROM invites WHERE id=$1',[expiredIlia.body.inviteId])).rows[0].redeemed_at));
+    setup.endDate='2026-12-31';
+    check('ordinary setup still works with extended dates',(await request('/field-capture/setup','POST',john.cookie,setup)).status===200);
+    await assert.rejects(()=>pool.query(launchSql.replaceAll(launchToken,'different-disposable-token')),/Unexpected or usable invitation/);await pool.query('ROLLBACK');checks.push('renewal refuses to rotate a usable invitation');
     const roster:any[]=[{name:'John Bird',...john}];
     check('unknown person rejected',(await request('/manager/invites','POST',john.cookie,{firstName:'Unknown',lastName:'Person',role:'rep',deliveryMode:'private_forward'})).status===403);
     check('Julian cannot be invited as manager',(await request('/manager/invites','POST',john.cookie,{firstName:'Julian',lastName:'Rodriguez',role:'manager',deliveryMode:'private_forward'})).status===403);

@@ -1,5 +1,10 @@
 import { Router, type IRouter, type Request } from "express";
 import { captureCampaign, confirmedGeorgiaDoor } from "../lib/field-capture";
+import { confirmParcelSelection, visitForReview, parcelForReview } from "../lib/parcel-confirmation";
+import { fieldPresenceStore } from '../lib/field-presence-store';
+import { fieldPropertyKey } from '../../../../lib/field-presence';
+import { parcelKey } from '../../../../lib/parcel-prefill';
+import type { SavedParcelPrefill } from "../../../../lib/parcel-prefill";
 import { and, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod/v4";
 import {
@@ -30,6 +35,7 @@ import { canAccessAppointment } from "../lib/appointment-access";
 import { createJobStageForAppointment, defaultStageScheduledAt } from "./job-stages";
 import { ensureDealForClosedWon } from "../lib/deal-attribution";
 import { matchesVisitRetry, visitRequestFingerprint, VISIT_RETRY_CONFLICT } from "../lib/visit-retry";
+import { normalizeVisitEmail } from '../../../../lib/visit-email';
 
 const router: IRouter = Router();
 
@@ -141,6 +147,7 @@ router.get("/visits", async (req, res): Promise<void> => {
       repUserId: homeVisitsTable.repUserId,
       streetAddress: homeVisitsTable.streetAddress,
       visitedAt: homeVisitsTable.visitedAt,
+      noAdvertisingMail: homeVisitsTable.noAdvertisingMail,
       outcome: homeVisitsTable.outcome,
       contactName: homeVisitsTable.contactName,
       contactPhone: homeVisitsTable.contactPhone,
@@ -244,13 +251,18 @@ router.get("/visits/:id", async (req, res): Promise<void> => {
     .where(eq(homeVisitProductsTable.homeVisitId, id))
     .orderBy(productsTable.code);
 
-  res.json({ ...visit, notes, media, productInterests });
+  res.json({ ...visitForReview(visit, req.userId!), notes, media, productInterests });
 });
 
 const VisitRevisionSchema = z.object({
   outcome: z.enum(["not_home", "callback", "book", "not_interested"]).optional(),
   contactName: z.string().trim().max(200).nullable().optional(),
   contactPhone: z.string().trim().max(40).nullable().optional(),
+  contactEmail: z.string().nullable().optional().transform((value, ctx) => {
+    if (value === undefined) return undefined;
+    try { return normalizeVisitEmail(value); }
+    catch { ctx.addIssue({ code: 'custom', message: 'Enter a valid homeowner email address, or leave it blank.' }); return z.NEVER; }
+  }),
   productContext: z.string().trim().max(80).nullable().optional(),
   solarDisposition: z.string().trim().max(80).nullable().optional(),
   doorContactObservation: z.string().trim().max(80).nullable().optional(),
@@ -322,8 +334,9 @@ router.patch("/visits/:id", async (req, res): Promise<void> => {
 
   const fieldMap: Record<string, unknown> = {
     outcome: data.outcome,
-    contactName: data.contactName,
+    contactName: (visit.parcelPrefill as SavedParcelPrefill | null)?.ownerContact ? undefined : data.contactName,
     contactPhone: data.contactPhone,
+    contactEmail: data.contactEmail,
     productContext: data.productContext,
     solarDisposition: data.solarDisposition,
     doorContactObservation: data.doorContactObservation,
@@ -343,6 +356,16 @@ router.patch("/visits/:id", async (req, res): Promise<void> => {
   const updates: Record<string, unknown> = { updatedAt: new Date() };
   const previousValues: Record<string, unknown> = {};
   const changedFields: Record<string, unknown> = {};
+  const restricted = visit.parcelPrefill as SavedParcelPrefill | null;
+  if (restricted?.ownerContact && data.contactName !== undefined && data.contactName !== restricted.ownerContact.visitContactName) {
+    if (!parcelForReview(restricted, req.userId!)) { res.status(403).json({ error: 'Parcel pilot access is not enabled' }); return; }
+    previousValues.parcelOwnerContactNameEdited = restricted.ownerContact.nameEdited;
+    changedFields.parcelOwnerContactNameEdited = true;
+    updates.parcelPrefill = { ...restricted, ownerContact: { ...restricted.ownerContact, visitContactName: data.contactName,
+      nameEdited: true, restrictions: { noAdvertisingMail: true } }, restrictions: { noAdvertisingMail: true } };
+    updates.contactName = null;
+    updates.noAdvertisingMail = true;
+  }
   for (const [field, requestedValue] of Object.entries(fieldMap)) {
     if (requestedValue === undefined) continue;
     const previousValue = (visit as Record<string, unknown>)[field];
@@ -399,7 +422,7 @@ router.patch("/visits/:id", async (req, res): Promise<void> => {
     return nextVisit;
   });
 
-  res.json({ visit: updated, revised: true, changedFields: Object.keys(changedFields) });
+  res.json({ visit: visitForReview(updated, req.userId!), revised: true, changedFields: Object.keys(changedFields) });
 });
 
 // Log a door knock and update home/task state
@@ -412,6 +435,9 @@ router.post("/visits", async (req, res): Promise<void> => {
     return;
   }
   const retryKey = clientRequestId?.data ?? null;
+  let contactEmail: string | null;
+  try { contactEmail = normalizeVisitEmail(req.body.contactEmail); }
+  catch { res.status(400).json({ error: 'Enter a valid homeowner email address, or leave it blank.' }); return; }
   const requestedAppointmentId = req.body.appointmentId == null ? null : Number(req.body.appointmentId);
   if (requestedAppointmentId !== null && (!Number.isInteger(requestedAppointmentId) || requestedAppointmentId <= 0)) {
     res.status(400).json({ error: "appointmentId must be a positive integer" });
@@ -534,6 +560,16 @@ router.post("/visits", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Confirm the Georgia door pin and complete address before saving" });
     return;
   }
+  let parcelPrefill: SavedParcelPrefill | null = null;
+  try {
+    if (req.body.parcelSelection != null && (!captureDoor || isReturnVisit)) throw new Error("Parcel pre-fill requires an authorized Georgia door visit");
+    parcelPrefill = confirmParcelSelection(req.body.parcelSelection, {
+      userId: req.userId!, teamId: req.teamId!, campaignId: requestedCampaignId!,
+      point: { lat: req.body.latitude, lon: req.body.longitude },
+    }, String(req.body.streetAddress ?? ""), req.body.contactName, !!captureDoor && !isReturnVisit);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "Invalid parcel confirmation" }); return;
+  }
   if (!isReturnVisit && !captureDoor) {
     const access = await ensureNeighborhoodAccess(neighborhoodId, req.userId, req.userRole);
     if (!access.allowed) {
@@ -631,6 +667,10 @@ router.post("/visits", async (req, res): Promise<void> => {
     res.status(400).json({ error: "A street address is required to log this visit" });
     return;
   }
+  // Units remain separate doors. Namespace literal parcel IDs with county and
+  // provider so equal PINs never collapse across counties or source layers.
+  const parcelIdentity = parcelPrefill ? JSON.stringify([parcelPrefill.countyId, parcelPrefill.source, parcelPrefill.parcelId,
+    streetAddress.match(/(?:\b(?:APT|UNIT|SUITE)\s*|#\s*)([A-Z0-9-]+)/i)?.[1]?.toUpperCase() ?? ""]) : null;
 
   const requestFingerprint = retryKey ? visitRequestFingerprint({ ...req.body, productInterests }, {
     workspaceId: req.workspaceId, teamId: req.teamId, campaignId: attributedCampaignId, neighborhoodId,
@@ -646,7 +686,8 @@ router.post("/visits", async (req, res): Promise<void> => {
         res.status(409).json({ error: VISIT_RETRY_CONFLICT, code: "VISIT_RETRY_CONFLICT" });
         return;
       }
-      res.status(200).json({ ...saved, idempotent: true });
+      if(captureDoor && parcelPrefill)fieldPresenceStore.saved(req.teamId!,requestedCampaignId!,req.userId!,fieldPropertyKey(parcelPrefill));
+      res.status(200).json({ ...visitForReview(saved, req.userId!), idempotent: true });
       return;
     }
   }
@@ -689,6 +730,7 @@ router.post("/visits", async (req, res): Promise<void> => {
       }
     }
     // Serialize creation by confirmed address, including across devices.
+    if (parcelIdentity) await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${neighborhoodId}:parcel:${parcelIdentity}`}, 0))`);
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${neighborhoodId}:${workflow.normalizedAddress}`}, 0))`);
     const [existingHome] = await tx
       .select()
@@ -700,7 +742,7 @@ router.post("/visits", async (req, res): Promise<void> => {
             ? eq(homesTable.id, returnAppointment.homeId)
             : and(
                 eq(homesTable.neighborhoodId, neighborhoodId),
-                eq(homesTable.normalizedAddress, workflow.normalizedAddress),
+                parcelIdentity ? or(eq(homesTable.parcelIdentity, parcelIdentity), and(isNull(homesTable.parcelIdentity), eq(homesTable.normalizedAddress, workflow.normalizedAddress))) : eq(homesTable.normalizedAddress, workflow.normalizedAddress),
               ),
       )
       .limit(1);
@@ -735,6 +777,7 @@ router.post("/visits", async (req, res): Promise<void> => {
     const homeValues = {
       neighborhoodId,
       blitzCampaignId: attributedCampaignId ?? existingHome?.blitzCampaignId ?? null,
+      parcelIdentity: parcelIdentity ?? existingHome?.parcelIdentity ?? null,
       displayAddress: selectedHome?.displayAddress ?? (isReturnVisit ? existingHome?.displayAddress ?? streetAddress : streetAddress),
       normalizedAddress: selectedHome?.normalizedAddress ?? (isReturnVisit ? existingHome?.normalizedAddress ?? workflow.normalizedAddress : workflow.normalizedAddress),
       latitude: finalLat,
@@ -742,7 +785,7 @@ router.post("/visits", async (req, res): Promise<void> => {
       parcelId: selectedHome?.parcelId ?? (parcelMatch ? parcelMatch.parcelId : existingHome?.parcelId ?? null),
       parcelBoundary: selectedHome?.parcelBoundary ?? existingHome?.parcelBoundary ?? null,
       ownerName: parcelMatch ? parcelMatch.ownerName : existingHome?.ownerName ?? null,
-      contactName: req.body.contactName ?? null,
+      contactName: parcelPrefill?.ownerContact ? null : req.body.contactName ?? null,
       contactPhone: req.body.contactPhone ?? null,
       currentStatus: workflow.currentStatus,
       currentStatusUpdatedAt: visitedAt,
@@ -792,12 +835,15 @@ router.post("/visits", async (req, res): Promise<void> => {
         clientRequestId: retryKey,
         requestFingerprint,
         repUserId: req.userId ?? null,
+        parcelPrefill,
+        noAdvertisingMail: parcelPrefill !== null,
         repName: repName,
         streetAddress,
         visitedAt,
         outcome: req.body.outcome as string,
-        contactName: req.body.contactName ?? null,
+        contactName: parcelPrefill?.ownerContact ? null : req.body.contactName ?? null,
         contactPhone: req.body.contactPhone ?? null,
+        contactEmail,
         hvacAge: req.body.hvacAge ?? null,
         hvacBrand: req.body.hvacBrand ?? null,
         hvacCondition: req.body.hvacCondition ?? null,
@@ -1027,7 +1073,8 @@ router.post("/visits", async (req, res): Promise<void> => {
     });
   }
 
-  res.status(idempotent ? 200 : 201).json({ ...result, idempotent });
+  if(captureDoor && parcelPrefill)fieldPresenceStore.saved(req.teamId!,requestedCampaignId!,req.userId!,fieldPropertyKey(parcelPrefill));
+  res.status(idempotent ? 200 : 201).json({ ...visitForReview(result, req.userId!), idempotent });
 });
 
 // Update visit
@@ -1036,7 +1083,7 @@ router.put("/visits/:id", async (req, res): Promise<void> => {
 
   // Load visit to check ownership before updating
   const [existing] = await db
-    .select({ repUserId: homeVisitsTable.repUserId })
+    .select()
     .from(homeVisitsTable)
     .where(eq(homeVisitsTable.id, id))
     .limit(1);
@@ -1046,6 +1093,7 @@ router.put("/visits/:id", async (req, res): Promise<void> => {
     return;
   }
 
+  if (!(await canAccessVisit(req, id))) { res.status(404).json({ error: 'Visit not found' }); return; }
   // A closer may read the source visit for handoff context, but only the
   // creating actor or a manager can edit that historical interaction.
   if (!canSeeAllReps(req.userRole) && existing.repUserId !== req.userId) {
@@ -1072,6 +1120,16 @@ router.put("/visits/:id", async (req, res): Promise<void> => {
   for (const f of fields) {
     if (req.body[f] !== undefined) updateData[f] = req.body[f];
   }
+  const source = existing.parcelPrefill as SavedParcelPrefill | null;
+  if (source?.ownerContact && req.body.contactName !== undefined) {
+    if (!parcelForReview(source, req.userId!)) { res.status(403).json({ error: 'Parcel pilot access is not enabled' }); return; }
+    const name = z.string().trim().max(200).nullable().safeParse(req.body.contactName);
+    if (!name.success) { res.status(400).json({ error: 'Invalid contact name' }); return; }
+    updateData.contactName = null;
+    updateData.noAdvertisingMail = true;
+    updateData.parcelPrefill = { ...source, ownerContact: { ...source.ownerContact, visitContactName: name.data,
+      nameEdited: true, restrictions: { noAdvertisingMail: true } }, restrictions: { noAdvertisingMail: true } };
+  }
   if (req.body.nextActionDate !== undefined) {
     updateData.nextActionDate = req.body.nextActionDate ? new Date(req.body.nextActionDate) : null;
   }
@@ -1095,7 +1153,7 @@ router.put("/visits/:id", async (req, res): Promise<void> => {
     return row;
   });
 
-  res.json(updated);
+  res.json(visitForReview(updated, req.userId!));
 });
 
 // Delete visit -- re-derives home state, cancels orphaned tasks, recomputes condition score

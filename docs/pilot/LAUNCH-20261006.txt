@@ -1,0 +1,32 @@
+GEORGIA CONTROLLED LAUNCH — OWNER AUTHORIZATION, OCTOBER 6, 2026
+
+Owner direction in this CLI:
+  "proceed with your recommendations, end date end of 2026. Im not sure if i haverecovery key"
+
+Campaign continuation ends December 31, 2026, Georgia local date, inclusive.
+Initial controlled launch participants: John Bird and Ilia Kvasha.
+John remains manager/leader; Ilia remains rep setter/closer without manager access.
+Do not require Erica and Julian to be present for this first controlled launch;
+future participation still requires personal acceptance and explicit enrollment.
+
+Authorized preparation:
+  Extend existing campaign without changing its start/history/products/targets.
+  Reconcile Ilia's expired, unredeemed invitation; invalidate the old token,
+  preserve its identity/team/role and issue a private replacement for forwarding.
+  Open bounded account/setup access, retaining normal capture WRITE-PAUSED.
+  Fix setup UI to display the actual saved end date.
+  Verify existing recovery key and provide root-private file handoff instructions.
+
+Not claimed or waived:
+  Ilia must choose his own password; never accept or impersonate him.
+  John must securely obtain/store the recovery key and explicitly acknowledge it.
+  Phone GPS/manual correction, save/reload, consented recording/playback and
+  appointment/closer handoff must be tested using the real participant's phone.
+  Normal activation follows actual evidence; no automatic unpause or user reset.
+
+Recording with consent remains ON. Transcription, provider egress, customer
+messages, camera and payments remain OFF. Regrid remains a separate reference app.
+No changes to unrelated services, HRN onboarding, production/UAT or shared backups.
+Backups retain the existing approved encrypted 14-day rolling local policy;
+no new destructive Drive pruning is authorized. Field retention remains 30 days
+following the revised end unless the owner later authorizes migration/extension.

@@ -1,4 +1,4 @@
-import { pgTable, text, serial, timestamp, integer, boolean, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, integer, boolean, index, uniqueIndex, jsonb, check } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -23,11 +23,16 @@ export const homeVisitsTable = pgTable("home_visits", {
   /** Optional appointment being completed; the original booking remains a separate row. */
   appointmentId: integer("appointment_id"),
   streetAddress: text("street_address"),
+  /** County owners are provenance, never a resident/contact identity. */
+  parcelPrefill: jsonb("parcel_prefill"),
+  noAdvertisingMail: boolean("no_advertising_mail").notNull().default(false),
   visitedAt: timestamp("visited_at", { withTimezone: true }).notNull().defaultNow(),
   /** not_home | callback | book | not_interested */
   outcome: text("outcome").notNull().default("not_home"),
   contactName: text("contact_name"),
   contactPhone: text("contact_phone"),
+  /** Optional homeowner-provided email; not a campaign interest or marketing consent. */
+  contactEmail: text("contact_email"),
   // Door-confirmed details
   hvacAge: text("hvac_age"),
   hvacBrand: text("hvac_brand"),
@@ -55,6 +60,7 @@ export const homeVisitsTable = pgTable("home_visits", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
   index("home_visits_blitz_campaign_idx").on(t.blitzCampaignId, t.visitedAt),
+  check("home_visits_parcel_no_mail", sql`${t.parcelPrefill} IS NULL OR (${t.noAdvertisingMail} = true AND ${t.parcelPrefill}->'restrictions'->>'noAdvertisingMail' = 'true') IS TRUE`),
   uniqueIndex("home_visits_client_request_uq").on(t.clientRequestId).where(sql`${t.clientRequestId} IS NOT NULL`),
 ]);
 

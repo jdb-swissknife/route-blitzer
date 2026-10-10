@@ -8,6 +8,7 @@ import { processMediaTranscription } from "../lib/speko-transcription";
 import { canAccessVisit } from "../lib/visit-access";
 import { decodeBase64Payload } from "../lib/media-payload";
 import { savePilotAudio, pilotUploadDirectory } from "../lib/pilot-audio";
+import { fieldNoteVisit } from '../lib/field-note-access';
 
 const router: IRouter = Router();
 
@@ -124,11 +125,12 @@ router.get("/media/file/:filename", async (req, res): Promise<void> => {
   }
 
   const [media] = await db
-    .select({ homeVisitId: mediaTable.homeVisitId, mimeType: mediaTable.mimeType })
+    .select({ homeVisitId: mediaTable.homeVisitId, mimeType: mediaTable.mimeType, transcriptionMetadata:mediaTable.transcriptionMetadata })
     .from(mediaTable)
     .where(eq(mediaTable.url, `/api/media/file/${filename}`))
     .limit(1);
-  if (!media || !(await canAccessVisit(req, media.homeVisitId))) {
+  const memo=(media?.transcriptionMetadata as Record<string,unknown>|null)?.recordingPurpose==='rep_memo';
+  if (!media || !(memo?await fieldNoteVisit(req,media.homeVisitId):await canAccessVisit(req, media.homeVisitId))) {
     res.status(404).json({ error: "File not found" });
     return;
   }

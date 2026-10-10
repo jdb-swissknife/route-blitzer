@@ -16,6 +16,21 @@ test('canonical equality distinguishes false, zero, explicit visit time, and whi
 test('canonical retry equality includes authorized campaign/team/workspace scope', () => {
   for (const field of ['workspaceId','teamId','campaignId','neighborhoodId']) assert.notEqual(hash({}),visitRequestFingerprint({}, {...scope,[field]:99}));
 });
+test('canonical retry intent covers optional email and confirmed parcel/location fields', () => {
+  assert.equal(hash({}), hash({contactEmail:null}));
+  assert.equal(hash({}), hash({contactEmail:'   '}));
+  assert.equal(hash({contactEmail:' Test+Door@example.com '}),hash({contactEmail:'Test+Door@example.com'}));
+  assert.notEqual(hash({}),hash({contactEmail:'Test+Door@example.com'}));
+  assert.notEqual(hash({contactEmail:'Test+Door@example.com'}),hash({contactEmail:'Other@example.com'}));
+  assert.throws(()=>hash({contactEmail:'invalid'}));
+  const selection={confirmed:true,ownerDisplay:'Fixture Owner',ownerGreeting:''};
+  assert.equal(hash({parcelSelection:selection}),hash({parcelSelection:{ownerGreeting:'',ownerDisplay:'Fixture Owner',confirmed:true}}));
+  assert.notEqual(hash({}),hash({parcelSelection:selection}));
+  assert.notEqual(hash({parcelSelection:selection}),hash({parcelSelection:{...selection,ownerGreeting:'Fixture'}}));
+  assert.notEqual(hash({locationConfirmed:true,stateCode:'GA'}),hash({locationConfirmed:false,stateCode:'GA'}));
+  assert.notEqual(hash({stateCode:'GA'}),hash({stateCode:'MN'}));
+});
+
 test('replay authorization cannot match another account or historical fingerprint', () => {
   const fingerprint=hash({});
   assert.equal(matchesVisitRetry({repUserId:1,requestFingerprint:fingerprint},1,fingerprint),true);

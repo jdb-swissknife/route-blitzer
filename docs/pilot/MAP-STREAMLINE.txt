@@ -1,0 +1,21 @@
+Georgia pilot — remove redundant map door-confirm button
+
+Scope: only the dedicated Georgia pilot frontend, not broader Pulsia deployments.
+Remove 'Confirm this door pin · enter address'. Roof taps already open the visit
+form directly. Keep Log This Door for GPS with no selection and for reopening
+an existing selected door without replacing its coordinates or requesting GPS.
+Update the instructions and label the new-door sheet 'Log Visit'.
+
+No backend, schema, environment, membership, accounts or business-record changes.
+No additional auto-selection, auto-save, contact inference or parcel confirmation.
+Fulton, Chatham and Liberty gates stay intact. Parcel-address confirmation,
+ambiguous-candidate choice, numberless-property house-number check, explicitly
+confirmed actual-person name fill, recording consent and noAdvertisingMail=true
+remain required where applicable. Manual entry and booked-door protections stay.
+
+Built mobile UI tests cover removal with manual/GPS/map selection, reopen without
+GPS, saved coordinates, missing/incomplete-address rejection, GPS-denied/broad/
+non-Georgia fallbacks, recording consent, and all three county parcel/name flows.
+Public verification must hash the exact served assets and check the new map
+instructions are present while the removed button label is absent in the bundle.
+Physical rep acceptance and full-launch legal clearance remain open.

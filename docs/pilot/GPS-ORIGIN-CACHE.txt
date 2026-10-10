@@ -1,0 +1,46 @@
+Georgia Field GPS/origin repair
+
+Field report: iPhone permission prompt named pulsia-georgia.trustmvs.com while
+address bar reportedly showed a.trustmvs.com. Reported accuracy11m and24m.
+Observed live baseline: a had no explicit DNS record, inherited another tunnel's
+wildcard and returned404. Canonical app already had frame-ancestors 'none',
+X-Frame-Options DENY and Permissions-Policy geolocation=(self). No current
+cross-origin iframe was verified; do not claim that hypothesized cause as fact.
+
+Origin fix: explicit proxied a DNS -> existing dedicated Georgia tunnel. Add ONLY
+one alias ingress rule -> loopback redirect service127.0.0.1:18440. It serves
+empty302 responses to canonical HTTPS, preserving path/query; no app, cookies,
+frames, logging of invitation URLs, geolocation or microphone on the alias.
+Existing canonical route, wildcard DNS, pilot environment and accounts unchanged.
+Root/client guard also redirects alias top-level launches and prevents known
+Georgia app frames from mounting App or requesting permissions. Existing server
+frame/permissions restrictions remain intact. Alias302 does not promise transfer
+of origin-scoped permissions/storage; Safari may need one canonical-site Allow.
+
+GPS fix: shared120s origin/tab-local cache keeps original timestamp and accuracy.
+No location API on map load, roof opening or selected-door reopening. Remove old
+neighborhood-map mount watch. Locate Me and explicit GPS-log gestures use a
+coalesced bounded request and cache, respecting known permission denial. Expired,
+invalid and future cache fixes do not win. No silent stale-position fallback on
+failure. Cache cleared on login/logout/invite redemption. Denial does not clear a
+selected roof or an unsaved visit draft. Map camera has separately scoped short
+session cache (user/campaign/neighborhood); never treated as a location or door.
+
+Accuracy remains honestly displayed. Ring converts reported meters to MapLibre
+zoom-scaled pixels. Accuracy>20m does not auto-select/open a guessed door. Cached
+GPS never chooses the next house; tap its actual roof, retain county routing,
+30m bounded parcel tap/confirmation, actual-person safeguards and editable contact.
+The Log This Door action can reopen an already deliberately chosen door without
+GPS. No continuous watch in Georgia map; a cached center is not live tracking.
+
+Acceptance: pure GPS/cache/expiry/dedup/denial/origin/camera tests; actual compiled
+API and built UI with disposable PostgreSQL on Chromium and WebKit, synthetic11m
+and24m fixes explicitly labeled. Verify gesture-only calls, repeated-tap cache,
+reload/back camera, selected-door and draft preservation after denial,24m ring,
+roof opening with no extra location request, expiry and zero unsolicited saves.
+Fresh parcel and scheduling UI regressions. Exact deployed frontend hashes,
+backend identical to scheduling release, real public canonical/alias mobile UI,
+no GPS requests on load, unchanged business/cache table digests and environment.
+Physical iPhone Safari OS permission persistence still requires rep acceptance;
+WebKit/Linux is not physical iPhone proof. No production visit/outcome edits or
+customer notifications. Full-launch legal/person/owner-data gates remain unchanged.

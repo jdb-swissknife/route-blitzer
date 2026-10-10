@@ -4,6 +4,22 @@
 
 @custom-variant dark (&:is(.dark *));
 
+.field-presence-pulse {
+  position: absolute;
+  inset: -7px;
+  border: 2px solid #dc2626;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: field-door-pulse 1.8s ease-out infinite;
+}
+@keyframes field-door-pulse {
+  0% { transform: scale(0.85); opacity: 0.85; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .field-presence-pulse { animation: none; opacity: 0.8; }
+}
+
 @theme inline {
   --color-background: hsl(var(--background));
   --color-foreground: hsl(var(--foreground));

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { normalizeVisitEmail } from "../../../../lib/visit-email";
 
 /** Immutable submitted intent, not mutable home/appointment state. Keep this list
  * in sync with POST /visits writes. Omitted server-generated visitedAt is a
@@ -13,11 +14,23 @@ export function visitRequestFingerprint(body: Record<string, unknown>, scope: {
     "solarPitchStatus", "homeownerStatus", "hoaStatus", "financingReadiness",
     "shadeConcern", "propertyType", "notes",
   ];
-  const intent: Record<string, unknown> = { version: 1, scope: {
+  const intent: Record<string, unknown> = { version: 2, scope: {
     workspaceId: scope.workspaceId ?? null, teamId: scope.teamId ?? null,
     campaignId: scope.campaignId, neighborhoodId: scope.neighborhoodId,
   } };
   for (const field of nullable) intent[field] = body[field] ?? null;
+  // New Georgia fields must not silently replay a materially different visit.
+  intent.contactEmail = normalizeVisitEmail(body.contactEmail);
+  intent.locationConfirmed = body.locationConfirmed ?? null;
+  intent.stateCode = body.stateCode ?? null;
+  const canonical = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(canonical);
+    if (value && typeof value === "object") return Object.fromEntries(
+      Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [k, canonical(v)]),
+    );
+    return value;
+  };
+  intent.parcelSelection = canonical(body.parcelSelection ?? null);
   intent.heareEligible = body.heareEligible ?? "unknown";
   // Preserve user text except the trim performed by the write path.
   intent.streetAddress = String(body.streetAddress ?? "").trim();

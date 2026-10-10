@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import { visitForReview } from '../lib/parcel-confirmation';
 import { captureCampaign } from "../lib/field-capture";
 import { and, desc, eq, exists, isNull, or, sql, type SQL } from "drizzle-orm";
 import {
@@ -42,44 +43,7 @@ const STATUS_ORDER: Record<string, number> = {
  * assigned homes; Exclusive Zones permits only homes in the rep's owned active
  * campaign zones. The no-campaign branch preserves legacy behavior.
  */
-function repZoneVisibility(userId: number, campaignId: number | undefined, mode: "shared_pool" | "exclusive_zones"): SQL {
-  const owned = campaignId === undefined
-    ? sql`EXISTS (
-        SELECT 1 FROM zone_homes zh_owned
-        JOIN zones z_owned ON z_owned.id = zh_owned.zone_id
-        WHERE zh_owned.home_id = ${homesTable.id}
-          AND zh_owned.revoked_at IS NULL
-          AND z_owned.status = 'active'
-          AND z_owned.owner_rep_user_id = ${userId}
-      )`
-    : sql`EXISTS (
-        SELECT 1 FROM zone_homes zh_owned
-        JOIN zones z_owned ON z_owned.id = zh_owned.zone_id
-        WHERE zh_owned.home_id = ${homesTable.id}
-          AND zh_owned.blitz_campaign_id = ${campaignId}
-          AND zh_owned.revoked_at IS NULL
-          AND z_owned.status = 'active'
-          AND z_owned.owner_rep_user_id = ${userId}
-      )`;
-  if (mode === "exclusive_zones") return owned;
-  const sliced = campaignId === undefined
-    ? sql`EXISTS (
-        SELECT 1 FROM zone_homes zh_slicing
-        JOIN zones z_slicing ON z_slicing.id = zh_slicing.zone_id
-        WHERE zh_slicing.home_id = ${homesTable.id}
-          AND zh_slicing.revoked_at IS NULL
-          AND z_slicing.status = 'active'
-      )`
-    : sql`EXISTS (
-        SELECT 1 FROM zone_homes zh_slicing
-        JOIN zones z_slicing ON z_slicing.id = zh_slicing.zone_id
-        WHERE zh_slicing.home_id = ${homesTable.id}
-          AND zh_slicing.blitz_campaign_id = ${campaignId}
-          AND zh_slicing.revoked_at IS NULL
-          AND z_slicing.status = 'active'
-      )`;
-  return sql`(NOT ${sliced} OR ${owned})`;
-}
+import { repZoneVisibility } from '../lib/home-visibility';
 
 router.get("/homes", async (req, res): Promise<void> => {
   const neighborhoodId = req.query.neighborhoodId
@@ -203,6 +167,7 @@ router.get("/homes", async (req, res): Promise<void> => {
       latitude: homesTable.latitude,
       longitude: homesTable.longitude,
       parcelId: homesTable.parcelId,
+      parcelIdentity: homesTable.parcelIdentity,
       parcelBoundary: homesTable.parcelBoundary,
       buildingBoundary: homesTable.buildingBoundary,
       buildingSourceLabel: homesTable.buildingSourceLabel,
@@ -343,6 +308,7 @@ router.get("/homes/:id", async (req, res): Promise<void> => {
       latitude: homesTable.latitude,
       longitude: homesTable.longitude,
       parcelId: homesTable.parcelId,
+      parcelIdentity: homesTable.parcelIdentity,
       parcelBoundary: homesTable.parcelBoundary,
       buildingBoundary: homesTable.buildingBoundary,
       buildingSourceLabel: homesTable.buildingSourceLabel,
@@ -472,7 +438,7 @@ router.get("/homes/:id", async (req, res): Promise<void> => {
       .orderBy(desc(homeVisitsTable.visitedAt)),
   ]);
 
-  res.json({ ...home, tasks, visits });
+  res.json({ ...home, tasks, visits: visits.map(visit => visitForReview(visit, req.userId!)) });
 });
 
 export default router;

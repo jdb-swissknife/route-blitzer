@@ -1,0 +1,40 @@
+Georgia scheduling attention — deterministic in-app alerts
+
+Observed baseline: appointment1 remained scheduled for2026-10-07T18:54:00Z
+(October7,2:54PM America/New_York), assigned to user2, duration90m. Public API
+had no attention field. Existing calendar cards had no overdue rendering. Pilot
+blocks agent/suggestions routes and has no AGENT_API_KEY; there is no active
+calendar-check scheduler. Legacy calendar agent also ignores scheduled items
+older than24h. Do NOT enable that unscoped agent as a workaround.
+
+Repair: shared pure attention rules using absolute UTC instants and real
+appointment duration. Scheduled + start passed = Late; scheduled + end passed =
+Overdue — outcome not recorded; upcoming within2h = Starting soon. Overdue has
+NO age cutoff, week cutoff or arbitrary manager dismissal. A past time does not
+prove a no-show; no lifecycle/status mutation occurs from any read or timer.
+
+GET /appointments lists derived attention; authenticated appointment detail
+has the same field. GET /appointments/attention-count derives counts only from
+existing authorized scheduled rows. Exact list/mine/team/campaign/legacy scoping
+is shared; no foreign-team access. Unassigned remains independent; a single
+unassigned-overdue appointment counts once under needsAttention.
+
+Calendar shows unresolved appointments and two-hour reminders above the current
+week, with timeline/detail urgency markers. Navigation and Georgia map header
+show counts on phones too. Data refreshes while active every30s and on focus;
+create/update/cancel invalidate both calendar data and attention counters. Alert
+fetch failures are disclosed, not shown as a trustworthy zero. Human outcome,
+reschedule or cancellation clears the corresponding derived alert immediately.
+
+No migration, backfill, production appointment edit, account/roster/environment
+change, customer outreach, SMS/email/OS push or background-agent activation.
+These are in-app alerts while signed in, not delivery when the app is closed.
+Keep map streamline, three county gates, person/address/recording safeguards and
+noAdvertisingMail=true. Physical acceptance and full-launch legal gate stay open.
+
+Acceptance: pure threshold/older-than24h/DST/terminal/duration/dedup tests;
+fresh disposable real API/DB booking retry, setter/closer access, foreign denial,
+assignment, explicit outcome, reschedule history and exact ISO, cancellation;
+built mobile UI queue, phone nav/map badges, week independence, outcome-save,
+30s external update refresh and failure visibility; public read-only result for
+actual existing overdue appointment, independent DB readback and served hashes.

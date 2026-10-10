@@ -6,12 +6,14 @@ import { verifyVisitRetries } from './visit-retry-cases';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
+import { withFictionalRoofProof } from './fictional-roof-proof';
 
 test('Georgia pilot: real disposable persistence, invites, zero homes, retry, handoff and isolation', async () => {
   const testDb=new URL(process.env.DATABASE_URL ?? '');
   assert.equal(testDb.pathname,'/pulsia_ga_disposable');
   assert.match(testDb.searchParams.get('host') ?? '', /^\/tmp\/pulsia-ga-/);
   process.env.PULSIA_GEORGIA_PILOT='true';
+  process.env.PULSIA_PARCEL_PREFILL='true';
   process.env.PULSIA_PILOT_UPLOAD_DIR=testDb.searchParams.get('host')!+'/audio-fixture';
   process.env.PULSIA_PILOT_ORIGIN='https://pulsia-georgia.trustmvs.com';
   process.env.PULSIA_PILOT_WRITE_PAUSE_FILE=process.env.PULSIA_PILOT_WRITE_PAUSE_FILE || '/tmp/pulsia-ga-fixture-20260919/WRITE-PAUSED';
@@ -31,6 +33,7 @@ test('Georgia pilot: real disposable persistence, invites, zero homes, retry, ha
   let checks=0;
   const check=(v:unknown,m:string)=>{assert.ok(v,m);checks++;};
   async function request(path:string,method='GET',cookie='',body?:unknown,headers:Record<string,string>={}) {
+    if(path==='/visits' && method==='POST')body=await withFictionalRoofProof(base,cookie,body);
     const r=await fetch(base+'/api'+path,{method,headers:{'content-type':'application/json',cookie,...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});
     const b=await r.json().catch(()=>null);return {status:r.status,body:b,cookie:r.headers.get('set-cookie')?.split(';')[0] ?? '',headers:r.headers};
   }
@@ -55,7 +58,9 @@ test('Georgia pilot: real disposable persistence, invites, zero homes, retry, ha
     const repId=memberships.rows.find(m=>m.user_id!==managerId).user_id;
     // More than two managers are allowed through normal invite/redeem paths.
     for (let n=0;n<2;n++) { const i=await request('/manager/invites','POST',manager.cookie,{firstName:'FixtureManager',lastName:`${tag}-${n}`,email:`manager-${tag}-${n}@example.invalid`,role:'manager'}); check(i.status===200,'manager invite'); check((await request('/auth/redeem','POST','',{tokenOrCode:i.body.token,password})).status===200,'manager redemption'); }
-    const setup={name:`Fictional Georgia capture ${tag}`,startDate:new Date().toISOString().slice(0,10),endDate:new Date(Date.now()+14*86400000).toISOString().slice(0,10),teamMembershipIds:memberships.rows.map(m=>m.id),acknowledge:'Georgia GPS capture; no imported homes; team-shared pins'};
+    // Match campaign activity's Georgia calendar, not the UTC day after 8pm EDT.
+    const georgiaDay=(date: Date)=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
+    const setup={name:`Fictional Georgia capture ${tag}`,startDate:georgiaDay(new Date()),endDate:georgiaDay(new Date(Date.now()+14*86400000)),teamMembershipIds:memberships.rows.map(m=>m.id),acknowledge:'Georgia GPS capture; no imported homes; team-shared pins'};
     check((await request('/field-capture/setup','POST',rep.cookie,setup)).status===403,'rep cannot provision');
     const configured=await request('/field-capture/setup','POST',manager.cookie,setup); assert.equal(configured.status,201,JSON.stringify(configured.body)); checks++;
     const campaignId=configured.body.campaignId;
@@ -73,8 +78,33 @@ test('Georgia pilot: real disposable persistence, invites, zero homes, retry, ha
     check(capture.headers.get('permissions-policy')==='geolocation=(self), camera=(), microphone=(self), payment=()','least privilege location and microphone policy');
     const neighborhoodId=capture.body.neighborhood.id;
     const door={neighborhoodId,campaignId,streetAddress:'1 Fictional Fixture Lane, Atlanta, GA 30303',latitude:33.75,longitude:-84.39,locationConfirmed:true,stateCode:'GA',outcome:'not_home',productContext:'solar',propertyType:'detached_residential',notes:'Fictional first door, never a real customer',clientRequestId:randomUUID()};
+    check((await request('/visits','POST',rep.cookie,{...door,parcelSelection:null})).status===400,'raw GPS point cannot save without tapped parcel proof');
+    const diagnostic={campaignId,buildId:'fictional-build-id',buildVersion:'qa-only',buildTimestamp:new Date().toISOString(),attemptId:'qa-locate-1',reason:'open',phase:'fix',accuracy:24,timestamp:new Date().toISOString()};
+    check((await request('/field-capture/locate-diagnostics','POST',rep.cookie,diagnostic)).status===202,'scoped build/accuracy diagnostic accepted');
+    check((await request('/field-capture/locate-diagnostics','POST',foreign.cookie,diagnostic)).status===404,'foreign diagnostic campaign denied');
+    check((await request('/field-capture/locate-diagnostics','POST',rep.cookie,{...diagnostic,latitude:33.75})).status===400,'diagnostic rejects raw location data');
     for (const invalid of [{latitude:0,longitude:0},{latitude:null},{locationConfirmed:false},{stateCode:'OH'}]) check((await request('/visits','POST',rep.cookie,{...door,...invalid})).status===400,'invalid/unconfirmed location rejected');
+    const roofProof=await withFictionalRoofProof(base,rep.cookie,door) as any;
+    const atDoor={campaignId,lat:door.latitude,lng:door.longitude,confirmationToken:roofProof.parcelSelection.confirmationToken};
+    check((await request(`/field-capture/presence?campaignId=${campaignId}`)).status===401,'unauthenticated activity denied');
+    check((await request('/field-capture/presence','POST',foreign.cookie,atDoor)).status===404,'foreign activity campaign denied');
+    check((await request('/field-capture/presence','POST',rep.cookie,{...atDoor,notes:'private note'})).status===400,'activity rejects private draft fields');
+    check((await request('/field-capture/presence','POST',rep.cookie,{...atDoor,lat:44.97,lng:-93.26})).status===400,'Minnesota activity denied');
+    check((await request('/field-capture/presence','POST',rep.cookie,{...atDoor,confirmationToken:'invalid'})).status===400,'unsigned activity denied');
+    const activeDoor=await request('/field-capture/presence','POST',rep.cookie,atDoor);check(activeDoor.status===201,'signed tapped roof creates transient activity');
+    const lease={campaignId,id:activeDoor.body.presence.id};
+    const teamActivity=(await request(`/field-capture/presence?campaignId=${campaignId}`,'GET',teammate.cookie)).body.presence;
+    check(teamActivity.length===1&&teamActivity[0].userId===repId&&!('confirmationToken' in teamActivity[0])&&!('notes' in teamActivity[0]),'selected teammate sees activity, never draft contents');
+    check((await request(`/homes?campaignId=${campaignId}`,'GET',rep.cookie)).body.length===0,'provisional activity never creates a home or visit');
+    const teammateProof=await withFictionalRoofProof(base,teammate.cookie,door) as any;
+    check((await request('/field-capture/presence','POST',teammate.cookie,{...atDoor,confirmationToken:teammateProof.parcelSelection.confirmationToken})).status===409,'second rep cannot displace occupied home');
+    check((await request('/field-capture/presence','PATCH',teammate.cookie,lease)).status===410,'teammate cannot renew someone else activity');
+    check((await request('/field-capture/presence','DELETE',teammate.cookie,lease)).status===204,'idempotent leave does not expose another owner');
+    check((await request(`/field-capture/presence?campaignId=${campaignId}`,'GET',rep.cookie)).body.presence.length===1,'teammate leave cannot clear owner activity');
+    const renewed=await request('/field-capture/presence','PATCH',rep.cookie,lease);check(renewed.status===200,'owner can refresh active indicator');
+    check((await request(`/field-capture/presence?campaignId=${campaignId}`,'GET',manager.cookie)).body.presence[0].expiresAt===renewed.body.presence.expiresAt,'renewal readback verified');
     const saved=await request('/visits','POST',rep.cookie,door); assert.equal(saved.status,201,JSON.stringify(saved.body)); checks++;
+    check((await request(`/field-capture/presence?campaignId=${campaignId}`,'GET',teammate.cookie)).body.presence.length===0,'saving clears activity server-side before response');
     check(saved.body.repUserId===repId && saved.body.blitzCampaignId===campaignId,'attribution persisted');
     check((await request('/visits','POST',rep.cookie,door)).body.id===saved.body.id,'same UUID retry one visit');
     check((await request('/visits','POST',rep.cookie,{...door,streetAddress:'2 Different Fixture Lane, Atlanta, GA 30303'})).status===409,'retry identity collision denied');
@@ -146,8 +176,56 @@ test('Georgia pilot: real disposable persistence, invites, zero homes, retry, ha
       assert.deepEqual(browserRows.map(r=>[r.visits,r.appointments,r.recordings]),[[1,1,0],[1,1,1],[1,1,0],[1,0,0],[1,0,0]]); checks++;
       fs.writeFileSync(`${process.env.GEORGIA_EVIDENCE_DIR}/BROWSER-DATABASE-RESULT.json`,JSON.stringify({status:'PASS',rows:browserRows},null,2));
     }
+    // Scheduling/alerts: all fixtures remain in this disposable database.
+    const alertPath=`/appointments/attention-count?campaignId=${campaignId}`;
+    const counts=async(cookie=manager.cookie)=>(await request(alertPath,'GET',cookie)).body;
+    const baseline=await counts();
+    const source=await request('/visits','POST',manager.cookie,{...door,clientRequestId:randomUUID(),streetAddress:'90 Scheduling Fictional Lane, Atlanta, GA 30303',outcome:'book',nextActionDate:new Date(Date.now()+86400000).toISOString()});
+    assert.equal(source.status,201,JSON.stringify(source.body));checks++;
+    const pastTime=new Date(Date.now()-8*86400000).toISOString();
+    const created=await request('/appointments','POST',manager.cookie,{homeVisitId:source.body.id,closerUserId:repId,scheduledAt:pastTime,durationMinutes:30});
+    assert.equal(created.status,201,JSON.stringify(created.body));checks++;
+    const aid=created.body.appointment.id;
+    const retry=await request('/appointments','POST',manager.cookie,{homeVisitId:source.body.id,closerUserId:repId,scheduledAt:pastTime});
+    check(retry.body.appointment.id===aid,'booking retry preserves one appointment');
+    const beforeReads=(await pool.query("SELECT (SELECT md5(string_agg(row_to_json(a)::text,',' ORDER BY id)) FROM appointments a) AS appointments,(SELECT count(*) FROM agent_suggestions) AS suggestions")).rows[0];
+    const overdue=(await request(`/appointments/${aid}`,'GET',manager.cookie)).body;
+    check(overdue.status==='scheduled'&&overdue.attention.state==='overdue'&&overdue.scheduledAt===pastTime&&overdue.durationMinutes===30,'old appointment derives overdue without lifecycle or time mutation');
+    check((await counts()).overdue===baseline.overdue+1,'overdue count includes older-than-week record');
+    check((await counts(rep.cookie)).overdue>=1,'assigned closer has persistent overdue alert');
+    const foreignCounts=await request(alertPath,'GET',foreign.cookie);
+    check(foreignCounts.status===404 || foreignCounts.status===200&&foreignCounts.body.needsAttention===0,'foreign team cannot count our alerts');
+    check((await request(`/appointments/${aid}`,'PATCH',foreign.cookie,{status:'completed'})).status===404,'foreign team cannot resolve our appointment');
+    check((await request('/appointments/attention-count','GET')).status===401,'unauthenticated alerts denied');
+    check((await request('/appointments/attention-count?scope=invalid','GET',manager.cookie)).status===400,'malformed attention scope rejected');
+    const afterReads=(await pool.query("SELECT (SELECT md5(string_agg(row_to_json(a)::text,',' ORDER BY id)) FROM appointments a) AS appointments,(SELECT count(*) FROM agent_suggestions) AS suggestions")).rows[0];
+    check(JSON.stringify(beforeReads)===JSON.stringify(afterReads),'attention reads never change appointments or persist duplicate alerts');
+    check((await request(`/appointments/${aid}`,'PATCH',manager.cookie,{closerUserId:null})).status===200,'manager can unassign fixture');
+    const unassigned=await counts();check(unassigned.unassigned===baseline.unassigned+1&&unassigned.overdue===baseline.overdue+1,'unassigned overdue retains both independent signals');
+    check(unassigned.needsAttention===baseline.needsAttention+1,'one appointment is not counted twice as needing attention');
+    check((await request(`/appointments/${aid}`,'PATCH',manager.cookie,{closerUserId:repId})).status===200,'reassignment succeeds');
+    check((await counts()).unassigned===baseline.unassigned&& (await counts()).overdue===baseline.overdue+1,'reassignment clears only assignment alert, not overdue');
+    check((await request(`/appointments/${aid}`,'PATCH',manager.cookie,{status:'completed'})).status===200,'explicit outcome resolves fixture');
+    check((await counts()).overdue===baseline.overdue,'completed appointment clears overdue count');
+    check((await request(`/appointments/${aid}`,'GET',manager.cookie)).body.attention===null,'terminal appointment has no derived alert');
+    const soonTime=new Date(Date.now()+3600000).toISOString();
+    const upcoming=await request('/appointments','POST',manager.cookie,{homeVisitId:source.body.id,closerUserId:repId,scheduledAt:soonTime});
+    assert.equal(upcoming.status,201,JSON.stringify(upcoming.body));checks++;
+    const uid=upcoming.body.appointment.id;check((await counts()).dueSoon===baseline.dueSoon+1,'closer reminder starts within2h');
+    const newTime=new Date(Date.now()+7*86400000).toISOString();
+    const moved=await request(`/appointments/${uid}`,'PATCH',manager.cookie,{status:'rescheduled',rescheduleTo:newTime,outcomeNotes:'Disposable scheduling test'});
+    assert.equal(moved.status,200,JSON.stringify(moved.body));checks++;
+    check((await request(`/appointments/${uid}`,'GET',manager.cookie)).body.status==='rescheduled','reschedule retains original history');
+    const next=moved.body.rescheduledTo;
+    check(next&&next.id!==uid&&(await request(`/appointments/${next.id}`,'GET',manager.cookie)).body.scheduledAt===newTime,'reschedule creates a separate exact-ISO new appointment');
+    check((await counts()).dueSoon===baseline.dueSoon,'reschedule clears old reminder');
+    check((await request(`/appointments/${next.id}`,'DELETE',manager.cookie)).status===204,'cancellation succeeds');
+    check((await request(`/appointments/${next.id}`,'GET',manager.cookie)).body.status==='cancelled','cancellation persists after readback');
+    check((await counts()).needsAttention===baseline.needsAttention,'resolved fixture has no residual attention');
     fs.writeFileSync(process.env.PULSIA_PILOT_WRITE_PAUSE_FILE!,'fixture stop');
     check((await request('/visits','POST',rep.cookie,door)).status===503,'write pause fails closed');
+    check((await request('/field-capture/presence','POST',rep.cookie,atDoor)).status===503,'write pause also blocks activity claims');
+    check((await request('/field-capture/presence','PATCH',rep.cookie,lease)).status===503,'write pause blocks activity renewal');
     fs.unlinkSync(process.env.PULSIA_PILOT_WRITE_PAUSE_FILE!);
     const revoked=await request(`/manager/users/${repId}`,'PATCH',manager.cookie,{deactivated:true});
     assert.equal(revoked.status,200,JSON.stringify(revoked.body));checks++;

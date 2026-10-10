@@ -2,6 +2,7 @@ import type { Request } from "express";
 import { and, eq } from "drizzle-orm";
 import { db, blitzCampaignsTable } from "@workspace/db";
 import { resolveCampaignForVisit, type CampaignContext } from "./blitz-campaigns";
+import { hasCompleteAddress } from "../../../../lib/parcel-prefill";
 
 export const captureEnabled = () => process.env.PULSIA_GEORGIA_PILOT === "true";
 export function captureContext(req: Request): CampaignContext | null {
@@ -23,5 +24,5 @@ export function confirmedGeorgiaDoor(body: Record<string, unknown>): boolean {
   return body.locationConfirmed === true && body.stateCode === "GA" &&
     typeof body.latitude === "number" && Number.isFinite(body.latitude) && body.latitude >= 30.3 && body.latitude <= 35.1 &&
     typeof body.longitude === "number" && Number.isFinite(body.longitude) && body.longitude >= -85.7 && body.longitude <= -80.7 &&
-    typeof body.streetAddress === "string" && body.streetAddress.includes(",") && /\b(?:GA|Georgia)\s+\d{5}(?:-\d{4})?$/i.test(body.streetAddress.trim());
+    typeof body.streetAddress === "string" && hasCompleteAddress(body.streetAddress);
 }

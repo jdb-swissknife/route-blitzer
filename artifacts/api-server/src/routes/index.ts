@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import healthRouter from "./health";
 import { fieldCaptureRouter } from "./field-capture";
+import { parcelPrefillRouter } from "./parcel-prefill";
 import authRouter from "./auth-local";
 import neighborhoodsRouter from "./neighborhoods";
 import routePlansRouter from "./route-plans";
@@ -44,6 +45,7 @@ router.use(authRouter);
 router.use(requireAuth);
 router.use(requireActiveOperationalMembership);
 router.use(fieldCaptureRouter);
+router.use(parcelPrefillRouter);
 router.use(suggestionsRouter);
 router.use(neighborhoodsRouter);
 router.use(routePlansRouter);
