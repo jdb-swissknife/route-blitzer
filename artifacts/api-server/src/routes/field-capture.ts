@@ -11,9 +11,11 @@ import { hasCompleteAddress, parcelKey } from '../../../../lib/parcel-prefill';
 import { fieldPresenceStore, PresenceConflict } from '../lib/field-presence-store';
 import { fieldPropertyKey } from '../../../../lib/field-presence';
 import { fieldNotesRouter } from './field-notes';
+import { fieldAddressRouter } from './field-address-location';
 
 export const fieldCaptureRouter = Router();
 fieldCaptureRouter.use(fieldNotesRouter);
+fieldCaptureRouter.use(fieldAddressRouter(captureCampaign));
 const presenceSchema=z.object({campaignId:z.number().int().positive(),lat:z.number().finite().min(30.3).max(35.1),lng:z.number().finite().min(-85.7).max(-80.7),confirmationToken:z.string().min(1).max(16000),operationId:z.uuid().optional()}).strict();
 const leaseSchema=z.object({campaignId:z.number().int().positive(),id:z.uuid()}).strict();
 fieldCaptureRouter.get('/field-capture/presence',async(req,res)=>{
