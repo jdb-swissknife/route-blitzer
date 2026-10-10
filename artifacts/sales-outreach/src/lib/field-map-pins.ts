@@ -22,7 +22,8 @@ export function renderFieldPins(
     el.dataset.pinKind = pin.kind;
     el.dataset.pinLatitude = String(pin.lat);
     el.dataset.pinLongitude = String(pin.lng);
-    if (pin.kind === "provisional") el.dataset.provisionalPin = "true";
+    if (pin.kind === "provisional" || pin.kind === "address") el.dataset.provisionalPin = "true";
+    if (pin.kind === "address") el.dataset.addressProvisionalPin = "true";
     if (pin.active) el.dataset.activeDoor = "true";
     if (pin.homeId) el.dataset.homeId = String(pin.homeId);
     // MapLibre projects this outer element from the map origin. Relative
@@ -70,6 +71,7 @@ export function renderFieldPins(
       const state = document.createElement("small");
       state.style.cssText = "display:block;margin:4px 0;font-weight:400;";
       state.textContent =
+        pin.kind === "address" ? "Address match only · Roof not confirmed · Visit not saved" :
         pin.kind === "saved" || pin.kind === "home"
           ? `${pin.status === "retry_not_home" ? "Not Home" : pin.status === "not_interested" ? "Not Interested" : pin.status === "callback_due" ? "Callback" : pin.status === "booked" ? "Booked" : pin.status} saved${pin.active ? " · At door" : ""}`
           : pin.active
@@ -94,7 +96,7 @@ export function renderFieldPins(
       };
       if (pin.action) addButton(pin.action, "primary");
       if (pin.secondary) addButton(pin.secondary, "secondary");
-      if (pin.cleanup) addButton("Wrong home / clear selection", "cleanup");
+      if (pin.cleanup) addButton(pin.kind === "address" ? "Clear address pin" : "Wrong home / clear selection", "cleanup");
       el.appendChild(flag);
     }
     return new maplibregl.Marker({

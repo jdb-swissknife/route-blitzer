@@ -17,7 +17,7 @@ export function allowedParcelUrl(input: string | URL | Request, init: RequestIni
   if (new Set(q.keys()).size !== [...q.keys()].length) return;
   // Georgia-only single-address orientation, never a bulk/general geocoder.
   if (url.hostname === 'geocoding.geo.census.gov' && url.pathname === '/geocoder/locations/address' &&
-      [...q.keys()].length === 6 && [...q.keys()].every(k => ['street','city','state','zip','benchmark','format'].includes(k)) &&
+      [...q.keys()].length === (q.has('zip') ? 6 : 5) && [...q.keys()].every(k => ['street','city','state','zip','benchmark','format'].includes(k)) &&
       q.get('state') === 'GA' && q.get('benchmark') === 'Public_AR_Current' && q.get('format') === 'json' &&
       validFieldAddress({street:q.get('street') ?? '', city:q.get('city') ?? '', zip:q.get('zip') ?? ''})) return url;
   for (const county of ['fulton_ga', 'chatham_ga', 'liberty_ga'] as const) {
