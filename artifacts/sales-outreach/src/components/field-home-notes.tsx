@@ -10,6 +10,7 @@ import { useSession } from "@/lib/use-session";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ConversationRecorder, type PendingConversation } from "./visit-form";
+import { SavedVisitPhotos } from "./visit-photos";
 const outcomeLabel = (s: string) =>
   s === "not_home"
     ? "Not Home"
@@ -107,6 +108,7 @@ export function FieldHomeNotes({
               className="my-2 max-w-full"
             />
           ))}
+          {v.id !== target && <SavedVisitPhotos visitId={v.id} />}
         </section>
       ))}
     </div>
@@ -160,8 +162,9 @@ function MemoForm({
   const guard = useRef(false),
     payload = useRef<Parameters<typeof addFieldNote>[4] | undefined>(undefined),
     pendingAudio = useRef(!!recovered.current?.pendingAudio);
-  const blocked = recording || saving;
-  const dirty = !!content.trim() || !!clip || recording;
+  const [photoBlocked, setPhotoBlocked] = useState(false), [photoDirty, setPhotoDirty] = useState(false);
+  const blocked = recording || saving || photoBlocked;
+  const dirty = !!content.trim() || !!clip || recording || photoDirty;
   useEffect(() => {
     registerDiscard(() => {
       try {
@@ -255,7 +258,7 @@ function MemoForm({
     };
   }, []);
   async function save() {
-    if (guard.current || recording || (!content.trim() && !clip)) return;
+    if (guard.current || recording || photoBlocked || (!content.trim() && !clip)) return;
     guard.current = true;
     onBlocked(true);
     setSaving(true);
@@ -332,12 +335,13 @@ function MemoForm({
         disabled={saving || !!payload.current}
         onChange={(e) => setContent(e.target.value)}
       />
+      <SavedVisitPhotos visitId={visit.id} editable disabled={saving || recording} onBlocked={setPhotoBlocked} onDirty={setPhotoDirty} />
       <p className="text-xs text-slate-600">
         Record only your own spoken observations—not a homeowner conversation.
         Up to 5 minutes. Stop recording before saving or closing; keep this page
         open until audio saves.
       </p>
-      <fieldset disabled={saving || !!payload.current}>
+      <fieldset disabled={saving || photoBlocked || !!payload.current}>
         <ConversationRecorder
           key={request.current}
           memo

@@ -5,6 +5,7 @@ import type { ParcelPrefill, ParcelResult, OwnerContactChoice } from "../../../.
 import { restoreOwnerContactChoice } from "../../../../lib/parcel-owner-draft";
 import { normalizeVisitEmail } from "../../../../lib/visit-email";
 import { visitDraftKey } from '@/lib/field-draft';
+import { VisitPhotoPicker, SavedVisitPhotos, uploadVisitPhotos, type PendingPhoto } from './visit-photos';
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearch } from "wouter";
 import { api, type HomeVisit, type VisitMedia, type VisitProductInterestInput } from "@/lib/api";
@@ -508,6 +509,8 @@ export function VisitLogForm({
   const [nextActionDate, setNextActionDate] = useState("");
   const [closerChoice, setCloserChoice] = useState<string>("manager"); // self | manager | user:<id>
   const [notes, setNotes] = useState("");
+  const [pendingPhotos, setPendingPhotos] = useState<PendingPhoto[]>([]);
+  const [preparingPhotos, setPreparingPhotos] = useState(false);
   const [productInterests, setProductInterests] = useState<Record<number, VisitProductInterestInput>>({});
   const [pendingConversation, setPendingConversation] = useState<PendingConversation | null>(null);
   const [recordingConsentConfirmed, setRecordingConsentConfirmed] = useState(false);
@@ -537,8 +540,10 @@ export function VisitLogForm({
     (campaignContextDetailQuery.data?.campaign.products ?? []).map((product) => [product.code, product.role]),
   );
   const solarFirst = campaignContextDetailQuery.data?.campaign.campaign.settings?.salesOfferingPolicy === "solar_first_v1";
+  const simpleVisit = fieldCapture || session?.pilotMode === true;
   const primaryProductCode = [...campaignProducts.entries()].find(([, role]) => role === "targeting")?.[0];
   const visitProducts = [...(productsQuery.data?.products ?? [])].sort((a, b) => {
+    if (simpleVisit) return ['solar', 'hvac', 'roof', 'water_filtration'].indexOf(a.code) - ['solar', 'hvac', 'roof', 'water_filtration'].indexOf(b.code);
     if (solarFirst && (a.code === "solar" || b.code === "solar")) return Number(b.code === "solar") - Number(a.code === "solar");
     const aPrimary = campaignProducts.get(a.code) === "targeting";
     const bPrimary = campaignProducts.get(b.code) === "targeting";
@@ -629,13 +634,13 @@ export function VisitLogForm({
     })); } catch { setHandoffError('Draft recovery is unavailable on this device. Pausing keeps this card in memory; keep this page open.'); }
   }, [draftLoaded, createdVisitId, draftKey, outcome, address, contactFirstName, contactLastName, ownerContactChoice, parcelSelection, contactPhone, contactEmail, productContext, solarDisposition, doorContactObservation, solarPitchStatus, hoaStatus, financingReadiness, shadeConcern, propertyType, hvacAge, hvacCondition, roofCondition, hasGas, heareEligible, nextActionDate, closerChoice, productInterests, notes]);
 
-  const draftDirty=!!(outcome||contactFirstName||contactLastName||contactPhone||contactEmail||notes||nextActionDate||parcelSelection||pendingConversation||hvacAge||hvacCondition||roofCondition||hasGas||solarDisposition||doorContactObservation||solarPitchStatus||Object.keys(productInterests).length||address!==initialAddress||hoaStatus!=='unknown'||financingReadiness!=='unknown'||shadeConcern!=='unknown'||propertyType!=='detached_residential'||heareEligible!=='unknown'||closerChoice!=='manager'||(productFocusChosen.current&&productContext!==(campaignProducts.has('solar')?'solar':primaryProductCode??'general')));
+  const draftDirty=!!(outcome||contactFirstName||contactLastName||contactPhone||contactEmail||notes||pendingPhotos.length||nextActionDate||parcelSelection||pendingConversation||hvacAge||hvacCondition||roofCondition||hasGas||solarDisposition||doorContactObservation||solarPitchStatus||Object.keys(productInterests).length||address!==initialAddress||hoaStatus!=='unknown'||financingReadiness!=='unknown'||shadeConcern!=='unknown'||propertyType!=='detached_residential'||heareEligible!=='unknown'||closerChoice!=='manager'||(productFocusChosen.current&&productContext!==(campaignProducts.has('solar')?'solar':primaryProductCode??'general')));
   useEffect(()=>{if(draftLoaded)onDraftDirtyChange?.(draftDirty);},[draftLoaded,draftDirty,onDraftDirtyChange]);
   useEffect(()=>{
-    if(!pendingConversation&&!conversationRecording)return;
+    if(!pendingConversation&&!conversationRecording&&!pendingPhotos.length)return;
     const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
     window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);
-  },[pendingConversation,conversationRecording]);
+  },[pendingConversation,conversationRecording,pendingPhotos.length]);
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -667,6 +672,17 @@ export function VisitLogForm({
       queryClient.invalidateQueries({ queryKey: ["homes"] });
       queryClient.invalidateQueries({ queryKey: ["neighborhood", neighborhoodId] });
       queryClient.invalidateQueries({ queryKey: ["neighborhood-homes", neighborhoodId] });
+
+      if (pendingPhotos.length) {
+        try {
+          await uploadVisitPhotos(visit.id, pendingPhotos);
+          setPendingPhotos([]);
+          await queryClient.invalidateQueries({ queryKey: ["media", visit.id] });
+        } catch (error) {
+          setHandoffError(`Visit saved, but photos are not confirmed saved. Keep this page open and press Log Visit again to retry safely. ${error instanceof Error ? error.message : ''}`);
+          return;
+        }
+      }
 
       let conversationSaved = false;
       let conversationError: string | null = null;
@@ -760,10 +776,10 @@ export function VisitLogForm({
     onSettled:()=>{submitLock.current=false;onPauseBlockedChange?.(false);},
   });
 
-  useEffect(()=>{onPauseBlockedChange?.(conversationRecording||createMutation.isPending);return()=>onPauseBlockedChange?.(false);},[conversationRecording,createMutation.isPending,onPauseBlockedChange]);
+  useEffect(()=>{onPauseBlockedChange?.(conversationRecording||preparingPhotos||createMutation.isPending);return()=>onPauseBlockedChange?.(false);},[conversationRecording,preparingPhotos,createMutation.isPending,onPauseBlockedChange]);
 
   const handleOutcomeChange = (nextOutcome: string) => {
-    if(submitLock.current||createMutation.isPending)return;
+    if(submitLock.current||createMutation.isPending||preparingPhotos)return;
     setOutcome(nextOutcome);
     if (nextOutcome !== "callback" && nextOutcome !== "book") setNextActionDate("");
     if (nextOutcome !== "not_home") setDoorContactObservation("");
@@ -774,7 +790,7 @@ export function VisitLogForm({
   const handleSubmit = (selectedOutcome?:string) => {
     if(submitLock.current||createMutation.isPending)return;
     const chosenOutcome=selectedOutcome??outcome;
-    if (conversationRecording || (pendingConversation && !recordingConsentConfirmed)) return;
+    if (preparingPhotos || conversationRecording || (pendingConversation && !recordingConsentConfirmed)) return;
     if (requireRoofParcel && (!parcelSelection || parcelMode !== 'tap')) { toast({title:'Confirm the parcel/address of the tapped roof first',variant:'destructive'}); return; }
     if (parcelBlocked) { toast({ title: "Confirm the parcel or enter the address manually first", variant: "destructive" }); return; }
     if (ownerContactChoice && (!parcelSelection || !restoreOwnerContactChoice(ownerContactChoice))) {
@@ -816,16 +832,15 @@ export function VisitLogForm({
       contactPhone: normalizePhone(contactPhone) || undefined,
       contactEmail: normalizedEmail,
       productContext,
-      solarDisposition: solarDisposition || (chosenOutcome === "callback" ? "callback" : chosenOutcome === "book" ? "booked" : undefined),
-      doorContactObservation: chosenOutcome === "not_home" ? doorContactObservation || undefined : undefined,
-      solarPitchStatus: chosenOutcome === "not_interested" ? solarPitchStatus || undefined : undefined,
-      hoaStatus,
-      financingReadiness,
-      shadeConcern,
-      propertyType,
+      ...(!simpleVisit ? {
+        solarDisposition: solarDisposition || (chosenOutcome === "callback" ? "callback" : chosenOutcome === "book" ? "booked" : undefined),
+        doorContactObservation: chosenOutcome === "not_home" ? doorContactObservation || undefined : undefined,
+        solarPitchStatus: chosenOutcome === "not_interested" ? solarPitchStatus || undefined : undefined,
+        hoaStatus, financingReadiness, shadeConcern, propertyType,
+      } : {}),
       hvacAge: hvacAge || undefined,
       hvacCondition: hvacCondition || undefined,
-      roofCondition: roofCondition || undefined,
+      roofCondition: !simpleVisit ? roofCondition || undefined : undefined,
       hasGas: hasGas === "yes" ? true : hasGas === "no" ? false : undefined,
       heareEligible,
       latitude: initialLat,
@@ -836,7 +851,7 @@ export function VisitLogForm({
       homeId,
       nextActionDate: scheduledAt,
       notes: notes || undefined,
-      productInterests: Object.values(productInterests),
+      productInterests: Object.values(productInterests).map(product => simpleVisit ? { productId: product.productId } : product),
       campaignId: selectedCampaignId,
     });
   };
@@ -868,7 +883,8 @@ export function VisitLogForm({
           <span className="font-semibold">Visit logged</span>
         </div>
 
-        {!fieldCapture && <div className="flex gap-2 flex-wrap">
+        {simpleVisit && <SavedVisitPhotos visitId={createdVisitId} editable />}
+        {!simpleVisit && <div className="flex gap-2 flex-wrap">
           <PhotoUploader visitId={createdVisitId} />
           <VoiceRecorder visitId={createdVisitId} />
         </div>}
@@ -946,7 +962,7 @@ export function VisitLogForm({
                 type="button"
                 data-selected={selected}
                 onClick={() => handleOutcomeChange(o.key)}
-                disabled={readOnly||createMutation.isPending||submitLock.current||(autoSaveQuick&&(o.key==='not_home'||o.key==='not_interested')&&(parcelBlocked||!hasSelectedDoorLocation||!parcelSelection||conversationRecording))}
+                disabled={readOnly||preparingPhotos||createMutation.isPending||submitLock.current||(autoSaveQuick&&(o.key==='not_home'||o.key==='not_interested')&&(parcelBlocked||!hasSelectedDoorLocation||!parcelSelection||conversationRecording))}
                 className={`flex flex-col items-center gap-1 rounded-lg border-2 p-3 text-xs font-medium transition-all ${o.color} ${
                   selected ? "text-white" : "text-slate-600 hover:border-slate-300"
                 }`}
@@ -1107,7 +1123,22 @@ export function VisitLogForm({
         </div>
       </div>
 
-      {campaignProducts.has("solar") && (
+      {simpleVisit && <fieldset className="rounded-lg border border-slate-200 p-3" aria-label="Products discussed">
+        <legend className="px-1 text-sm font-medium">Products discussed</legend>
+        <div className="grid grid-cols-2 gap-2">
+          {['solar', 'hvac', 'roof', 'water_filtration'].map(code => {
+            const product = visitProducts.find(item => item.code === code);
+            const label = ({ solar: 'Solar', hvac: 'HVAC', roof: 'Roof', water_filtration: 'Water Filtration' } as Record<string, string>)[code];
+            return <label key={code} className="flex min-h-11 items-center gap-2 text-sm">
+              <input type="checkbox" className="h-4 w-4 accent-emerald-600" disabled={!product || createMutation.isPending} checked={!!product && !!productInterests[product.id]} onChange={() => product && toggleProductInterest(product.id)} />{label}
+            </label>;
+          })}
+        </div>
+        {productsQuery.isLoading && <p className="text-xs" role="status">Loading products…</p>}
+        {(productsQuery.isError || (!productsQuery.isLoading && ['solar', 'hvac', 'roof', 'water_filtration'].some(code => !visitProducts.some(item => item.code === code)))) && <p className="text-xs text-amber-700" role="status">Some products are unavailable. Contact your manager; you can still save the door outcome.</p>}
+      </fieldset>}
+
+      {!simpleVisit && campaignProducts.has("solar") && (
         <Card className="border-amber-100 bg-amber-50/50 p-4">
           <div className="mb-3">
           <Label className="text-sm font-semibold text-slate-900">Solar qualification</Label>
@@ -1283,6 +1314,7 @@ export function VisitLogForm({
           className="mt-1"
           rows={3}
         />
+        {simpleVisit && <VisitPhotoPicker photos={pendingPhotos} onChange={setPendingPhotos} disabled={createMutation.isPending || readOnly} onPreparing={value => { if (value) onPauseBlockedChange?.(true); setPreparingPhotos(value); }} />}
       </div>
 
       <div className="rounded-lg border border-emerald-100 bg-emerald-50/60 p-3">
@@ -1298,7 +1330,7 @@ export function VisitLogForm({
         {fieldCapture && <p className="mt-2 text-xs text-slate-600">Up to 5 minutes per recording. Stop before saving or closing. Keep this page open until audio uploads; a reload does not recover unsaved audio. Audio is private; automatic transcription is off.</p>}
       </div>
 
-      <div className="rounded-lg border border-sky-100 bg-sky-50/60 p-3">
+      {!simpleVisit && <div className="rounded-lg border border-sky-100 bg-sky-50/60 p-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <Label className="text-sm font-medium text-slate-800">Products discussed</Label>
@@ -1328,12 +1360,12 @@ export function VisitLogForm({
           })}
           {visitProducts.length === 0 && <p className="text-xs text-slate-500">No active products are available.</p>}
         </div>}
-      </div>
+      </div>}
 
       <div className="flex gap-2">
         {(!autoSaveQuick||!(outcome==='not_home'||outcome==='not_interested')||createMutation.isError||!!handoffError)&&<Button
           onClick={()=>handleSubmit()}
-          disabled={readOnly || createMutation.isPending || !outcome || conversationRecording || (!!pendingConversation && !recordingConsentConfirmed)}
+          disabled={readOnly || preparingPhotos || createMutation.isPending || !outcome || conversationRecording || (!!pendingConversation && !recordingConsentConfirmed)}
           style={{ minHeight: "44px" }}
           className="flex-1"
         >
