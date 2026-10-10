@@ -29,6 +29,8 @@ export const homeVisitsTable = pgTable("home_visits", {
   outcome: text("outcome").notNull().default("not_home"),
   contactName: text("contact_name"),
   contactPhone: text("contact_phone"),
+  /** Optional homeowner-provided email; not a campaign interest or marketing consent. */
+  contactEmail: text("contact_email"),
   // Door-confirmed details
   hvacAge: text("hvac_age"),
   hvacBrand: text("hvac_brand"),

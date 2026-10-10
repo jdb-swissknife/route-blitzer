@@ -54,7 +54,9 @@ test('Georgia pilot: real disposable persistence, invites, zero homes, retry, ha
     const repId=memberships.rows.find(m=>m.user_id!==managerId).user_id;
     // More than two managers are allowed through normal invite/redeem paths.
     for (let n=0;n<2;n++) { const i=await request('/manager/invites','POST',manager.cookie,{firstName:'FixtureManager',lastName:`${tag}-${n}`,email:`manager-${tag}-${n}@example.invalid`,role:'manager'}); check(i.status===200,'manager invite'); check((await request('/auth/redeem','POST','',{tokenOrCode:i.body.token,password})).status===200,'manager redemption'); }
-    const setup={name:`Fictional Georgia capture ${tag}`,startDate:new Date().toISOString().slice(0,10),endDate:new Date(Date.now()+14*86400000).toISOString().slice(0,10),teamMembershipIds:memberships.rows.map(m=>m.id),acknowledge:'Georgia GPS capture; no imported homes; team-shared pins'};
+    // Match campaign activity's Georgia calendar, not the UTC day after 8pm EDT.
+    const georgiaDay=(date: Date)=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
+    const setup={name:`Fictional Georgia capture ${tag}`,startDate:georgiaDay(new Date()),endDate:georgiaDay(new Date(Date.now()+14*86400000)),teamMembershipIds:memberships.rows.map(m=>m.id),acknowledge:'Georgia GPS capture; no imported homes; team-shared pins'};
     check((await request('/field-capture/setup','POST',rep.cookie,setup)).status===403,'rep cannot provision');
     const configured=await request('/field-capture/setup','POST',manager.cookie,setup); assert.equal(configured.status,201,JSON.stringify(configured.body)); checks++;
     const campaignId=configured.body.campaignId;

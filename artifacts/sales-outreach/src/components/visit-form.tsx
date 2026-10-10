@@ -1,8 +1,9 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useId } from "react";
 import { wallClockToIso } from "@/lib/appointment-time";
 import { ParcelPrefillPanel, type ParcelSelection } from "./parcel-prefill-panel";
 import type { ParcelPrefill, ParcelResult, OwnerContactChoice } from "../../../../lib/parcel-prefill";
 import { restoreOwnerContactChoice } from "../../../../lib/parcel-owner-draft";
+import { normalizeVisitEmail } from "../../../../lib/visit-email";
 import { visitDraftKey } from '@/lib/field-draft';
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearch } from "wouter";
@@ -488,6 +489,8 @@ export function VisitLogForm({
   const [contactFirstName, setContactFirstName] = useState("");
   const [contactLastName, setContactLastName] = useState("");
   const [contactPhone, setContactPhone] = useState("");
+  const [contactEmail, setContactEmail] = useState("");
+  const contactEmailId = useId();
   const [productContext, setProductContext] = useState("general");
   const [solarDisposition, setSolarDisposition] = useState("");
   const [doorContactObservation, setDoorContactObservation] = useState("");
@@ -568,6 +571,7 @@ export function VisitLogForm({
         if (choice) setOwnerContactChoice(choice);
         else if (derived) setHandoffError("Saved county-name confirmation expired or is unavailable. Confirm the person again; the copied name was not restored as an ordinary contact.");
         if (typeof draft.contactPhone === "string") setContactPhone(draft.contactPhone);
+        if (typeof draft.contactEmail === "string") setContactEmail(draft.contactEmail);
         if (typeof draft.productContext === "string") { setProductContext(draft.productContext); productFocusChosen.current = true; }
         if (typeof draft.solarDisposition === "string") setSolarDisposition(draft.solarDisposition);
         if (typeof draft.doorContactObservation === "string") setDoorContactObservation(draft.doorContactObservation);
@@ -604,6 +608,7 @@ export function VisitLogForm({
       contactNameParcelDerived: ownerContactChoice !== null,
       noAdvertisingMail: ownerContactChoice !== null || parcelSelection !== null,
       contactPhone,
+      contactEmail,
       productContext,
       solarDisposition,
       doorContactObservation,
@@ -622,9 +627,9 @@ export function VisitLogForm({
       productInterests,
       notes,
     })); } catch { setHandoffError('Draft recovery is unavailable on this device. Pausing keeps this card in memory; keep this page open.'); }
-  }, [draftLoaded, createdVisitId, draftKey, outcome, address, contactFirstName, contactLastName, ownerContactChoice, parcelSelection, contactPhone, productContext, solarDisposition, doorContactObservation, solarPitchStatus, hoaStatus, financingReadiness, shadeConcern, propertyType, hvacAge, hvacCondition, roofCondition, hasGas, heareEligible, nextActionDate, closerChoice, productInterests, notes]);
+  }, [draftLoaded, createdVisitId, draftKey, outcome, address, contactFirstName, contactLastName, ownerContactChoice, parcelSelection, contactPhone, contactEmail, productContext, solarDisposition, doorContactObservation, solarPitchStatus, hoaStatus, financingReadiness, shadeConcern, propertyType, hvacAge, hvacCondition, roofCondition, hasGas, heareEligible, nextActionDate, closerChoice, productInterests, notes]);
 
-  const draftDirty=!!(outcome||contactFirstName||contactLastName||contactPhone||notes||nextActionDate||parcelSelection||pendingConversation||hvacAge||hvacCondition||roofCondition||hasGas||solarDisposition||doorContactObservation||solarPitchStatus||Object.keys(productInterests).length||address!==initialAddress||hoaStatus!=='unknown'||financingReadiness!=='unknown'||shadeConcern!=='unknown'||propertyType!=='detached_residential'||heareEligible!=='unknown'||closerChoice!=='manager'||(productFocusChosen.current&&productContext!==(campaignProducts.has('solar')?'solar':primaryProductCode??'general')));
+  const draftDirty=!!(outcome||contactFirstName||contactLastName||contactPhone||contactEmail||notes||nextActionDate||parcelSelection||pendingConversation||hvacAge||hvacCondition||roofCondition||hasGas||solarDisposition||doorContactObservation||solarPitchStatus||Object.keys(productInterests).length||address!==initialAddress||hoaStatus!=='unknown'||financingReadiness!=='unknown'||shadeConcern!=='unknown'||propertyType!=='detached_residential'||heareEligible!=='unknown'||closerChoice!=='manager'||(productFocusChosen.current&&productContext!==(campaignProducts.has('solar')?'solar':primaryProductCode??'general')));
   useEffect(()=>{if(draftLoaded)onDraftDirtyChange?.(draftDirty);},[draftLoaded,draftDirty,onDraftDirtyChange]);
   useEffect(()=>{
     if(!pendingConversation&&!conversationRecording)return;
@@ -791,6 +796,9 @@ export function VisitLogForm({
       toast({ title: "Street address is required", variant: "destructive" });
       return;
     }
+    let normalizedEmail: string | null;
+    try { normalizedEmail = normalizeVisitEmail(contactEmail); }
+    catch { toast({ title: "Check homeowner email", description: "Enter a valid email address, or leave it blank.", variant: "destructive" }); return; }
     if (chosenOutcome === "book" && !nextActionDate) {
       toast({ title: "Book requires an appointment date and time", variant: "destructive" });
       return;
@@ -806,6 +814,7 @@ export function VisitLogForm({
       ...(parcelSelection ? { parcelSelection: { ...parcelSelection, ...(ownerContactChoice ? { ownerContact: ownerContactChoice } : {}) } } : {}),
       contactName: [contactFirstName.trim(), contactLastName.trim()].filter(Boolean).join(" ") || undefined,
       contactPhone: normalizePhone(contactPhone) || undefined,
+      contactEmail: normalizedEmail,
       productContext,
       solarDisposition: solarDisposition || (chosenOutcome === "callback" ? "callback" : chosenOutcome === "book" ? "booked" : undefined),
       doorContactObservation: chosenOutcome === "not_home" ? doorContactObservation || undefined : undefined,
@@ -1080,19 +1089,21 @@ export function VisitLogForm({
           />
         </div>
         <div>
-          <Label className="text-xs">Product focus</Label>
-          <select
-            value={productContext}
-            aria-label="Product focus"
-            onChange={(event) => { productFocusChosen.current = true; setProductContext(event.target.value); }}
-            className="mt-1 min-h-10 w-full rounded-md border border-slate-200 bg-white px-2 text-sm"
-          >
-            <option value="general">General D2D</option>
-            {campaignProducts.has("solar") && <option value="solar">Solar{campaignProducts.get("solar") === "targeting" ? " (targeting basis)" : " (sales offering)"}</option>}
-            {campaignProducts.has("solar") && campaignProducts.has("hvac") && <option value="both">Solar + HVAC</option>}
-            {campaignProducts.has("hvac") && <option value="hvac">HVAC{campaignProducts.get("hvac") === "targeting" ? " (targeting basis)" : " (sales offering)"}</option>}
-            <option value="other">Other</option>
-          </select>
+          <Label htmlFor={contactEmailId} className="text-xs">Homeowner email (optional)</Label>
+          <Input
+            id={contactEmailId}
+            value={contactEmail}
+            onChange={(event) => setContactEmail(event.target.value)}
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            spellCheck={false}
+            maxLength={254}
+            aria-label="Homeowner email (optional)"
+            placeholder="name@example.com"
+            className="mt-1"
+          />
         </div>
       </div>
 

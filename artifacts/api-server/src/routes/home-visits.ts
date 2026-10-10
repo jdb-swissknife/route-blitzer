@@ -34,6 +34,7 @@ import { canAccessVisit } from "../lib/visit-access";
 import { canAccessAppointment } from "../lib/appointment-access";
 import { createJobStageForAppointment, defaultStageScheduledAt } from "./job-stages";
 import { ensureDealForClosedWon } from "../lib/deal-attribution";
+import { normalizeVisitEmail } from '../../../../lib/visit-email';
 
 const router: IRouter = Router();
 
@@ -256,6 +257,11 @@ const VisitRevisionSchema = z.object({
   outcome: z.enum(["not_home", "callback", "book", "not_interested"]).optional(),
   contactName: z.string().trim().max(200).nullable().optional(),
   contactPhone: z.string().trim().max(40).nullable().optional(),
+  contactEmail: z.string().nullable().optional().transform((value, ctx) => {
+    if (value === undefined) return undefined;
+    try { return normalizeVisitEmail(value); }
+    catch { ctx.addIssue({ code: 'custom', message: 'Enter a valid homeowner email address, or leave it blank.' }); return z.NEVER; }
+  }),
   productContext: z.string().trim().max(80).nullable().optional(),
   solarDisposition: z.string().trim().max(80).nullable().optional(),
   doorContactObservation: z.string().trim().max(80).nullable().optional(),
@@ -329,6 +335,7 @@ router.patch("/visits/:id", async (req, res): Promise<void> => {
     outcome: data.outcome,
     contactName: (visit.parcelPrefill as SavedParcelPrefill | null)?.ownerContact ? undefined : data.contactName,
     contactPhone: data.contactPhone,
+    contactEmail: data.contactEmail,
     productContext: data.productContext,
     solarDisposition: data.solarDisposition,
     doorContactObservation: data.doorContactObservation,
@@ -427,6 +434,9 @@ router.post("/visits", async (req, res): Promise<void> => {
     return;
   }
   const retryKey = clientRequestId?.data ?? null;
+  let contactEmail: string | null;
+  try { contactEmail = normalizeVisitEmail(req.body.contactEmail); }
+  catch { res.status(400).json({ error: 'Enter a valid homeowner email address, or leave it blank.' }); return; }
   const requestedAppointmentId = req.body.appointmentId == null ? null : Number(req.body.appointmentId);
   if (requestedAppointmentId !== null && (!Number.isInteger(requestedAppointmentId) || requestedAppointmentId <= 0)) {
     res.status(400).json({ error: "appointmentId must be a positive integer" });
@@ -844,6 +854,7 @@ router.post("/visits", async (req, res): Promise<void> => {
         outcome: req.body.outcome as string,
         contactName: parcelPrefill?.ownerContact ? null : req.body.contactName ?? null,
         contactPhone: req.body.contactPhone ?? null,
+        contactEmail,
         hvacAge: req.body.hvacAge ?? null,
         hvacBrand: req.body.hvacBrand ?? null,
         hvacCondition: req.body.hvacCondition ?? null,

@@ -36,7 +36,7 @@ test('Parcel pilot API/DB: confirmed persistence, edited-owner taint, private di
   try {
     const login=await request('/auth/login','POST','',{username:owner.username,password}),other=await request('/auth/login','POST','',{username:foreign.username,password});assert.equal(login.status,200);
     const memberships=(await pool.query('SELECT id FROM team_memberships WHERE team_id=$1',[team.teamId])).rows;
-    const setup=await request('/field-capture/setup','POST',login.cookie,{name:'Parcel fixture',startDate:new Date().toISOString().slice(0,10),endDate:'2026-12-31',teamMembershipIds:memberships.map(m=>m.id),acknowledge:'Georgia GPS capture; no imported homes; team-shared pins'});assert.equal(setup.status,201,JSON.stringify(setup.body));
+    const setup=await request('/field-capture/setup','POST',login.cookie,{name:'Parcel fixture',startDate:new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),endDate:'2026-12-31',teamMembershipIds:memberships.map(m=>m.id),acknowledge:'Georgia GPS capture; no imported homes; team-shared pins'});assert.equal(setup.status,201,JSON.stringify(setup.body));
     const campaignId=setup.body.campaignId,capture=await request('/field-capture?campaignId='+campaignId,'GET',login.cookie),neighborhoodId=capture.body.neighborhood.id;
     const lookupPath=`/parcel-prefill/lookup?lat=33.75&lon=-84.39&accuracy=10&mode=tap&campaignId=${campaignId}`;
     check('Unauthenticated parcel lookup denied',(await request(lookupPath)).status===401);

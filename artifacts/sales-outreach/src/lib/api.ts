@@ -246,6 +246,8 @@ export interface HomeVisit {
   contactNameRestricted?: boolean;
   noAdvertisingMail?: boolean;
   contactPhone: string | null;
+  /** Private individual visit detail; absent from bulk/shared field history. */
+  contactEmail?: string | null;
   hvacAge: string | null;
   hvacBrand: string | null;
   hvacCondition: string | null;
