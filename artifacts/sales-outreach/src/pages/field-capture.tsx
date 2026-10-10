@@ -28,7 +28,7 @@ import {
   visitDraftKey,
   type ProvisionalDraft,
 } from "@/lib/field-draft";
-import { fieldPins, homeFieldKey, type FieldPin } from "@/lib/field-pins";
+import { addressFieldPin, fieldPins, homeFieldKey, type FieldPin } from "@/lib/field-pins";
 import {
   fieldPropertyKey,
   PRESENCE_IDLE_MS,
@@ -158,6 +158,7 @@ export function FieldCaptureMap({
     [parcelOutlines, setParcelOutlines] = useState<ParcelPrefill[]>([]);
   const [savedDoor, setSavedDoor] = useState<SavedDoor | null>(null),
     savedRef = useRef(savedDoor);
+  const [addressPin, setAddressPin] = useState<FieldAddressLocation | null>(null);
   savedRef.current = savedDoor;
   const [flagKey, setFlagKey] = useState<string | null>(null),
     [message, setMessage] = useState(""),
@@ -554,6 +555,7 @@ export function FieldCaptureMap({
       !forceNew &&
       (old?.parcelKey === property || savedRef.current?.key === property)
     ) {
+      setAddressPin(null);
       setFlagKey(property);
       setChoices(null);
       return;
@@ -616,6 +618,7 @@ export function FieldCaptureMap({
     draftRef.current = next;
     setDraft(next);
     setFlagKey(property);
+    setAddressPin(null);
     if (!restore) setFormKey((v) => v + 1);
     setMessage("");
     navigatorRef.current?.holdSelection(true);
@@ -671,6 +674,7 @@ export function FieldCaptureMap({
     };
     setSavedDoor(selected);
     savedRef.current = selected;
+    setAddressPin(null);
     setFlagKey(selected.key);
     if (showNotes) {
       setNotesStarted(true);
@@ -714,6 +718,7 @@ export function FieldCaptureMap({
       key = fieldPropertyKey(p);
     if (draftRef.current?.parcelKey === key || savedRef.current?.key === key) {
       if (!forceNew) {
+        setAddressPin(null);
         setFlagKey(key);
         setChoices(null);
         return;
@@ -744,7 +749,10 @@ export function FieldCaptureMap({
       });
       if (epoch !== generation.current) return;
       if (!validGeorgiaPoint(result.latitude, result.longitude)) throw new Error("No valid Georgia map location was returned. Your draft is unchanged.");
-      // Camera only: preserve drafts, visit retries, recordings and presence.
+      // One local preview, never a roof proof, lease or visit. Replace this
+      // slot on each successful lookup; failures preserve the previous pin.
+      setAddressPin(result);
+      setFlagKey(null);
       navigatorRef.current?.showAddress({ lat: result.latitude, lng: result.longitude });
       return result.matchedAddress;
     } finally {
@@ -962,11 +970,21 @@ export function FieldCaptureMap({
     flagKey,
     clock,
   );
+  const addressPreview = addressFieldPin(addressPin, pins);
+  if (addressPreview) pins.push({ ...addressPreview, flagOpen: flagKey === addressPreview.key });
   function pinAction(
     pin: FieldPin,
     intent: "primary" | "secondary" | "cleanup",
   ) {
     if (operationBusy.current || blocked) return;
+    if (pin.kind === "address") {
+      // Clear only this preview so its 44px marker cannot intercept the next
+      // real roof tap. Never discard/release an existing dirty door or audio.
+      setAddressPin(null);
+      setFlagKey(null);
+      setMessage(intent === "primary" ? "Tap the actual roof to confirm this door. Your existing draft is kept; no visit has been saved." : "");
+      return;
+    }
     if (intent === "cleanup") {
       setSwitchTarget("discard");
       return;

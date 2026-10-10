@@ -71,7 +71,7 @@ try {
     await page.getByRole("button", { name: "Start from address", exact: true }).click();
     await page.getByLabel("Street address", { exact: true }).fill("123 Fictional Ln");
     await page.getByLabel("City, Georgia", { exact: true }).fill("Atlanta");
-    await page.getByLabel("ZIP", { exact: true }).fill("30303");
+    await page.getByLabel("ZIP (optional)", { exact: true }).fill("30303");
     await page.getByRole("button", { name: "Find on map", exact: true }).click();
     await page.getByText("Showing 123 FICTIONAL LN", { exact: false }).waitFor();
     await page.locator("canvas.maplibregl-canvas").waitFor();

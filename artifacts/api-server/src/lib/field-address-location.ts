@@ -15,7 +15,7 @@ export async function locateFieldAddress(input: FieldAddressInput, fetcher: type
   try { data = await response.json(); } catch { throw new AddressLocationError(502, "Address lookup returned an unreadable result."); }
   if (!Array.isArray(data?.result?.addressMatches)) throw new AddressLocationError(502, "Address lookup returned an unreadable result.");
   const matches = data.result.addressMatches.filter((m: any) =>
-    m?.addressComponents?.state === "GA" && m.addressComponents.zip === input.zip &&
+    m?.addressComponents?.state === "GA" && (!input.zip || m.addressComponents.zip === input.zip) &&
     typeof m.matchedAddress === "string" && m.matchedAddress.length <= 300 &&
     m.matchedAddress.split(/\s+/)[0].toUpperCase() === input.street.split(/\s+/)[0].toUpperCase() &&
     typeof m.coordinates?.y === "number" && Number.isFinite(m.coordinates.y) && m.coordinates.y >= 30.3 && m.coordinates.y <= 35.1 &&

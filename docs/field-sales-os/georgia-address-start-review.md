@@ -1,26 +1,22 @@
-# Georgia address-start control
+# Georgia address-start: automatic provisional pin and optional ZIP
 
-## Behavior
+After explicit Find on map submission, a successful single Georgia Census match moves the map to roof-level detail and drops one device-local provisional address pin. Street number/street and city remain required; ZIP may be omitted or blank. A supplied ZIP must be exactly five digits. Census requests omit an empty ZIP. Authentication, campaign membership, rate limits, private/no-store responses, exact Georgia endpoint/egress allowlisting, state/house-number/point checks and ambiguous-result rejection remain intact.
 
-Georgia Field now offers a collapsed "Start from address" control. The rep enters a numbered street address, city and five-digit ZIP (Georgia is fixed), then presses "Find on map". A single matching U.S. Census result moves the map to roof-level orientation. The returned address is displayed for review. The rep must still tap the actual roof and use the existing signed-parcel/visit workflow.
+The pin is an address match, NOT proof of GPS presence, a roof, property identity or a visit. No parcel query, activity lease, home, visit, note, calendar entry or recording is created by searching. Address disclosure remains explicit: Census receives the address only upon pressing Find on map, never per keystroke.
 
-The search itself creates no home, visit, parcel token, presence claim or shared status pin. It never claims the searched location is the rep's GPS position. Existing dirty drafts, visit retry identities, note/recording state and presence are preserved. Search is disabled while the visit/note sheet or a blocking operation is active; requests are locked and aborted on unmount. Recenter remains the real GPS control.
+Single-slot behavior
+- One address-search preview, replaced by a later successful search. Repeated/rapid submissions never accumulate markers. Lookup failures leave the previous preview intact.
+- The flag starts collapsed and toggles when the pin is tapped. It says Address match only / Roof not confirmed / Visit not saved. No active-door pulse.
+- Choose actual roof removes ONLY the local preview, leaving the real map hit target available for the next actual roof tap. Clear address pin also removes only the preview. Neither releases activity, discards a draft, edits notes or touches audio.
+- The existing signed roof-tap/parcel confirmation workflow then creates/reuses the canonical provisional door. It removes the address preview, so same-parcel retaps do not add another pin or operation. Existing dirty-draft/switch/discard and recording/save locks remain.
+- An already-marked identical displayed address suppresses an additional search preview. This display comparison does not change literal parcel identifiers. Neighboring roofs or distinct units are not merged by proximity.
+- Address preview is temporary and device-local, not team-shared or persisted as a visit draft. Refresh clears it. Existing private draft recovery stays unchanged.
 
-## Boundary and provider access
+Verification acceptance
+- Typecheck and focused address, egress, navigation, field-pin/identity/presence tests.
+- Real built mobile/desktop MapLibre with explicitly fictional API/basemap/parcel/lease fixtures: empty ZIP, one immediate marker, repeated and rapid submissions, replacement/no-match, collapsed/toggled flags, dirty-draft preservation, safe clear/choose actions, canonical handoff and same-parcel retap deduplication, no address-triggered business writes, 44px controls, no horizontal overflow.
+- Existing address-orientation browser regression adapted only for the ZIP (optional) label.
+- Final committed builds sealed before Georgia-only protected deployment. All DB row/schema/environment/gates/services preservation and rollback checks use the existing immutable-release procedure.
+- Real public mobile-sized browser verification must use an actual public government address, empty ZIP, actual Census response and denied GPS permission, with no mocked API/basemap or business writes. Mobile browser emulation is NOT physical-phone/GPS-walking acceptance.
 
-The endpoint is POST /api/field-capture/address-location, authenticated and active-membership guarded by the existing router, with the existing Georgia campaign authorization before any provider call. Addresses stay out of request URLs, and responses are private/no-store. Strict fields, street/city/ZIP limits and ten lookups per authenticated user per minute are enforced. A lookup is read-only and remains usable while field writes are paused; visit/presence/note writes retain their existing pause gate.
-
-A deliberately narrow egress addition allows only the exact Census HTTPS structured-address endpoint, fixed GA state, current benchmark, JSON format and six validated parameters, in the existing flagged Georgia parcel pilot. Rehearsal/general geocoders, alternate hosts, extra/duplicate parameters, bulk queries and redirects remain denied. Only street/city/state/ZIP/benchmark/format are sent; campaign/user/team identifiers are not sent. The UI discloses Census access before submission. Returned state, ZIP, house number and finite Georgia-envelope coordinates are checked; ambiguous/no-match/provider failures produce explicit errors with no invented fallback.
-
-No paid provider, new environment flag, database migration or customer-data write was added.
-
-## Verification
-
-- Workspace typecheck passed.
-- Address/provider/egress/HTTP tests passed, including invalid fields, anonymous/foreign campaign requests, rate limiting, wrong-state/ZIP/house-number rejection, ambiguity and provider errors.
-- Existing roof/navigation/assigned-zone regression tests passed; added tests prove address orientation works without GPS, fabricates no GPS dot, leaves a held door untouched and recenters to actual GPS.
-- Frontend production build and normal/pilot API builds passed. Existing source-map/chunk-size warnings remain.
-- Actual built app + real Chromium/MapLibre browser checks passed at 390x844 and 1280x900: GPS-denied map opening, success/failure preserving the exact stored dirty draft, no capture writes from search, 44px address controls, no horizontal overflow, collapsible panel and retained GPS control. Browser API and raster tiles were explicitly fictional fixtures, not live field data or physical-phone certification.
-- A separate real Census request through the exact egress guard resolved a public Atlanta government address (55 Trinity Ave SW, Atlanta, GA 30303). No customer address was used, and no record was created.
-
-Browser evidence is local under /root/business/planning/georgia-address-start-qa/RESULT.json (screenshots alongside it). This is a review candidate based on catchup/pulsia-field-georgia-20261010 (PR #45), not a merge or deployment. The running Georgia service, GitHub main, older worktrees, databases and other PRs are unchanged.
+Main and unrelated environments are not merged/deployed. Broader catch-up changes are excluded; start from the exact live ga-address-start baseline.
