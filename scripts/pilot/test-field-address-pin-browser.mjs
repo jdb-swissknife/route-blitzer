@@ -11,7 +11,10 @@ try{
   const context=await browser.newContext({viewport,serviceWorkers:'block'});
   const tilePage=await context.newPage(),tile=Buffer.from(await tilePage.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');x.fillStyle='#e2e8f0';x.fillRect(0,0,256,256);x.fillStyle='#64748b';x.font='14px sans-serif';x.fillText('FICTIONAL QA TILE',24,128);return c.toDataURL('image/png').split(',')[1];}),'base64');await tilePage.close();
   await context.addInitScript(dirty=>{
-   Object.defineProperty(navigator,'geolocation',{value:{watchPosition(_success,failure){queueMicrotask(()=>failure({code:1,message:'Synthetic GPS denial'}));return 1;},clearWatch(){}}});
+   Object.defineProperty(navigator,'geolocation',{value:{watchPosition(success,failure){
+    if(dirty)queueMicrotask(()=>failure({code:1,message:'Synthetic GPS denial'}));
+    else {window.__qaFieldGPS=(lat,lng)=>success({coords:{latitude:lat,longitude:lng,accuracy:10},timestamp:Date.now()});queueMicrotask(()=>window.__qaFieldGPS(33.7503,-84.3903));}
+    return 1;},clearWatch(){}}});
    if(dirty)localStorage.setItem('pulsia-field-draft:901:1',JSON.stringify({lat:33.75015,lng:-84.39015,address:'456 UNTOUCHED LN, ATLANTA, GA 30303',parcelKey:JSON.stringify(['fulton_ga','fulton_arcgis','fictional-dirty-roof','']),dirty:true,left:true,operationId:'00000000-0000-4000-8000-000000000901',updatedAt:Date.now()}));
   },dirty);
   let fail=false,addressCalls=0,parcelCalls=0,lease=null;const mutations=[],requests=[];
@@ -70,6 +73,23 @@ try{
    await page.locator('[data-pin-kind="provisional"]').waitFor();await page.waitForFunction(()=>document.querySelector('[data-active-door="true"]'));
    assert.equal(await pin.count(),0);assert.equal(await page.locator('[data-field-property-key]').count(),1);assert.equal(parcelCalls,1);
    const canonical=await page.evaluate(()=>JSON.parse(localStorage.getItem('pulsia-field-draft:901:1')));assert.equal(canonical.parcelKey,parcelKey);
+   await page.getByRole('button',{name:'Open visit',exact:true}).waitFor();
+   assert.equal(await page.getByRole('button',{name:'Recenter and follow GPS',exact:true}).count(),0);
+   await page.waitForFunction(()=>!document.querySelector('.maplibregl-map').__rbMap.isMoving());
+   const cameraBefore=await page.evaluate(()=>{const m=document.querySelector('.maplibregl-map').__rbMap,c=m.getCenter();return {lat:c.lat,lng:c.lng,zoom:m.getZoom()};});
+   await page.evaluate(()=>window.__qaFieldGPS(33.7506,-84.3906));
+   const cameraAfter=await page.evaluate(()=>{const m=document.querySelector('.maplibregl-map').__rbMap,c=m.getCenter();return {lat:c.lat,lng:c.lng,zoom:m.getZoom()};});
+   assert.deepEqual(cameraAfter,cameraBefore);
+   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('pulsia-field-draft:901:1')).parcelKey),canonical.parcelKey);
+   await page.screenshot({path:path.join(out,`door-card-no-gps-${viewport.width}.png`)});
+   const selectedPin=page.locator('[data-pin-kind="provisional"]');
+   await selectedPin.getByRole('button',{name:'Pin at 123 FICTIONAL LN, ATLANTA, GA 30303',exact:true}).click();
+   await page.getByRole('button',{name:'Recenter and follow GPS',exact:true}).waitFor();
+   assert.equal(await page.getByRole('button',{name:'Open visit',exact:true}).count(),0);
+   await selectedPin.getByRole('button',{name:'Pin at 123 FICTIONAL LN, ATLANTA, GA 30303',exact:true}).click();
+   await page.getByRole('button',{name:'Open visit',exact:true}).waitFor();
+   assert.equal(await page.getByRole('button',{name:'Recenter and follow GPS',exact:true}).count(),0);
+   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('pulsia-field-draft:901:1')).parcelKey),canonical.parcelKey);
    await page.evaluate(()=>document.querySelector('.maplibregl-map').__rbMap.fire('click',{lngLat:{lat:33.75001,lng:-84.39001},originalEvent:new MouseEvent('click')}));
    await page.waitForFunction(()=>!Array.from(document.querySelectorAll('button')).some(b=>b.innerText==='Finding address…'));
    await page.waitForTimeout(250);assert.equal(parcelCalls,2);assert.equal(await page.locator('[data-field-property-key]').count(),1);
@@ -90,8 +110,8 @@ try{
   const layout=await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth,heights:Array.from(document.querySelectorAll('section[aria-label="Start from a Georgia address"] input,section[aria-label="Start from a Georgia address"] button')).map(e=>e.getBoundingClientRect().height)}));
   assert.ok(layout.width<=layout.viewport);assert.ok(layout.heights.every(h=>h>=44));
   await page.screenshot({path:path.join(out,`address-pin-${viewport.width}-${dirty?'dirty':'clean'}.png`)});
-  checks.push({viewport,dirtyDraft:dirty,status:'PASS',checks:['Blank ZIP succeeds and is not required','One automatic local pin; no pulse or automatic flag','Pin flag toggles without roof lookups','Rapid repeated submission creates one lookup','Different search replaces, failed search preserves one pin','Clear/choose roof preserve exact original draft','No address-triggered parcel/presence/visit writes',...(dirty?[]:['Confirmed roof replaces preview with one canonical pin','Nearby same-parcel retap keeps same pin and operation','Same-address repeat reuses canonical pin']), '44px controls and no horizontal overflow']});
+  checks.push({viewport,dirtyDraft:dirty,status:'PASS',checks:['Blank ZIP succeeds and is not required','One automatic local pin; no pulse or automatic flag','Pin flag toggles without roof lookups','Rapid repeated submission creates one lookup','Different search replaces, failed search preserves one pin','Clear/choose roof preserve exact original draft','No address-triggered parcel/presence/visit writes',...(dirty?[]:['Confirmed roof replaces preview with one canonical pin','Open visit flag has no competing geolocate; closing restores GPS; reopening hides it without changing selected parcel','Nearby same-parcel retap keeps same pin and operation','Same-address repeat reuses canonical pin']), '44px controls and no horizontal overflow']});
   await context.close();
  }
- assert.deepEqual(errors,[]);const result={status:'PASS',scope:'Real compiled app and MapLibre; fictional API, raster, parcel and lease fixtures ONLY. No live writes or physical-phone certification.',checks,errors};await fs.writeFile(path.join(out,'RESULT.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));
+ assert.deepEqual(errors,[]);const result={status:'PASS',scope:'Real compiled app and MapLibre; fictional GPS, API, raster, parcel and lease fixtures ONLY. No live writes or physical-phone certification.',checks,errors};await fs.writeFile(path.join(out,'RESULT.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));
 }catch(e){if(currentPage)await currentPage.screenshot({path:path.join(out,'failure.png')});console.error(JSON.stringify({status:'FAIL',errors,message:e.message,body:currentPage?await currentPage.locator('body').innerText():null}));throw e;}finally{await browser.close();}

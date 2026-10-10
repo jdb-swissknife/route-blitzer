@@ -75,6 +75,7 @@ function makeHomeTarget(home: HomeRecord, campaignId: number): HomeTarget {
 type ActiveDoorPin = import('../../../../lib/field-presence').FieldPresence;
 type UnifiedFieldPin=import('@/lib/field-pins').FieldPin;
 import {renderFieldPins} from '@/lib/field-map-pins';
+import {hasOpenVisitFlag} from '@/lib/field-pins';
 export function NeighborhoodDetailMap({
   centerLng,
   centerLat,
@@ -147,6 +148,9 @@ export function NeighborhoodDetailMap({
   const latestLocationRef = useRef<{ lat: number; lng: number; accuracy: number | null } | null>(null);
   latestLocationRef.current = fieldNavigation ? fieldNavigation.location : locatedPosition ?? liveUserLocation ?? userLocation ?? null;
   const fieldRef = useRef(fieldNavigation); fieldRef.current = fieldNavigation;
+  // GPS is a map-level orientation tool, never an action beside Open visit.
+  // Hide it while that flag is visible; closing the flag restores the control.
+  const showLocateControl = !fieldNavigation || !hasOpenVisitFlag(unifiedFieldPins);
   const handlersRef = useRef({onMapClick,onHomeClick,onFieldInteraction,onFieldInteractionEnd,onFieldRecenter,selectionBusy});
   handlersRef.current = {onMapClick,onHomeClick,onFieldInteraction,onFieldInteractionEnd,onFieldRecenter,selectionBusy};
   const appliedCamera = useRef<number | null>(null);
@@ -186,6 +190,7 @@ export function NeighborhoodDetailMap({
   },[]);
 
   async function findMyLocation() {
+    if (!showLocateControl) return;
     if (fieldRef.current) { handlersRef.current.onFieldRecenter?.(); return; }
     if (locating) return;
     const generation = ++locateGeneration.current;
@@ -1107,8 +1112,8 @@ export function NeighborhoodDetailMap({
           )}
         </div>
       )}
-      {/* Explicit fresh GPS lookup; does not select a door or call a save API. */}
-      <button
+      {/* Map-level GPS remains available when no Open visit flag is open. */}
+      {showLocateControl && <button
         type="button"
         aria-label={fieldNavigation ? 'Recenter and follow GPS' : 'Find my location'}
         title={fieldNavigation ? 'Recenter and follow GPS' : 'Find my location'}
@@ -1119,7 +1124,7 @@ export function NeighborhoodDetailMap({
         style={{ transform: "translateY(96px)" }}
       >
         {locating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Crosshair className="h-4 w-4" />}
-      </button>
+      </button>}
       {!fieldNavigation && locationNotice && <p role="status" aria-live="polite" className="absolute left-2 right-14 top-2 z-20 rounded bg-white/95 p-2 text-xs text-slate-800 shadow-sm">{locationNotice}</p>}
       {/* Basemap toggle: street ↔ satellite (roof-level aerial) */}
       <div className="absolute left-2 bottom-6 z-10 flex rounded-lg overflow-hidden border border-slate-300 bg-white/95 shadow-sm text-xs font-medium">
