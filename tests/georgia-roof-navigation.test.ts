@@ -22,6 +22,19 @@ test('map open creates one watch, starts at neighborhood zoom and progressively 
   assert.ok(h.events.every(e=>typeof e.timestamp==='string' && 'accuracy' in e));h.nav.stop();assert.equal(h.clears,1);
 });
 test('accuracy zoom is proportional and bounded',()=>{assert.equal(accuracyZoom(160),16);assert.equal(accuracyZoom(80),17);assert.equal(accuracyZoom(20),19);assert.equal(accuracyZoom(5),20);});
+test('address search provides a camera even without GPS, never fabricates a GPS dot, and ignores outside Georgia',()=>{
+  const h=harness(null);h.nav.start();h.deny();h.nav.showAddress({lat:33.75,lng:-84.39});
+  assert.equal(h.nav.state.camera?.lat,33.75);assert.equal(h.nav.state.camera?.zoom,18);
+  assert.equal(h.nav.state.location,null);assert.equal(h.nav.state.following,false);
+  assert.match(h.nav.state.notice,/not your GPS position/);assert.match(h.nav.state.notice,/no visit has been logged/);
+  const camera=h.nav.state.camera;h.nav.showAddress({lat:44.9,lng:-93.2});assert.equal(h.nav.state.camera,camera);h.nav.stop();
+});
+test('address orientation does not move GPS or a held door; recenter returns to real GPS',()=>{
+  const h=harness();h.nav.start();h.fix();h.nav.holdSelection(true);
+  const location=h.nav.state.location;h.nav.showAddress({lat:33.75,lng:-84.39});assert.equal(h.nav.state.location,location);
+  h.advance(16000);h.fix(5,32.085);assert.equal(h.nav.state.camera?.lat,33.75);
+  h.nav.recenter();assert.equal(h.nav.state.camera?.lat,32.085);assert.equal(h.nav.state.following,true);h.nav.stop();
+});
 test('Minnesota GPS orients the map, then explicit campaign-area jump stays in Georgia',()=>{
   const h=harness();h.nav.start();h.fix(30,44.9778,-93.265);assert.equal(h.nav.state.camera?.lat,44.9778);assert.match(h.nav.state.notice,/outside Georgia/);assert.equal(h.events.at(-1)?.accuracy,30);
   h.nav.showCampaignArea();assert.equal(h.nav.state.camera?.lat,32.08);assert.equal(h.nav.state.following,false);h.fix(25,44.9779,-93.265);assert.equal(h.nav.state.camera?.lat,32.08);h.nav.stop();

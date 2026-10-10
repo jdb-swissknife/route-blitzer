@@ -12,6 +12,8 @@ import {
 import { NeighborhoodDetailMap, VisitSheet } from "./neighborhood-detail";
 import { VisitLogForm } from "@/components/visit-form";
 import { FieldHomeNotes } from "@/components/field-home-notes";
+import { FieldAddressSearch } from "@/components/field-address-search";
+import type { FieldAddressInput, FieldAddressLocation } from "../../../../lib/field-address";
 import {
   FieldNavigator,
   readFieldPosition,
@@ -727,6 +729,30 @@ export function FieldCaptureMap({
     if (operationBusy.current || blocked) return;
     void withBusy(() => probe(lat, lng));
   }
+  async function searchAddress(input: FieldAddressInput) {
+    if (operationBusy.current || blocked || formBlockedNow.current || noteBlockedNow.current) return;
+    operationBusy.current = true;
+    setBusy(true);
+    const epoch = ++generation.current;
+    lookupAbort.current?.abort();
+    const controller = new AbortController();
+    lookupAbort.current = controller;
+    const timer = setTimeout(() => controller.abort(), 12000);
+    try {
+      const result = await fetchAPI<FieldAddressLocation>("/field-capture/address-location", {
+        method: "POST", body: JSON.stringify({ campaignId, ...input }), signal: controller.signal,
+      });
+      if (epoch !== generation.current) return;
+      if (!validGeorgiaPoint(result.latitude, result.longitude)) throw new Error("No valid Georgia map location was returned. Your draft is unchanged.");
+      // Camera only: preserve drafts, visit retries, recordings and presence.
+      navigatorRef.current?.showAddress({ lat: result.latitude, lng: result.longitude });
+      return result.matchedAddress;
+    } finally {
+      clearTimeout(timer);
+      operationBusy.current = false;
+      setBusy(false);
+    }
+  }
   async function openLogger() {
     if (
       operationBusy.current ||
@@ -1034,6 +1060,7 @@ export function FieldCaptureMap({
           Show Georgia campaign area
         </Button>
       )}
+      <FieldAddressSearch disabled={busy || blocked || open || notesOpen} onSearch={searchAddress} />
       {homes.isError ? (
         <p role="alert">
           Could not verify saved pins. Reconnect and reload before logging.
