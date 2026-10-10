@@ -18,6 +18,9 @@ export interface FieldPin {
 }
 export const homeFieldKey = (home: Home) =>
   home.parcelIdentity || `home:${home.id}`;
+export function hasOpenVisitFlag(pins: FieldPin[] | undefined): boolean {
+  return pins?.some(pin => pin.flagOpen === true && pin.action === "Open visit") ?? false;
+}
 // One device-local slot, never a parcel identity. Exact displayed-address
 // comparison avoids piling a search preview onto an already marked door;
 // neighboring roofs and different units must never be merged by proximity.
