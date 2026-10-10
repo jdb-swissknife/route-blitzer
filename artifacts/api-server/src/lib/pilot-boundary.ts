@@ -24,7 +24,8 @@ export const pilotBoundary: RequestHandler = (req, res, next) => {
 // individual accounts. WRITE-PAUSED stays present and all ordinary guards apply.
 export const pilotWriteGate: RequestHandler = (req, res, next) => {
   const locateDiagnostic = req.method === 'POST' && req.path === '/api/field-capture/locate-diagnostics';
-  if (captureEnabled() && !["GET", "HEAD", "OPTIONS"].includes(req.method) && pilotWritePaused() && !locateDiagnostic && !/^\/api\/auth\/(login|logout)$/.test(req.path) && !pilotSetupRequest(req.method, req.path) && !pilotPreflightUser(req.method, req.path, req.userId)) {
+  const addressOrientation = req.method === 'POST' && req.path === '/api/field-capture/address-location';
+  if (captureEnabled() && !["GET", "HEAD", "OPTIONS"].includes(req.method) && pilotWritePaused() && !locateDiagnostic && !addressOrientation && !/^\/api\/auth\/(login|logout)$/.test(req.path) && !pilotSetupRequest(req.method, req.path) && !pilotPreflightUser(req.method, req.path, req.userId)) {
     res.status(503).json({error:"Field writes are paused. Contact your manager; this change was not saved."}); return;
   }
   next();

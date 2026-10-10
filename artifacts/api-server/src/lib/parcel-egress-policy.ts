@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { PARCEL_ENDPOINTS, PARCEL_FIELDS } from './parcel-providers';
+import { validFieldAddress } from '../../../../lib/field-address';
 export type ParcelEgressFlags = { pilot: boolean; rehearsal: boolean; parcel: boolean; chatham: boolean; liberty?: boolean };
 function validPoint(lon: string | null, lat: string | null): boolean {
   if (!lon || !lat || !/^-?\d+(?:\.\d+)?$/.test(lon) || !/^-?\d+(?:\.\d+)?$/.test(lat)) return false;
@@ -14,6 +15,11 @@ export function allowedParcelUrl(input: string | URL | Request, init: RequestIni
   const q = url.searchParams;
   // Duplicate params can have different upstream interpretation. Fail closed.
   if (new Set(q.keys()).size !== [...q.keys()].length) return;
+  // Georgia-only single-address orientation, never a bulk/general geocoder.
+  if (url.hostname === 'geocoding.geo.census.gov' && url.pathname === '/geocoder/locations/address' &&
+      [...q.keys()].length === 6 && [...q.keys()].every(k => ['street','city','state','zip','benchmark','format'].includes(k)) &&
+      q.get('state') === 'GA' && q.get('benchmark') === 'Public_AR_Current' && q.get('format') === 'json' &&
+      validFieldAddress({street:q.get('street') ?? '', city:q.get('city') ?? '', zip:q.get('zip') ?? ''})) return url;
   for (const county of ['fulton_ga', 'chatham_ga', 'liberty_ga'] as const) {
     const expected = new URL(PARCEL_ENDPOINTS[county]);
     if (url.hostname !== expected.hostname || url.pathname !== expected.pathname) continue;

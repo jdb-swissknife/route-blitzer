@@ -136,6 +136,11 @@ export class FieldNavigator {
     this.pause();this.state.camera={...area,zoom:16,key:++this.sequence};
     this.state.notice='Showing Georgia campaign area. Follow paused. Tap a Georgia roof to select a door.';this.emit();
   }
+  showAddress(area:{lat:number;lng:number}){
+    if(!validGeorgiaPoint(area.lat,area.lng))return;
+    this.pause();this.state.camera={...area,zoom:18,key:++this.sequence};
+    this.state.notice='Showing the searched address area, not your GPS position. Tap the actual roof to select a door; no visit has been logged.';this.emit();
+  }
   recenter(){
     this.interacting=false;this.selectionHeld=false;this.state.following=true;
     if(this.latest){this.bestZoom=Math.max(this.bestZoom,accuracyZoom(this.latest.accuracy));this.camera(this.latest,this.bestZoom);this.state.notice=`GPS ±${Math.round(this.latest.accuracy)} m · Following. Tap a roof to select a door.`;this.emit();}
