@@ -4,6 +4,7 @@ import { fieldPropertyKey } from "../lib/field-presence";
 import {
   fieldPins,
   addressFieldPin,
+  hasOpenVisitFlag,
   type FieldPin,
 } from "../artifacts/sales-outreach/src/lib/field-pins";
 import type { HomeRecord } from "../artifacts/sales-outreach/src/lib/api";
@@ -135,4 +136,13 @@ test("address preview cannot duplicate an already marked identical address or me
   assert.equal(addressFieldPin(address, [focus]), null);
   assert.ok(addressFieldPin({ ...address, matchedAddress: "123 TEST ST UNIT B, ATLANTA, GA, 30303" }, [focus]));
   assert.ok(addressFieldPin({ ...address, matchedAddress: "125 TEST ST, ATLANTA, GA, 30303" }, [focus]));
+});
+test("Open visit flag suppresses competing geolocate only while that flag is visible", () => {
+  assert.equal(hasOpenVisitFlag(undefined), false);
+  assert.equal(hasOpenVisitFlag([]), false);
+  assert.equal(hasOpenVisitFlag([{ ...focus, flagOpen: false }]), false);
+  assert.equal(hasOpenVisitFlag([{ ...focus, flagOpen: true }]), true);
+  assert.equal(hasOpenVisitFlag([{ ...focus, flagOpen: true, kind: "saved" }]), true);
+  assert.equal(hasOpenVisitFlag([{ ...focus, flagOpen: true, action: "Add note" }]), false);
+  assert.equal(hasOpenVisitFlag([{ ...focus, flagOpen: true, kind: "address", action: "Choose actual roof" }]), false);
 });
