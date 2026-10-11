@@ -20,6 +20,8 @@ s=s[:start]+r'''
   check('Additive product migration runs twice without changing historical qualifications or interest',JSON.stringify(await api('/visits/'+legacy))===oldVisit);
   check('All four products exist once',Number(db("SELECT count(*) FROM products WHERE code IN ('solar','hvac','roof','water_filtration')"))===4);
   await page.goto(base+'/my-zone?campaignId='+campaignId);await mapReady();await settled();
+  const build=await page.locator('[data-field-build]').getAttribute('data-field-build');
+  check('Exact immutable build ID recorded for photo acceptance',!!build);
   async function caseTap(){const lat=33.75125+index*.0002,lng=-84.39128+index*.0002;await page.evaluate(({lat,lng})=>document.querySelector('.maplibregl-map').__rbMap.jumpTo({center:[lng,lat],zoom:18}),{lat,lng});await settled(18);await tap(lat,lng);}
   async function files(colors) {return Promise.all(colors.map(async color=>({name:'fictional-'+color+'.png',mimeType:'image/png',buffer:Buffer.from(await page.evaluate(color=>{const c=document.createElement('canvas');c.width=40;c.height=30;const x=c.getContext('2d');x.fillStyle=color;x.fillRect(0,0,40,30);return c.toDataURL('image/png').split(',')[1];},color),'base64')})));}
   const photoCount=id=>Number(db(`SELECT count(*) FROM media WHERE type='photo' AND home_visit_id=${id}`));
@@ -84,7 +86,7 @@ s=s[:start]+r'''
   check('Not Interested retains immediate saving',counts().visits===4&&(await api('/visits/'+Number(db('SELECT max(id) FROM home_visits')))).outcome==='not_interested');
   check('Historical qualification and interest unchanged after new visits/photos',JSON.stringify(await api('/visits/'+legacy))===oldVisit);
   check('No browser exceptions',errors.length===0);check('No horizontal mobile overflow',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-  await fs.writeFile(out+'/RESULT.json',JSON.stringify({status:'PASS',checks,errors,scope:'Compiled mobile UI/API and disposable PostgreSQL. Synthetic roof/GPS and generated image fixtures, response-loss injection. Camera input exercised via file fixture, not physical iPhone hardware. No live writes.'},null,2));
+  await fs.writeFile(out+'/RESULT.json',JSON.stringify({status:'PASS',buildId:build,checks,errors,scope:'Compiled mobile UI/API and disposable PostgreSQL. Synthetic roof/GPS and generated image fixtures, response-loss injection. Camera input exercised via file fixture, not physical iPhone hardware. No live writes.'},null,2));
 }catch(error){await page.screenshot({path:out+'/FAIL.png'}).catch(()=>{});await fs.writeFile(out+'/RESULT.json',JSON.stringify({status:'FAIL',checks,errors,errorType:error.name,error:String(error.message),bodyText:await page.locator('body').innerText().catch(()=>null)},null,2));throw error;}finally{await browser.close();}
 '''
 p=D/'simple-visit-photos-browser.mjs';p.write_text(s)

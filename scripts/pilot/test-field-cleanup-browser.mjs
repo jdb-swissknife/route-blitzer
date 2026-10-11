@@ -518,7 +518,7 @@ try {
       (await page.locator("[data-field-build]").innerText()).replace(
         /\s+/g,
         " ",
-      ) === `ga-roof-1 · ${central}`.replace(/\s+/g, " "),
+      ) === `${build.match(/^(.+)-[0-9a-f]{12}-/)?.[1]} · ${central}`.replace(/\s+/g, " "),
   );
   await page.evaluate(() => window.__gpsEmit(40));
   await settled(18);
