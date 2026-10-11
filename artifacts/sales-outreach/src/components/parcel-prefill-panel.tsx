@@ -95,6 +95,15 @@ export function ParcelPrefillPanel({ lat, lon, accuracy, mode, campaignId, onCon
     else setNotice('Could not invalidate cached owner. You can edit the owner label manually.');
   }
   return <section className="rounded border border-slate-200 p-3 space-y-2" aria-label="County parcel pre-fill">
+    <div aria-label="Name filling" className="space-y-1">
+      <p className="text-sm font-medium">Fill contact name</p>
+      <p className="text-xs">Confirm the property, then choose the person you spoke with below. Names are never filled automatically or used to overwrite your entry.</p>
+      {busy ? <p role="status" className="text-xs">Checking county owner names…</p> : !candidate ?
+        <p role="status" className="text-xs">Select the correct county property below to see its name-filling options. If no county record is available, enter the resident's first and last name manually.</p> :
+        people.length === 0 && !reviewAllowed && <p role="status" className="text-xs">{candidate.isEntity ?
+          'The county lists a company, trust or other entity, not a resident. Ask for the resident and enter their first and last name manually.' :
+          'This county record has an incomplete or uncertain owner name that cannot safely fill a contact. Ask for the resident and enter their first and last name manually.'}</p>}
+    </div>
     {busy && <p role="status" className="text-xs">Finding address... {requireParcel ? 'Wait for the tapped roof parcel.' : 'You can enter the address manually now.'}</p>}
     {notice && <p role="status" className="text-xs">{notice}</p>}
     {!confirmed && (!candidate || manual) && result?.status === 'ok' && <div>

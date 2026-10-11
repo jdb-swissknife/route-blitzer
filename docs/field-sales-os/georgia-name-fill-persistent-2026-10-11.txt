@@ -1,0 +1,49 @@
+Georgia name filling: persistent UI and deployment contract (2026-10-11)
+
+Investigation
+  The actual live release was ga-simple-visit-photos-2e2561b376f9.
+  Its hashes matched the tested release, and it descends from all prior
+  name-copy/separate-owner/review fixes (130af24, 099851f, 42d162b).
+  Current live signed lookups for the two previous reported county records
+  passed; no live business rows changed. Latest deployment did not delete
+  those features. The user-specific disappearing path is not yet reproduced.
+  Existing controls were conditional on source eligibility and silently absent
+  on unsafe records. They are also disabled until property confirmation, and
+  typed contact names cannot be overwritten. Older PWA cache history is
+  documented in vite.config.ts but not established as this incident's cause.
+
+Change
+  Always show a Name filling section inside the county parcel panel, including
+  loading/no-record/entity/incomplete-record guidance. Preserve explicit person
+  confirmation, original county strings, manual multi-part name review, source
+  restrictions and non-overwrite behavior. No identity guessing, provider
+  expansion, permissions, database schema or business-record changes.
+
+Release contract
+  name_fill_release_gate.py is installed on the Georgia host and invoked by
+  /opt/pulsia-georgia/ops/select-code.py before its symlink changes. New
+  releases require five passing exact-build browser receipts: reviewed names,
+  both independent owner choices, simple visit/photos and cleanup. Receipt
+  build IDs and artifact hashes must match the deployed API and frontend;
+  name-copy/review compiled markers and preserved feature flags are mandatory.
+  The one pinned previous live commit is permitted for a safe code rollback,
+  still requiring the existing name capabilities. Missing contract, stale
+  receipts, missing suite, lost markers and byte drift fail closed.
+  Seal only a clean commit descending from the three named earlier fixes.
+  Never bypass this selector or rebuild artifacts after acceptance/sealing.
+
+Verification
+  scripts/pilot/test_name_fill_release_gate.py: synthetic gate rejection tests.
+  scripts/pilot/test-reviewed-owner-name-browser.py: compiled mobile UI/API,
+  disposable PostgreSQL, copied source strings and synthetic geometry; now
+  includes visible name filling and unsafe-source explanation checks.
+  scripts/pilot/test-name-owner-lines-browser.py: both owner choices, save and
+  private readback on separate disposable databases, visible section check.
+  Existing parcel regression, simple visit/photos and cleanup suites retained.
+  Operations evidence: /root/business/operations/pulsia-georgia/name-fill-persistent-20261011
+
+Limitations
+  The failing property/browser flow was not supplied. Do not claim that this
+  explains every previous deployment complaint, certifies physical phones, or
+  makes unavailable county names safely fillable. Request a property or screen
+  if the user still sees a different result after this release.
