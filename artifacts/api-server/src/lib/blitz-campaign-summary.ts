@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
+import { standingCampaign } from "./connected-staging";
 import {
   appointmentsTable,
   blitzCampaignMembersTable,
@@ -33,7 +34,7 @@ function calendarDateInTimezone(timezone: string, now = new Date()): string {
   return `${values.get("year")}-${values.get("month")}-${values.get("day")}`;
 }
 
-function campaignDay(campaign: { startDate: string; endDate: string; timezone: string; status: string }) {
+function campaignDay(campaign: { id: number; startDate: string; endDate: string; timezone: string; status: string }) {
   const today = calendarDateInTimezone(campaign.timezone);
   const totalDays = dateDiff(campaign.startDate, campaign.endDate) + 1;
   const dayNumber = today < campaign.startDate || today > campaign.endDate
@@ -51,7 +52,8 @@ function campaignDay(campaign: { startDate: string; endDate: string; timezone: s
     dayNumber,
     totalDays,
     daysRemaining: today < campaign.startDate ? totalDays : today > campaign.endDate ? 0 : dateDiff(today, campaign.endDate),
-    state,
+    state: standingCampaign(campaign.id) && campaign.status === "active" ? "active" : state,
+    standingPrivateStaging: standingCampaign(campaign.id),
   } as const;
 }
 

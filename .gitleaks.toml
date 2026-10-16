@@ -1,0 +1,26 @@
+# Use default rules; allow only this exact, reviewed synthetic DOM locator.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+[[rules.allowlists]]
+description = "DOM-only synthetic roof marker identifier, not a credential"
+condition = "AND"
+paths = ['''(?:^|/)scripts/pilot/test-field-pin-anchor-browser\.mjs$''']
+regexTarget = "secret"
+regexes = ['''^synthetic-roof-0$''']
+
+[[rules.allowlists]]
+description = "Existing-main public market identifier, not a credential"
+condition = "AND"
+paths = ['''(?:^|/)SESSION-PROMPTS/s42-field-sales-os-market-intelligence-slice-a-real-data-evidence-spine\.md$''']
+regexTarget = "secret"
+regexes = ['''^buffalo_cheektowaga_msa_2023_v0$''']
+
+[[rules.allowlists]]
+description = "Existing-main planning scope identifier, not a credential"
+condition = "AND"
+paths = ['''(?:^|/)data/planning/test-region-2026-07-04\.json$''']
+regexTarget = "secret"
+regexes = ['''^test-region-2026-07-04$''']

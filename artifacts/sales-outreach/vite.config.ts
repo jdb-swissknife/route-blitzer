@@ -2,12 +2,20 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
+import { execFileSync } from 'node:child_process';
+const buildTimestamp = new Date().toISOString();
+const buildVersion = process.env.PULSIA_BUILD_VERSION ?? 'ga-roof-1';
+const revision = process.env.PULSIA_BUILD_REVISION ?? execFileSync('git',['rev-parse','--short=12','HEAD'],{encoding:'utf8'}).trim();
+const buildId = `${buildVersion}-${revision}-${buildTimestamp}`;
 
 const rawPort = process.env.PORT ?? "3000";
 const port = Number(rawPort);
 const basePath = process.env.BASE_PATH ?? "/";
 
 export default defineConfig({
+  define: {
+    __FIELD_BUILD__: JSON.stringify({version:buildVersion,timestamp:buildTimestamp,id:buildId}),
+  },
   base: basePath,
   plugins: [
     react(),

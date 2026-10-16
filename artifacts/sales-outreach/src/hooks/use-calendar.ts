@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSession } from '@/lib/use-session';
 import {
   api,
   type Appointment,
@@ -19,38 +21,27 @@ export function useAppointments(params?: {
   campaignId?: number;
   enabled?: boolean;
 }) {
-  const [appointments, setAppointments] = useState<Appointment[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-
-  const key = JSON.stringify(params ?? {});
   const enabled = params?.enabled ?? true;
+  const {session}=useSession();
   const requestParams = params ? { ...params, enabled: undefined } : undefined;
+  const query = useQuery({queryKey:['calendar-appointments',session?.userId,requestParams],queryFn:()=>api.getAppointments(requestParams),enabled:enabled&&!!session,
+    refetchInterval:30_000,refetchOnWindowFocus:true,staleTime:15_000});
+  return { appointments:query.data ?? [], isLoading:!enabled || query.isLoading, isError:query.isError, refetch:query.refetch };
+}
 
-  const refetch = useCallback(async () => {
-    if (!enabled) {
-      setAppointments([]);
-      setIsLoading(true);
-      return;
-    }
-    try {
-      const data = await api.getAppointments(requestParams);
-      setAppointments(data);
-    } catch (err) {
-      console.warn("Failed to fetch appointments:", err);
-    } finally {
-      setIsLoading(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, enabled]);
-
-  useEffect(() => {
-    void refetch();
-  }, [refetch]);
-
-  return { appointments, isLoading, refetch };
+export function useAppointmentAttention(campaignId?: number, scope: 'mine' | 'team' = 'mine', enabled = true) {
+  const {session}=useSession();
+  return useQuery({queryKey:['appointment-attention',session?.userId,campaignId ?? null,scope],queryFn:()=>api.getAppointmentAttentionCount({campaignId,scope}),
+    enabled:enabled&&!!session,refetchInterval:30_000,refetchOnWindowFocus:true,staleTime:15_000});
+}
+export function appointmentAttentionBadge(data: {overdue:number;late:number;dueSoon:number;unassigned:number} | undefined, manager: boolean) {
+  if (!data) return '';
+  return [data.overdue ? `${data.overdue} overdue` : '',data.late ? `${data.late} late` : '',manager && data.unassigned ? `${data.unassigned} to assign` : '',
+    data.dueSoon ? `${data.dueSoon} starting soon` : ''].filter(Boolean).join(' · ');
 }
 
 export function useCreateAppointment(onDone: () => void) {
+  const queryClient = useQueryClient();
   return useCallback(
     async (data: {
       homeVisitId: number;
@@ -61,6 +52,8 @@ export function useCreateAppointment(onDone: () => void) {
     }): Promise<{ appointment: Appointment; conflict: AppointmentConflict | null } | null> => {
       try {
         const res = await api.createAppointment(data);
+        void queryClient.invalidateQueries({queryKey:['calendar-appointments']});
+        void queryClient.invalidateQueries({queryKey:['appointment-attention']});
         onDone();
         return res;
       } catch (err) {
@@ -73,6 +66,7 @@ export function useCreateAppointment(onDone: () => void) {
 }
 
 export function useUpdateAppointment(onDone: () => void) {
+  const queryClient = useQueryClient();
   return useCallback(
     async (
       id: number,
@@ -93,6 +87,8 @@ export function useUpdateAppointment(onDone: () => void) {
     } | null> => {
       try {
         const res = await api.updateAppointment(id, data);
+        void queryClient.invalidateQueries({queryKey:['calendar-appointments']});
+        void queryClient.invalidateQueries({queryKey:['appointment-attention']});
         onDone();
         return res;
       } catch (err) {
@@ -105,10 +101,13 @@ export function useUpdateAppointment(onDone: () => void) {
 }
 
 export function useCancelAppointment(onDone: () => void) {
+  const queryClient = useQueryClient();
   return useCallback(
     async (id: number): Promise<boolean> => {
       try {
         await api.cancelAppointment(id);
+        void queryClient.invalidateQueries({queryKey:['calendar-appointments']});
+        void queryClient.invalidateQueries({queryKey:['appointment-attention']});
         onDone();
         return true;
       } catch (err) {

@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { assignedZonesForCampaign, homesForAssignedZone, nextAssignedZoneId } from '../artifacts/sales-outreach/src/lib/assigned-zone-navigation';
+import type { ManagerZone, HomeRecord, RepZoneTint } from '../artifacts/sales-outreach/src/lib/api';
+const zone = (id:number, patch:Partial<ManagerZone> = {}):ManagerZone => ({id,name:`Test zone ${id}`,color:'#00aa00',planningScopeKey:'test',status:'active',sortOrder:id,ownerRep:{userId:7,name:'Test rep',initials:null},neighborhoodCount:1,estimatedKnocks:10,neighborhoods:[{id:10,name:'Test neighborhood',zip:'99998',latitude:33,longitude:-82,scoreTier:'strong',knockScore:80,estimatedKnocks:10,hull:null}],hullPolygon:null,boundary:null,blitzCampaignId:1,...patch});
+const home = (id:number, nb=10, campaign=1) => ({id,neighborhoodId:nb,blitzCampaignId:campaign}) as HomeRecord;
+const tint:RepZoneTint={campaignId:1,territoryVisibilityMode:'shared_pool',zones:[{zoneId:1,name:'One',color:'#00aa00',boundary:null,points:[[1,1],[2,2]],homeIds:[1,3]},{zoneId:2,name:'Two',color:'#aa0000',boundary:null,points:[[3,3]],homeIds:[2]}],slicedZoneIds:[1,2],unslicedPoints:[]};
+test('Only current rep, active, exact-campaign zones in stable order',()=>{const list=[zone(2),zone(1),zone(3,{status:'inactive'}),zone(4,{blitzCampaignId:2}),zone(5,{ownerRep:{userId:8,name:'Other',initials:null}})];assert.deepEqual(assignedZonesForCampaign(list,1,7).map(z=>z.id),[1,2]);assert.equal(list[0].id,2);});
+test('Cycles first-next-next-first; removed selection starts at first',()=>{const z=[zone(1),zone(2),zone(3)];assert.equal(nextAssignedZoneId(z,1),2);assert.equal(nextAssignedZoneId(z,2),3);assert.equal(nextAssignedZoneId(z,3),1);assert.equal(nextAssignedZoneId(z,99),1);});
+test('Single and empty assignment lists are safe',()=>{assert.equal(nextAssignedZoneId([zone(1)],1),1);assert.equal(nextAssignedZoneId([],null),null);});
+test('Sliced map includes selected zone homes across neighborhoods, not adjacent zones',()=>{assert.deepEqual(homesForAssignedZone([home(1),home(2),home(3,11),home(4),home(1,10,2)],zone(1),tint).map(h=>h.id),[1,3]);});
+test('Unsliced neighborhood fallback excludes other sliced zones',()=>{const t={...tint,slicedZoneIds:[2]};assert.deepEqual(homesForAssignedZone([home(1),home(2),home(4),home(5,11)],zone(1),t).map(h=>h.id),[1,4]);});
+test('Exclusive mode and foreign campaign never broaden to a neighborhood',()=>{assert.deepEqual(homesForAssignedZone([home(4)],zone(1),{...tint,territoryVisibilityMode:'exclusive_zones',slicedZoneIds:[]}),[]);assert.deepEqual(homesForAssignedZone([home(1)],zone(1,{blitzCampaignId:2}),tint),[]);});

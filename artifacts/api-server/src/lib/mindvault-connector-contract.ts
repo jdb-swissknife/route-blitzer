@@ -80,6 +80,7 @@ const visitFact = z.object({
   visit_ref: z.string().regex(/^visit:\d+$/), member_ref: z.string().regex(/^membership:\d+$/), campaign_ref: z.string().regex(/^campaign:\d+$/),
   neighborhood_ref: z.string().regex(/^neighborhood:\d+$/), observed_at: z.string().datetime({ offset: true }), normalized_outcome: z.enum(["not_home", "callback", "book", "not_interested"]),
   callback_at: nullableDateTime, appointment_ref: z.string().regex(/^appointment:\d+$/).nullable(), approved_product_disposition: z.string().nullable(),
+  restrictions: z.object({ noAdvertisingMail: z.literal(true) }).strict().optional(),
   source_state: sourceState, correction, authoritative_source: factReference,
 }).strict();
 

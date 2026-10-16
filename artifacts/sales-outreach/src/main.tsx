@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
 import "./index.css";
+import {georgiaOriginAction,georgiaCanonicalUrl} from './lib/field-origin';
 
 function reportClientError(kind: string, error: unknown) {
   const normalized = error instanceof Error
@@ -36,7 +37,10 @@ if ("serviceWorker" in navigator) {
 }
 
 const root = createRoot(document.getElementById("root")!);
-void import("./App")
+const originAction=georgiaOriginAction(window.location.href,window.top!==window.self);
+if(originAction==='redirect')window.location.replace(georgiaCanonicalUrl(window.location.href));
+else if(originAction==='open-directly')root.render(<div className="p-6"><h1>Open Georgia Field directly</h1><p>Location and microphone access require the app in its own tab, not an embedded page.</p><a href={georgiaCanonicalUrl(window.location.href)} target="_top">Open Georgia Field</a></div>);
+else void import("./App")
   .then(({ default: App }) => root.render(<App />))
   .catch((error: unknown) => {
     reportClientError("app-import", error);

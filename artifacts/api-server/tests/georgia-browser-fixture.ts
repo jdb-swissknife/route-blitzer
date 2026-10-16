@@ -1,0 +1,11 @@
+import {pool} from '@workspace/db';
+import {hashPassword} from '../src/lib/password';
+import {onboardExplicitTeam} from '../src/lib/team-onboarding';
+import {randomBytes} from 'node:crypto';
+import fs from 'node:fs';
+if(!process.env.DATABASE_URL?.includes('/pulsia_ga_disposable?')) throw new Error('Disposable only');
+const tag=Date.now(),username=`Browser Fixture Manager ${tag}`,password=randomBytes(24).toString('base64url');
+const {rows}=await pool.query("INSERT INTO users(username,first_name,last_name,role,password_hash,must_reset) VALUES($1,'Browser','Fixture','manager',$2,false) RETURNING id",[username,hashPassword(password)]);
+const team=await onboardExplicitTeam({workspace:{name:`Browser fixture ${tag}`,slug:`ga-browser-${tag}`,stateCode:'GA',timezone:'America/New_York'},team:{name:'Browser fictional team',slug:'browser-fictional'},members:[{userId:rows[0].id,role:'leader'}]});
+fs.writeFileSync('/root/business/planning/pulsia-georgia-pilot-20260919/.browser-access.json',JSON.stringify({username,password,teamId:team.teamId,tag}),{mode:0o600});
+console.log('Disposable browser manager/team provisioned; no homes or zones');await pool.end();

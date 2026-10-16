@@ -1,0 +1,636 @@
+{
+  "baseline": "51342f9b8d2dec5a90fa672b2886737e36250f27",
+  "origin": "private canonical GitHub repository",
+  "source_identity": "fbeebabef912b816642f024c4bfff94c0609f53a",
+  "publication": "sanitized delta onto canonical history; original snapshots retained",
+  "canonical_missing_from_snapshot_retained": [],
+  "excluded": {
+    "ARTIFACT-MANIFEST.json": "historical local inventory; provenance recorded separately"
+  },
+  "files": [
+    {
+      "path": ".env.example",
+      "sha256": "b1af2c5d464230ac258b12cff424cafeb95eb56edd271f8bfe7725cce899b7c0",
+      "source_snapshot": "field",
+      "source_relative_path": ".env.example",
+      "source_sha256": "b1af2c5d464230ac258b12cff424cafeb95eb56edd271f8bfe7725cce899b7c0",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/build.mjs",
+      "sha256": "fc43281a4181a817c1568b7f64ab76b5ad881a680fab00c0f67b8792bdc785a8",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/build.mjs",
+      "source_sha256": "e5cefa3577890b7aa36a710bf784c145cbffd405585ef89d4cd9f1ad624a19fd",
+      "disposition": "reconciliation-or-documentation"
+    },
+    {
+      "path": "artifacts/api-server/src/app.ts",
+      "sha256": "eaba2275b80bcc32197a0bf84725d59293c41211ef96b57b294fb84ea85072ba",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/app.ts",
+      "source_sha256": "eaba2275b80bcc32197a0bf84725d59293c41211ef96b57b294fb84ea85072ba",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/connected-index.ts",
+      "sha256": "db0b1e1c0271764f304bd285f5477d283ac6a44e6d0cdd44f1c71c86a2014598",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/connected-index.ts",
+      "source_sha256": "db0b1e1c0271764f304bd285f5477d283ac6a44e6d0cdd44f1c71c86a2014598",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/georgia-bootstrap-cli.ts",
+      "sha256": "0b775d8c4c8501f196aeb96c0cc423e536b33e530ca6e60d2c3cff17ad324cb2",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/georgia-bootstrap-cli.ts",
+      "source_sha256": "0b775d8c4c8501f196aeb96c0cc423e536b33e530ca6e60d2c3cff17ad324cb2",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/index.ts",
+      "sha256": "71044e2a54e7233318df5b331c16f6d681c81811db509225a71490b989188346",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/index.ts",
+      "source_sha256": "71044e2a54e7233318df5b331c16f6d681c81811db509225a71490b989188346",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/lib/blitz-campaign-summary.ts",
+      "sha256": "ecea406f5f23b9c024b4c73cca907c8d870135481038615cfff0f587b2e47f5e",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/lib/blitz-campaign-summary.ts",
+      "source_sha256": "ecea406f5f23b9c024b4c73cca907c8d870135481038615cfff0f587b2e47f5e",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/lib/blitz-campaigns.ts",
+      "sha256": "2279112884b1f7763c255ca7f8491eb79f649e513206f3d2577f98bf04c106af",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/lib/blitz-campaigns.ts",
+      "source_sha256": "2279112884b1f7763c255ca7f8491eb79f649e513206f3d2577f98bf04c106af",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/lib/campaign-product-policy.ts",
+      "sha256": "5c150aeefe99d87d98aa91297513fb2a0917f96b147be5b42441c1061940d894",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/lib/campaign-product-policy.ts",
+      "source_sha256": "5c150aeefe99d87d98aa91297513fb2a0917f96b147be5b42441c1061940d894",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/lib/connected-egress.ts",
+      "sha256": "581474a6656b306baee18e3145ef502599950ac5b75907f4fb38a11392bebe04",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/lib/connected-egress.ts",
+      "source_sha256": "581474a6656b306baee18e3145ef502599950ac5b75907f4fb38a11392bebe04",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/lib/connected-staging.ts",
+      "sha256": "2d86cc5053f44dc82d3d048f71f5fbb81fd5af4a71009f822f606a237b88d102",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/lib/connected-staging.ts",
+      "source_sha256": "2d86cc5053f44dc82d3d048f71f5fbb81fd5af4a71009f822f606a237b88d102",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/lib/field-capture.ts",
+      "sha256": "08f263253612c0ce35884f6a42ba81f3d29330b400d79a1b1775277e1976a9d7",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/lib/field-capture.ts",
+      "source_sha256": "08f263253612c0ce35884f6a42ba81f3d29330b400d79a1b1775277e1976a9d7",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/lib/georgia-bootstrap.ts",
+      "sha256": "33de0a44b4518b882ed82d0451dc4869eb6f715d89c0f19668eaf8800a6b0c81",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/lib/georgia-bootstrap.ts",
+      "source_sha256": "33de0a44b4518b882ed82d0451dc4869eb6f715d89c0f19668eaf8800a6b0c81",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/lib/georgia-invites.ts",
+      "sha256": "58df76f38ef2d9a2e9604aa1fb07a79949ad020e4d6281c132cbcc8ddfe34016",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/lib/georgia-invites.ts",
+      "source_sha256": "58df76f38ef2d9a2e9604aa1fb07a79949ad020e4d6281c132cbcc8ddfe34016",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/lib/pilot-audio.ts",
+      "sha256": "41daab240f1bb3ad62c28702ca8f6b96fb669919e8f4974c4fc67619e1db7509",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/lib/pilot-audio.ts",
+      "source_sha256": "41daab240f1bb3ad62c28702ca8f6b96fb669919e8f4974c4fc67619e1db7509",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/lib/pilot-boundary.ts",
+      "sha256": "65b2f49398692a6823a77eeb905bdf12eb02fcce1c035b1c6333c6dcb2930dbc",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/lib/pilot-boundary.ts",
+      "source_sha256": "65b2f49398692a6823a77eeb905bdf12eb02fcce1c035b1c6333c6dcb2930dbc",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/lib/pilot-redeem.ts",
+      "sha256": "af5a31fa47a34c861d105d738909e2a737f87456a5b7acd4f35bfd1fa888963b",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/lib/pilot-redeem.ts",
+      "source_sha256": "af5a31fa47a34c861d105d738909e2a737f87456a5b7acd4f35bfd1fa888963b",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/lib/pilot-setup-window.ts",
+      "sha256": "c01309d4c45cec05151cf829c3c71e0175ae64dfe4d37f354147bb52c8e688b9",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/lib/pilot-setup-window.ts",
+      "source_sha256": "c01309d4c45cec05151cf829c3c71e0175ae64dfe4d37f354147bb52c8e688b9",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/lib/team-onboarding.ts",
+      "sha256": "da9197ced48b35631ab1d699e0379d2ded7863a21314dcc5f9fddd89269ea8e7",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/lib/team-onboarding.ts",
+      "source_sha256": "da9197ced48b35631ab1d699e0379d2ded7863a21314dcc5f9fddd89269ea8e7",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/middlewares/local-auth.ts",
+      "sha256": "f13764502f480ba486dcd8665256f7c96352dda15dcd0da2289935d1ce55019a",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/middlewares/local-auth.ts",
+      "source_sha256": "f13764502f480ba486dcd8665256f7c96352dda15dcd0da2289935d1ce55019a",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/pilot-index.ts",
+      "sha256": "2903b92e018806ae8aab501eee6337f4edab7e77cd831de70de690e89dd92a74",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/pilot-index.ts",
+      "source_sha256": "2903b92e018806ae8aab501eee6337f4edab7e77cd831de70de690e89dd92a74",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/routes/appointments.ts",
+      "sha256": "064ba3534fdad88bbcf6b2305b3aa074d5dc7e3937066952d07652384e265a6b",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/routes/appointments.ts",
+      "source_sha256": "064ba3534fdad88bbcf6b2305b3aa074d5dc7e3937066952d07652384e265a6b",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/routes/auth-local.ts",
+      "sha256": "435c7304406bddb1bd0809c844650c4c7279134f0159a08fe9cb67955c2a33d6",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/routes/auth-local.ts",
+      "source_sha256": "435c7304406bddb1bd0809c844650c4c7279134f0159a08fe9cb67955c2a33d6",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/routes/blitz-campaigns.ts",
+      "sha256": "db633a21f8b30e412796a701fec43507257d6a1b9db0e5488b801104625d31d4",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/routes/blitz-campaigns.ts",
+      "source_sha256": "db633a21f8b30e412796a701fec43507257d6a1b9db0e5488b801104625d31d4",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/routes/connected-workspace.ts",
+      "sha256": "226d4041c825635b80fe7053f4210edf07fbdb9481fc22ec83a33ab7d87ab01d",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/routes/connected-workspace.ts",
+      "source_sha256": "226d4041c825635b80fe7053f4210edf07fbdb9481fc22ec83a33ab7d87ab01d",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/routes/field-capture.ts",
+      "sha256": "d0ce68aabd4b3604249c6406110cd55c5ffa099e4c6ec9c2f549102e27ed5fdb",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/routes/field-capture.ts",
+      "source_sha256": "d0ce68aabd4b3604249c6406110cd55c5ffa099e4c6ec9c2f549102e27ed5fdb",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/routes/health.ts",
+      "sha256": "58aa43f848dbc8109311fff59f09a6f958d8c728fadc24103832d4be13a1cfa8",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/routes/health.ts",
+      "source_sha256": "58aa43f848dbc8109311fff59f09a6f958d8c728fadc24103832d4be13a1cfa8",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/routes/home-visits.ts",
+      "sha256": "15de4d6a9f84fe6e46c025df706f9edf2cc11d081e1e63b6a530ce7b0923c110",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/routes/home-visits.ts",
+      "source_sha256": "15de4d6a9f84fe6e46c025df706f9edf2cc11d081e1e63b6a530ce7b0923c110",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/routes/homes.ts",
+      "sha256": "c02fba43e2a2a3f0d021f0e1d3013a06f0416984c2a677d28c94a6d5b75ea32f",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/routes/homes.ts",
+      "source_sha256": "c02fba43e2a2a3f0d021f0e1d3013a06f0416984c2a677d28c94a6d5b75ea32f",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/routes/index.ts",
+      "sha256": "9741d2965fc4f68188410b6beab001f1bd9ce613610f5b59f8903f4d5ba3af99",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/routes/index.ts",
+      "source_sha256": "9741d2965fc4f68188410b6beab001f1bd9ce613610f5b59f8903f4d5ba3af99",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/routes/manager.ts",
+      "sha256": "122ba6564955873a7da53393ae68c12787cd94538e44c8be17c81729e2c99f43",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/routes/manager.ts",
+      "source_sha256": "122ba6564955873a7da53393ae68c12787cd94538e44c8be17c81729e2c99f43",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/routes/media.ts",
+      "sha256": "96b60dc4926d0ae6bb454e918ef00bbb6dfa5b6f4acdb336c1d7f60289cb4e2f",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/routes/media.ts",
+      "source_sha256": "96b60dc4926d0ae6bb454e918ef00bbb6dfa5b6f4acdb336c1d7f60289cb4e2f",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/src/routes/teams.ts",
+      "sha256": "81b51b3cd93960562c47dbe43e62b109a8ebed8138d8bb08ba4a7e41ef7d3b14",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/src/routes/teams.ts",
+      "source_sha256": "81b51b3cd93960562c47dbe43e62b109a8ebed8138d8bb08ba4a7e41ef7d3b14",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/tests/campaign-product-policy.test.ts",
+      "sha256": "02ad7193c891e1a5a2d2879c139dc92086c937f37f8e18860b8a253eb0e31722",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/tests/campaign-product-policy.test.ts",
+      "source_sha256": "02ad7193c891e1a5a2d2879c139dc92086c937f37f8e18860b8a253eb0e31722",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/tests/connected-egress.test.ts",
+      "sha256": "bb255826b183be9c7b81d0460dbc2d12d2dd49d917f1ecdef676c5aae1160520",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/tests/connected-egress.test.ts",
+      "source_sha256": "bb255826b183be9c7b81d0460dbc2d12d2dd49d917f1ecdef676c5aae1160520",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/tests/connected-staging.test.ts",
+      "sha256": "22685befe3540061a11adb138453efb168f17b821a8516605de6e75b3eef78ca",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/tests/connected-staging.test.ts",
+      "source_sha256": "22685befe3540061a11adb138453efb168f17b821a8516605de6e75b3eef78ca",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/tests/georgia-bootstrap-browser-fixture.ts",
+      "sha256": "f24e0edcc7b9c3d0c653393478637de404cd52cc1153d2b27117fd4815dcbd61",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/tests/georgia-bootstrap-browser-fixture.ts",
+      "source_sha256": "f24e0edcc7b9c3d0c653393478637de404cd52cc1153d2b27117fd4815dcbd61",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/tests/georgia-bootstrap.test.ts",
+      "sha256": "ef7cdfc894d6ef2e8623f8553b9b31b3adfd8f6c9fbb4c2280e0f4b8e31a9aff",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/tests/georgia-bootstrap.test.ts",
+      "source_sha256": "ef7cdfc894d6ef2e8623f8553b9b31b3adfd8f6c9fbb4c2280e0f4b8e31a9aff",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/tests/georgia-browser-fixture.ts",
+      "sha256": "1762fd5694dfbd634135d16f2ba62d60c9f19cae4e1f0db0ca531ca815d1afaf",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/tests/georgia-browser-fixture.ts",
+      "source_sha256": "1762fd5694dfbd634135d16f2ba62d60c9f19cae4e1f0db0ca531ca815d1afaf",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/api-server/tests/georgia-capture.test.ts",
+      "sha256": "7fe82beb5ac4028485da681cca983bedecaaf765ecedacb474564d924a7f45bb",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/api-server/tests/georgia-capture.test.ts",
+      "source_sha256": "7fe82beb5ac4028485da681cca983bedecaaf765ecedacb474564d924a7f45bb",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/sales-outreach/index.html",
+      "sha256": "adb252bff90a0527a71c58a64117c10d4b3e2841c8d75791771c48a58be08f56",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/sales-outreach/index.html",
+      "source_sha256": "adb252bff90a0527a71c58a64117c10d4b3e2841c8d75791771c48a58be08f56",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/sales-outreach/src/App.tsx",
+      "sha256": "643dad694d7c886e39a0cd14467ca07ed4c37d721754b4e536dceb05faf7f336",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/sales-outreach/src/App.tsx",
+      "source_sha256": "643dad694d7c886e39a0cd14467ca07ed4c37d721754b4e536dceb05faf7f336",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/sales-outreach/src/components/layout.tsx",
+      "sha256": "790c2027a5217a04cc62eecd5b38a828b36479af32ee325795d2e62c4bbff06c",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/sales-outreach/src/components/layout.tsx",
+      "source_sha256": "790c2027a5217a04cc62eecd5b38a828b36479af32ee325795d2e62c4bbff06c",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/sales-outreach/src/components/visit-form.tsx",
+      "sha256": "f3632cb7c553bfc8d5a236036b9c83180a089a345b5bc637693345ad75ba3415",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/sales-outreach/src/components/visit-form.tsx",
+      "source_sha256": "f3632cb7c553bfc8d5a236036b9c83180a089a345b5bc637693345ad75ba3415",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/sales-outreach/src/lib/api.ts",
+      "sha256": "c4bd9819757692276f03224601dbc38e65fa2429fa85a7469a7ee1ae8aed658b",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/sales-outreach/src/lib/api.ts",
+      "source_sha256": "c4bd9819757692276f03224601dbc38e65fa2429fa85a7469a7ee1ae8aed658b",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/sales-outreach/src/lib/appointment-time.ts",
+      "sha256": "f3e082fc05851fc027aceb75bfa4df1efa93c67e8203eb6a02d194cdd21c0b32",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/sales-outreach/src/lib/appointment-time.ts",
+      "source_sha256": "f3e082fc05851fc027aceb75bfa4df1efa93c67e8203eb6a02d194cdd21c0b32",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/sales-outreach/src/lib/assigned-zone-navigation.ts",
+      "sha256": "4c7fa7d49da988804138050a48f5c4507e84e6fc0138d4f4320e4d8f90da6330",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/sales-outreach/src/lib/assigned-zone-navigation.ts",
+      "source_sha256": "4c7fa7d49da988804138050a48f5c4507e84e6fc0138d4f4320e4d8f90da6330",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/sales-outreach/src/lib/basemap.ts",
+      "sha256": "6db5777e4bc961d126af3364296f28b8a37f26a198153c89f0642a9e73865ddf",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/sales-outreach/src/lib/basemap.ts",
+      "source_sha256": "6db5777e4bc961d126af3364296f28b8a37f26a198153c89f0642a9e73865ddf",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/sales-outreach/src/lib/geolocation.ts",
+      "sha256": "ac977af293dec9d3b0c865ff06777dd595556c632ca6f21f4183d6d8a37c6260",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/sales-outreach/src/lib/geolocation.ts",
+      "source_sha256": "ac977af293dec9d3b0c865ff06777dd595556c632ca6f21f4183d6d8a37c6260",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/sales-outreach/src/lib/use-session.ts",
+      "sha256": "5291960718830cc80a3af575424cdd4dd2f529b53959a5ff53929f16ea45d64b",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/sales-outreach/src/lib/use-session.ts",
+      "source_sha256": "5291960718830cc80a3af575424cdd4dd2f529b53959a5ff53929f16ea45d64b",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/sales-outreach/src/pages/calendar.tsx",
+      "sha256": "3c040e8514edd6dfd384feae5b27828196370a4956b03117bfb176d72385be57",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/sales-outreach/src/pages/calendar.tsx",
+      "source_sha256": "3c040e8514edd6dfd384feae5b27828196370a4956b03117bfb176d72385be57",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/sales-outreach/src/pages/campaigns.tsx",
+      "sha256": "c2e6e754919ece757315ca7f403df1445d11e700210b54dd52cb30dd3593df0a",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/sales-outreach/src/pages/campaigns.tsx",
+      "source_sha256": "c2e6e754919ece757315ca7f403df1445d11e700210b54dd52cb30dd3593df0a",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/sales-outreach/src/pages/field-capture.tsx",
+      "sha256": "67acda228264765987cb5eeb920b16624546a12607875f87050b5b34e6620365",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/sales-outreach/src/pages/field-capture.tsx",
+      "source_sha256": "67acda228264765987cb5eeb920b16624546a12607875f87050b5b34e6620365",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/sales-outreach/src/pages/georgia-setup.tsx",
+      "sha256": "a5e95808ee81ce7f4f172077691aff3a7193377c7f64e71fb6c8bb8de3c4a761",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/sales-outreach/src/pages/georgia-setup.tsx",
+      "source_sha256": "a5e95808ee81ce7f4f172077691aff3a7193377c7f64e71fb6c8bb8de3c4a761",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/sales-outreach/src/pages/login.tsx",
+      "sha256": "0058329f689aece8ac3a34dafab25f9ffeb5ce5061fb8c0d67c1886c5b16d045",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/sales-outreach/src/pages/login.tsx",
+      "source_sha256": "0058329f689aece8ac3a34dafab25f9ffeb5ce5061fb8c0d67c1886c5b16d045",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/sales-outreach/src/pages/my-zone.tsx",
+      "sha256": "5c3ebe0e523c57dae605a3dc5890145d18a111fd92e96527e5a69d6cb326b566",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/sales-outreach/src/pages/my-zone.tsx",
+      "source_sha256": "5c3ebe0e523c57dae605a3dc5890145d18a111fd92e96527e5a69d6cb326b566",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/sales-outreach/src/pages/neighborhood-detail.tsx",
+      "sha256": "e6865c4986ea87ca641810daa8f03ff1f2254a30110a8929a768f9b2b9e32eb8",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/sales-outreach/src/pages/neighborhood-detail.tsx",
+      "source_sha256": "e6865c4986ea87ca641810daa8f03ff1f2254a30110a8929a768f9b2b9e32eb8",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/sales-outreach/src/pages/return-visit.tsx",
+      "sha256": "48feb30821e03808cd324f259b73bd120639f3e61058d656a53d26a358ad9485",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/sales-outreach/src/pages/return-visit.tsx",
+      "source_sha256": "48feb30821e03808cd324f259b73bd120639f3e61058d656a53d26a358ad9485",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/sales-outreach/src/pages/territory.tsx",
+      "sha256": "8d4f1343888edf0659ec3f4c1f96e62e521bb489cbbdf15ab2cac11b23306e97",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/sales-outreach/src/pages/territory.tsx",
+      "source_sha256": "8d4f1343888edf0659ec3f4c1f96e62e521bb489cbbdf15ab2cac11b23306e97",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "artifacts/sales-outreach/src/pages/workspace-handoff.tsx",
+      "sha256": "5c733c9cd4b8808acffc2186c80f50fc5446142a0b97a33eacea1aba5ad45fb7",
+      "source_snapshot": "field",
+      "source_relative_path": "artifacts/sales-outreach/src/pages/workspace-handoff.tsx",
+      "source_sha256": "5c733c9cd4b8808acffc2186c80f50fc5446142a0b97a33eacea1aba5ad45fb7",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "docs/field-sales-os/solar-first-campaign-defaults-2026-09-18.md",
+      "sha256": "881367e69842a5511fd58fbc33e6780b547e4eb41cf57d77846d7b547b38a76f",
+      "source_snapshot": "field",
+      "source_relative_path": "docs/field-sales-os/solar-first-campaign-defaults-2026-09-18.md",
+      "source_sha256": "881367e69842a5511fd58fbc33e6780b547e4eb41cf57d77846d7b547b38a76f",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "docs/pilot/FIRST-SHIFT-CARD.txt",
+      "sha256": "e77673dd263a41478033384bc26b4ea71e69e3cb750897ffa97369b52caf6bad",
+      "source_snapshot": "field",
+      "source_relative_path": "docs/pilot/FIRST-SHIFT-CARD.txt",
+      "source_sha256": "e77673dd263a41478033384bc26b4ea71e69e3cb750897ffa97369b52caf6bad",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "docs/pilot/GEORGIA-README.txt",
+      "sha256": "ff543b6120f5265ea29b941ad89e67f36eb498246de4af8d990942b53dcd5c82",
+      "source_snapshot": "field",
+      "source_relative_path": "docs/pilot/GEORGIA-README.txt",
+      "source_sha256": "ff543b6120f5265ea29b941ad89e67f36eb498246de4af8d990942b53dcd5c82",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "docs/pilot/INITIALIZATION-RUNBOOK.txt",
+      "sha256": "4daa4f8f9bec95cf2338f32cea60a3b5a3fe82e0908ff4d726d63904b7ba894c",
+      "source_snapshot": "field",
+      "source_relative_path": "docs/pilot/INITIALIZATION-RUNBOOK.txt",
+      "source_sha256": "4daa4f8f9bec95cf2338f32cea60a3b5a3fe82e0908ff4d726d63904b7ba894c",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "docs/pilot/OWNER-APPROVED-UPDATE.txt",
+      "sha256": "d8c1052cfb8778d7519d8f1b0be32d16f589daa7443069d5baf0940522918378",
+      "source_snapshot": "field",
+      "source_relative_path": "docs/pilot/OWNER-APPROVED-UPDATE.txt",
+      "source_sha256": "d8c1052cfb8778d7519d8f1b0be32d16f589daa7443069d5baf0940522918378",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "docs/pilot/SOLAR-HVAC-REVISION.txt",
+      "sha256": "be05b6688fb4c8a0979a8170e86b33b389c6bb4230eb922636655879bafaca14",
+      "source_snapshot": "field",
+      "source_relative_path": "docs/pilot/SOLAR-HVAC-REVISION.txt",
+      "source_sha256": "be05b6688fb4c8a0979a8170e86b33b389c6bb4230eb922636655879bafaca14",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "scripts/pilot/backup-live.py",
+      "sha256": "44ba5aa54fce607fe8c171e94c0d3dc5889071f43b3fda575e14881d63bb15d2",
+      "source_snapshot": "field",
+      "source_relative_path": "scripts/pilot/backup-live.py",
+      "source_sha256": "44ba5aa54fce607fe8c171e94c0d3dc5889071f43b3fda575e14881d63bb15d2",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "scripts/pilot/enable-hvac.sql",
+      "sha256": "322316896d45764c567c4555dee1e5596ca8ad619b786d09f28e334a0152c471",
+      "source_snapshot": "field",
+      "source_relative_path": "scripts/pilot/enable-hvac.sql",
+      "source_sha256": "322316896d45764c567c4555dee1e5596ca8ad619b786d09f28e334a0152c471",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "scripts/pilot/launch.py",
+      "sha256": "52e81648b687910932a6482ce86ba5a1db1e65bc9609c277f923e178f62ac434",
+      "source_snapshot": "field",
+      "source_relative_path": "scripts/pilot/launch.py",
+      "source_sha256": "52e81648b687910932a6482ce86ba5a1db1e65bc9609c277f923e178f62ac434",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "scripts/pilot/live-readonly.py",
+      "sha256": "ce4123809b076f1f10cea528daa4a06abdc612aacf791c0853d10186cd21cd38",
+      "source_snapshot": "field",
+      "source_relative_path": "scripts/pilot/live-readonly.py",
+      "source_sha256": "ce4123809b076f1f10cea528daa4a06abdc612aacf791c0853d10186cd21cd38",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "scripts/pilot/maintenance-window.py",
+      "sha256": "690564786b56e65832c4174a34f458b8834ee45dd97535972ec88e3ae18df348",
+      "source_snapshot": "field",
+      "source_relative_path": "scripts/pilot/maintenance-window.py",
+      "source_sha256": "690564786b56e65832c4174a34f458b8834ee45dd97535972ec88e3ae18df348",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "scripts/pilot/monitor.py",
+      "sha256": "150f37854733963c57e154e0ba256802cdbffe3529b77c83178ae60be7d6a72d",
+      "source_snapshot": "field",
+      "source_relative_path": "scripts/pilot/monitor.py",
+      "source_sha256": "150f37854733963c57e154e0ba256802cdbffe3529b77c83178ae60be7d6a72d",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "scripts/pilot/select-code.py",
+      "sha256": "5510db56c17d5fb4dfd88a86bc42c287c23f1f724e5a9c081b5e44bb4e9016b1",
+      "source_snapshot": "field",
+      "source_relative_path": "scripts/pilot/select-code.py",
+      "source_sha256": "5510db56c17d5fb4dfd88a86bc42c287c23f1f724e5a9c081b5e44bb4e9016b1",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "scripts/pilot/snapshot.py",
+      "sha256": "ff4e971af225de1e48a3fb87be2900ef3ae0f9db53980b3e749516a07eb810ae",
+      "source_snapshot": "field",
+      "source_relative_path": "scripts/pilot/snapshot.py",
+      "source_sha256": "ff4e971af225de1e48a3fb87be2900ef3ae0f9db53980b3e749516a07eb810ae",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "scripts/pilot/test-backup-privacy.py",
+      "sha256": "2c03fecb79f692cd720f77e8a788618ec33e1b2c29fd49dd9bd2e1a151cb3924",
+      "source_snapshot": "field",
+      "source_relative_path": "scripts/pilot/test-backup-privacy.py",
+      "source_sha256": "2c03fecb79f692cd720f77e8a788618ec33e1b2c29fd49dd9bd2e1a151cb3924",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "scripts/pilot/verify.py",
+      "sha256": "44236a3f7d25f0bf6e59e2ba403e62f3239b98ba7b39a9e0175a802ef64ce1b9",
+      "source_snapshot": "field",
+      "source_relative_path": "scripts/pilot/verify.py",
+      "source_sha256": "44236a3f7d25f0bf6e59e2ba403e62f3239b98ba7b39a9e0175a802ef64ce1b9",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "tests/assigned-zone-navigation.test.ts",
+      "sha256": "c31e8d0320cadb8d4b332919082252cf9aa26b30d82450ae6844def2f426158e",
+      "source_snapshot": "field",
+      "source_relative_path": "tests/assigned-zone-navigation.test.ts",
+      "source_sha256": "c31e8d0320cadb8d4b332919082252cf9aa26b30d82450ae6844def2f426158e",
+      "disposition": "source-byte-identical"
+    },
+    {
+      "path": "tests/georgia-gps.test.ts",
+      "sha256": "10f3d6e93044cbcae53e51e849220dc9f04317bd3b1690ef58a62890659dc829",
+      "source_snapshot": "field",
+      "source_relative_path": "tests/georgia-gps.test.ts",
+      "source_sha256": "10f3d6e93044cbcae53e51e849220dc9f04317bd3b1690ef58a62890659dc829",
+      "disposition": "source-byte-identical"
+    }
+  ]
+}

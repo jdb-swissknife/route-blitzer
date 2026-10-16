@@ -15,7 +15,11 @@ async function buildAll() {
   await rm(distDir, { recursive: true, force: true });
 
   await esbuild({
-    entryPoints: [path.resolve(artifactDir, "src/index.ts")],
+    entryPoints: (process.env.PULSIA_BUILD_PILOT === "true"
+      ? ["src/pilot-index.ts", "src/georgia-bootstrap-cli.ts"]
+      : process.env.PULSIA_BUILD_CONNECTED === "true"
+        ? ["src/connected-index.ts"]
+        : ["src/index.ts"]).map(p => path.resolve(artifactDir, p)),
     platform: "node",
     bundle: true,
     format: "esm",

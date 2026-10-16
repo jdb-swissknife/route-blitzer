@@ -226,6 +226,7 @@ export async function buildSnapshot(context: IntegrationRequestContext, from: Da
       neighborhoodId: homeVisitsTable.neighborhoodId, visitedAt: homeVisitsTable.visitedAt, outcome: homeVisitsTable.outcome,
       nextActionDate: homeVisitsTable.nextActionDate, appointmentId: homeVisitsTable.appointmentId,
       productContext: homeVisitsTable.productContext, solarDisposition: homeVisitsTable.solarDisposition,
+      noAdvertisingMail: homeVisitsTable.noAdvertisingMail,
     }).from(homeVisitsTable)
       .where(and(inArray(homeVisitsTable.blitzCampaignId, campaignIds), inArray(homeVisitsTable.repUserId, userIds), gte(homeVisitsTable.visitedAt, from), lte(homeVisitsTable.visitedAt, to)))
       .orderBy(asc(homeVisitsTable.visitedAt), asc(homeVisitsTable.id)).limit(limit + 1)
@@ -376,6 +377,7 @@ export async function buildSnapshot(context: IntegrationRequestContext, from: Da
       visit_ref: factRef, member_ref: canonicalFactRef("membership", member.membershipId), campaign_ref: canonicalFactRef("campaign", visit.campaignId),
       neighborhood_ref: canonicalFactRef("neighborhood", visit.neighborhoodId), observed_at: visit.visitedAt.toISOString(),
       normalized_outcome: visit.outcome as "not_home" | "callback" | "book" | "not_interested", callback_at: iso(visit.nextActionDate),
+      ...(visit.noAdvertisingMail ? { restrictions: { noAdvertisingMail: true as const } } : {}),
       appointment_ref: appointment ? canonicalFactRef("appointment", appointment.id) : visit.appointmentId ? canonicalFactRef("appointment", visit.appointmentId) : null,
       approved_product_disposition: visit.productContext || visit.solarDisposition || null, source_state: "source_observed" as const,
       correction: sourceCorrection("visit", factRef, revision?.observedAt ?? visit.visitedAt, 1 + (revision?.count ?? 0)),

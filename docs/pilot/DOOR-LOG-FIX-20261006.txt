@@ -1,0 +1,35 @@
+Georgia Log This Door fix — October 6, 2026
+
+Owner reported selecting a home pin, then Log This Door did not open visit form;
+only Confirm this door pin / enter address opened it. Owner requested correction.
+Baseline built-mobile-browser reproduction confirmed: button discarded selected
+pin and restarted GPS. This was a UI handler mismatch, not the live write gate.
+
+Corrected behavior
+  Selected manual/map/GPS pin: Log This Door opens that pin's visit form, with
+  no replacement GPS request. Existing home targets remain reviewable.
+  No selection: request GPS, then open form directly only for a valid Georgia
+  fix with accuracy <=50m. Denied/broad/out-of-area GPS never invents a pin.
+  Explicit address and door-location confirmation still required before saving.
+  Confirmation button remains an alternate route. Saved-pin fetch errors disable
+  logging rather than claiming existing team pins were verified.
+
+Verification
+  Baseline reproduced on actual built UI with disposable API/PostgreSQL.
+  Corrected mobile browser checks include map click, manual pin with GPS denied,
+  no replacement GPS, exact saved coordinates, single saved visit and reload,
+  good GPS direct form, poor/out-of-state/denied GPS safety and no exceptions.
+  Frontend typecheck and production build pass (existing chunk/sourcemap warnings).
+  Capture/API and bootstrap tests run in a fresh disposable DB; evidence is under
+  /root/business/operations/pulsia-georgia/door-log-fix-20261006/.
+  No test login, synthetic address or visit is written to the real Georgia pilot.
+  Reusable browser suite:
+    GEORGIA_DOORLOG_EVIDENCE=/absolute/private/evidence \
+      python3 scripts/pilot/test-door-log-browser.py fixed
+
+Deployment boundary
+  UI-only immutable release based on ga-windowfix-cb556d4fe2be.
+  Preserve backend bytes, database, accounts, consent gates, configured services,
+  campaign end 2026-12-31 and continuous capture (no pause or timed window).
+  Restart only the Georgia Field service to pick up the new assets, then verify
+  public asset hashes and health. Unrelated services are not changed.

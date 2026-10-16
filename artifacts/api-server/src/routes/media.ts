@@ -7,10 +7,12 @@ import { join, extname } from "path";
 import { processMediaTranscription } from "../lib/speko-transcription";
 import { canAccessVisit } from "../lib/visit-access";
 import { decodeBase64Payload } from "../lib/media-payload";
+import { savePilotAudio, pilotUploadDirectory } from "../lib/pilot-audio";
+import { fieldNoteVisit } from '../lib/field-note-access';
 
 const router: IRouter = Router();
 
-const UPLOAD_DIR = join(process.cwd(), "data", "uploads");
+const UPLOAD_DIR = process.env.PULSIA_GEORGIA_PILOT === "true" ? pilotUploadDirectory() : join(process.cwd(), "data", "uploads");
 if (!existsSync(UPLOAD_DIR)) mkdirSync(UPLOAD_DIR, { recursive: true });
 
 export { decodeBase64Payload } from "../lib/media-payload";
@@ -61,6 +63,12 @@ router.post("/visits/:visitId/media/upload", async (req, res): Promise<void> => 
     return;
   }
   const { type, base64, filename, caption } = req.body;
+
+  if (process.env.PULSIA_GEORGIA_PILOT === "true") {
+    try { res.status(201).json(await savePilotAudio(visitId, req.userId!, req.body)); }
+    catch (error) { res.status(400).json({ error: error instanceof Error ? error.message : "Recording upload failed" }); }
+    return;
+  }
 
   if (!base64 || !filename) {
     res.status(400).json({ error: "base64 and filename are required" });
@@ -117,11 +125,12 @@ router.get("/media/file/:filename", async (req, res): Promise<void> => {
   }
 
   const [media] = await db
-    .select({ homeVisitId: mediaTable.homeVisitId })
+    .select({ homeVisitId: mediaTable.homeVisitId, mimeType: mediaTable.mimeType, transcriptionMetadata:mediaTable.transcriptionMetadata })
     .from(mediaTable)
     .where(eq(mediaTable.url, `/api/media/file/${filename}`))
     .limit(1);
-  if (!media || !(await canAccessVisit(req, media.homeVisitId))) {
+  const memo=(media?.transcriptionMetadata as Record<string,unknown>|null)?.recordingPurpose==='rep_memo';
+  if (!media || !(memo?await fieldNoteVisit(req,media.homeVisitId):await canAccessVisit(req, media.homeVisitId))) {
     res.status(404).json({ error: "File not found" });
     return;
   }
@@ -140,8 +149,8 @@ router.get("/media/file/:filename", async (req, res): Promise<void> => {
     ext === ".mp4" ? "video/mp4" :
     "image/jpeg";
 
-  res.setHeader("Content-Type", mime);
-  res.setHeader("Cache-Control", "public, max-age=31536000");
+  res.setHeader("Content-Type", process.env.PULSIA_GEORGIA_PILOT === "true" ? media.mimeType || "application/octet-stream" : mime);
+  res.setHeader("Cache-Control", process.env.PULSIA_GEORGIA_PILOT === "true" ? "private, no-store" : "public, max-age=31536000");
   res.send(data);
 });
 

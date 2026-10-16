@@ -1,7 +1,14 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useId } from "react";
+import { wallClockToIso } from "@/lib/appointment-time";
+import { ParcelPrefillPanel, type ParcelSelection } from "./parcel-prefill-panel";
+import type { ParcelPrefill, ParcelResult, OwnerContactChoice } from "../../../../lib/parcel-prefill";
+import { restoreOwnerContactChoice } from "../../../../lib/parcel-owner-draft";
+import { normalizeVisitEmail } from "../../../../lib/visit-email";
+import { visitDraftKey } from '@/lib/field-draft';
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useLocation } from "wouter";
-import { api, type VisitMedia, type VisitProductInterestInput } from "@/lib/api";
+import { useSearch } from "wouter";
+import { api, type HomeVisit, type VisitMedia, type VisitProductInterestInput } from "@/lib/api";
+import { addFieldNote } from '@/lib/field-notes';
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -35,6 +42,14 @@ export const OUTCOMES = [
   { key: "book", label: "Book", icon: CheckCircle2, color: "border-green-500 data-[selected=true]:bg-green-500" },
   { key: "not_interested", label: "Not Interested", icon: XCircle, color: "border-red-500 data-[selected=true]:bg-red-500" },
 ];
+
+type VisitSubmission = {
+  payload: Record<string, unknown>;
+  closerUserId?: number;
+  closerChoice: string;
+  audioPending: boolean;
+  consentConfirmed: boolean;
+};
 
 function formatUsPhone(value: string): string {
   let digits = value.replace(/\D/g, "");
@@ -251,9 +266,13 @@ export type PendingConversation = {
 export function ConversationRecorder({
   onReady,
   consentConfirmed,
+  onRecordingChange,
+  memo=false,
 }: {
   onReady: (recording: PendingConversation) => void;
   consentConfirmed: boolean;
+  onRecordingChange?: (recording: boolean) => void;
+  memo?:boolean;
 }) {
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -269,49 +288,27 @@ export function ConversationRecorder({
     streamRef.current = null;
   };
 
+  const starting=useRef(false),mounted=useRef(true),consent=useRef(consentConfirmed);consent.current=consentConfirmed;
   const startRecording = async () => {
+    if(starting.current||recording||!consent.current)return;
+    starting.current=true;onRecordingChange?.(true);
     try {
-      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-        throw new Error("This browser does not support microphone recording");
-      }
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      });
-      const mimeType = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"].find((type) =>
-        MediaRecorder.isTypeSupported(type),
-      ) ?? "";
-      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-      streamRef.current = stream;
-      chunksRef.current = [];
-      recorder.ondataavailable = (event) => {
-        if (event.data.size > 0) chunksRef.current.push(event.data);
+      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw new Error("This browser does not support microphone recording");
+      const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+      if(!mounted.current||!consent.current){stream.getTracks().forEach(t=>t.stop());onRecordingChange?.(false);return;}
+      streamRef.current=stream;
+      const mimeType=["audio/webm;codecs=opus","audio/mp4","audio/webm"].find(t=>MediaRecorder.isTypeSupported(t))??'';
+      const recorder=new MediaRecorder(stream,mimeType?{mimeType}:undefined);chunksRef.current=[];
+      recorder.ondataavailable=e=>{if(e.data.size>0)chunksRef.current.push(e.data);};
+      recorder.onstop=()=>{
+        stopTracks();if(!mounted.current)return;setRecording(false);onRecordingChange?.(false);
+        const type=recorder.mimeType||mimeType||'audio/webm',extension=type.includes('mp4')?'m4a':'webm',blob=new Blob(chunksRef.current,{type});
+        if(blob.size<1000){toast({title:'Recording was too short',variant:'destructive'});return;}
+        onReady({blob,filename:`${memo?'observation':'conversation'}-${Date.now()}.${extension}`,mimeType:type});setReady(true);
       };
-      recorder.onstop = () => {
-        stopTracks();
-        const type = recorder.mimeType || mimeType || "audio/webm";
-        const extension = type.includes("mp4") ? "m4a" : "webm";
-        const blob = new Blob(chunksRef.current, { type });
-        if (blob.size < 1000) {
-          toast({ title: "Conversation recording was too short", variant: "destructive" });
-          return;
-        }
-        onReady({ blob, filename: `conversation-${Date.now()}.${extension}`, mimeType: type });
-        setReady(true);
-      };
-      recorder.start();
-      mediaRef.current = recorder;
-      setRecording(true);
-      setReady(false);
-      setElapsed(0);
-      timerRef.current = setInterval(() => setElapsed((value) => value + 1), 1000);
-    } catch (error) {
-      stopTracks();
-      toast({
-        title: error instanceof Error && error.message.includes("does not support") ? "Microphone unavailable" : "Microphone access denied",
-        description: error instanceof Error && error.message.includes("does not support") ? error.message : "Allow microphone access in the browser and try again.",
-        variant: "destructive",
-      });
-    }
+      recorder.start();mediaRef.current=recorder;setRecording(true);setReady(false);setElapsed(0);timerRef.current=setInterval(()=>setElapsed(v=>v+1),1000);
+    }catch(error){stopTracks();onRecordingChange?.(false);toast({title:'Microphone unavailable',description:error instanceof Error?error.message:'Allow microphone access and try again.',variant:'destructive'});}
+    finally{starting.current=false;}
   };
 
   const stopRecording = () => {
@@ -323,12 +320,18 @@ export function ConversationRecorder({
   };
 
   useEffect(() => {
+    mounted.current=true;
     return () => {
+      mounted.current=false;
       if (timerRef.current) clearInterval(timerRef.current);
       mediaRef.current?.stop();
       stopTracks();
     };
   }, []);
+
+  useEffect(() => {
+    if (recording && (!consentConfirmed || elapsed >= 300)) stopRecording();
+  }, [consentConfirmed, elapsed, recording]);
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -344,9 +347,9 @@ export function ConversationRecorder({
           ? `Stop (${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")})`
           : ready
             ? "Record Again"
-            : "Record Conversation"}
+            : memo?'Record my voice note':"Record Conversation"}
       </Button>
-      {ready && <span className="text-xs font-medium text-emerald-700">Ready — will save with this visit</span>}
+      {ready && <span className="text-xs font-medium text-emerald-700">{memo?'Voice note ready — press Save note':'Ready — will save with this visit'}</span>}
     </div>
   );
 }
@@ -363,6 +366,7 @@ function MediaPromotionControl({ media }: { media: VisitMedia }) {
 }
 
 export function MediaGallery({ visitId }: { visitId: number }) {
+  const { session } = useSession();
   const { data: media } = useQuery({
     queryKey: ["media", visitId],
     queryFn: () => api.getMedia(visitId),
@@ -416,7 +420,7 @@ export function MediaGallery({ visitId }: { visitId: number }) {
                   {m.transcript && <details><summary className="cursor-pointer font-medium text-emerald-800">View transcript evidence</summary><p className="mt-1 whitespace-pre-wrap">{m.transcript}</p></details>}
                 </div>
               )}
-              <MediaPromotionControl media={m} />
+              {!session?.pilotMode && <MediaPromotionControl media={m} />}
             </div>
           ))}
         </div>
@@ -437,6 +441,21 @@ export function VisitLogForm({
   sourceLabel,
   initialOutcome,
   readOnly = false,
+  fieldCapture = false,
+  parcelAccuracy,
+  parcelMode = "tap",
+  initialParcelResult,
+  requireRoofParcel = false,
+  onParcelOutlines,
+  onNotThisHouse,
+  onCancel,
+  onDraftDirtyChange,
+  onPauseBlockedChange,
+  onVisitSaved,
+  onVisitCompleted,
+  autoSaveQuick=false,
+  operationId,
+  beforeSave,
 }: {
   neighborhoodId: number;
   homeId?: number;
@@ -448,15 +467,38 @@ export function VisitLogForm({
   sourceLabel?: string;
   initialOutcome?: (typeof OUTCOMES)[number]["key"];
   readOnly?: boolean;
+  fieldCapture?: boolean;
+  parcelAccuracy?: number;
+  parcelMode?: "gps" | "tap";
+  initialParcelResult?: ParcelResult;
+  requireRoofParcel?: boolean;
+  onParcelOutlines?: (candidates: ParcelPrefill[]) => void;
+  onNotThisHouse?: () => void;
+  onCancel?: () => void;
+  onDraftDirtyChange?: (dirty:boolean) => void;
+  onPauseBlockedChange?: (blocked:boolean) => void;
+  onVisitSaved?: (visitId:number,visit?:HomeVisit) => void;
+  autoSaveQuick?:boolean;
+  operationId?:string;
+  beforeSave?:()=>Promise<void>;
+  onVisitCompleted?: () => void;
 }) {
-  const [location] = useLocation();
-  const queryCampaignId = new URLSearchParams(location.split("?")[1] ?? "").get("campaignId");
+  const search = useSearch();
+  const queryCampaignId = new URLSearchParams(search).get("campaignId");
   const selectedCampaignId = campaignId ?? (queryCampaignId && /^\d+$/.test(queryCampaignId) ? Number(queryCampaignId) : undefined);
   const [outcome, setOutcome] = useState<string | null>(initialOutcome ?? null);
   const [address, setAddress] = useState(initialAddress);
+  const [parcelSelection, setParcelSelection] = useState<ParcelSelection | null>(null);
+  const [ownerContactChoice, setOwnerContactChoice] = useState<OwnerContactChoice | null>(null);
+  const [parcelBlocked, setParcelBlocked] = useState(requireRoofParcel);
+  const [manualParcelEntry, setManualParcelEntry] = useState(false);
+  const hasSelectedDoorLocation = typeof initialLat === "number" && Number.isFinite(initialLat) && initialLat >= 30.3 && initialLat <= 35.1 &&
+    typeof initialLng === "number" && Number.isFinite(initialLng) && initialLng >= -85.7 && initialLng <= -80.7;
   const [contactFirstName, setContactFirstName] = useState("");
   const [contactLastName, setContactLastName] = useState("");
   const [contactPhone, setContactPhone] = useState("");
+  const [contactEmail, setContactEmail] = useState("");
+  const contactEmailId = useId();
   const [productContext, setProductContext] = useState("general");
   const [solarDisposition, setSolarDisposition] = useState("");
   const [doorContactObservation, setDoorContactObservation] = useState("");
@@ -464,7 +506,8 @@ export function VisitLogForm({
   const [hoaStatus, setHoaStatus] = useState("unknown");
   const [financingReadiness, setFinancingReadiness] = useState("unknown");
   const [shadeConcern, setShadeConcern] = useState("unknown");
-  const [propertyType, setPropertyType] = useState("unknown");
+  const [propertyType, setPropertyType] = useState("detached_residential");
+  const productFocusChosen = useRef(false);
   const [hvacAge, setHvacAge] = useState("");
   const [hvacCondition, setHvacCondition] = useState<string>("");
   const [roofCondition, setRoofCondition] = useState<string>("");
@@ -476,15 +519,21 @@ export function VisitLogForm({
   const [productInterests, setProductInterests] = useState<Record<number, VisitProductInterestInput>>({});
   const [pendingConversation, setPendingConversation] = useState<PendingConversation | null>(null);
   const [recordingConsentConfirmed, setRecordingConsentConfirmed] = useState(false);
+  const [conversationRecording, setConversationRecording] = useState(false);
   const [createdVisitId, setCreatedVisitId] = useState<number | null>(null);
-  const clientRequestIdRef = useRef<string>(crypto.randomUUID());
+  const [handoffError, setHandoffError] = useState<string | null>(null);
+  const clientRequestIdRef = useRef<string>(operationId||crypto.randomUUID());
+  const submissionRef = useRef<VisitSubmission | null>(null);
+  const audioRef = useRef<PendingConversation | null>(null);
+  const [submissionLocked, setSubmissionLocked] = useState(false);
+  const submitLock=useRef(false);
   const [draftLoaded, setDraftLoaded] = useState(false);
   const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { session } = useSession();
   const draftKey = session
-    ? `route-blitzer:visit-draft:${session.userId}:${selectedCampaignId ?? "active"}:${neighborhoodId}:${homeId ?? "new"}`
+    ? visitDraftKey(session.userId,selectedCampaignId,neighborhoodId,homeId,fieldCapture,initialLat,initialLng)
     : null;
 
   const productsQuery = useQuery({ queryKey: ["visit-products"], queryFn: api.getProducts, enabled: session !== null });
@@ -498,19 +547,47 @@ export function VisitLogForm({
   const campaignProducts = new Map(
     (campaignContextDetailQuery.data?.campaign.products ?? []).map((product) => [product.code, product.role]),
   );
+  const solarFirst = campaignContextDetailQuery.data?.campaign.campaign.settings?.salesOfferingPolicy === "solar_first_v1";
   const primaryProductCode = [...campaignProducts.entries()].find(([, role]) => role === "targeting")?.[0];
   const visitProducts = [...(productsQuery.data?.products ?? [])].sort((a, b) => {
+    if (solarFirst && (a.code === "solar" || b.code === "solar")) return Number(b.code === "solar") - Number(a.code === "solar");
     const aPrimary = campaignProducts.get(a.code) === "targeting";
     const bPrimary = campaignProducts.get(b.code) === "targeting";
     return Number(bPrimary) - Number(aPrimary) || a.name.localeCompare(b.name);
   });
 
   useEffect(() => {
-    if (primaryProductCode && productContext === "general") setProductContext(primaryProductCode);
-  }, [primaryProductCode, productContext]);
+    // Product focus is workflow context, NOT homeowner interest or qualification.
+    // Do not overwrite an explicitly chosen focus or a restored draft.
+    if (productFocusChosen.current || !draftLoaded) return;
+    if (campaignProducts.has("solar")) setProductContext("solar");
+    else if (!solarFirst && primaryProductCode) setProductContext(primaryProductCode);
+  }, [solarFirst, primaryProductCode, campaignContextDetailQuery.data, draftLoaded]);
 
   useEffect(() => {
     if (!draftKey) return;
+    // A separate synchronous receipt survives response loss and page reload.
+    // Never reconstruct a submitted request from subsequently edited controls.
+    submissionRef.current = null;
+    try {
+      const receipt = window.localStorage.getItem(`${draftKey}:submission`);
+      submissionRef.current = receipt ? JSON.parse(receipt) as VisitSubmission : null;
+      if (submissionRef.current) {
+        const saved = submissionRef.current;
+        if (!saved.payload || typeof saved.payload.clientRequestId !== "string" ||
+            saved.payload.neighborhoodId !== neighborhoodId || typeof saved.closerChoice !== "string" ||
+            typeof saved.audioPending !== "boolean" || typeof saved.consentConfirmed !== "boolean") {
+          submissionRef.current = null;
+          throw new Error("Invalid retry receipt");
+        }
+        clientRequestIdRef.current = saved.payload.clientRequestId;
+        setCloserChoice(saved.closerChoice);
+      }
+      setSubmissionLocked(!!receipt);
+    } catch {
+      setSubmissionLocked(true);
+      setHandoffError("The saved retry receipt could not be read. Review Saved Visits before trying again; do not create a replacement visit.");
+    }
     try {
       const raw = window.localStorage.getItem(draftKey);
       if (raw) {
@@ -518,10 +595,17 @@ export function VisitLogForm({
         if (typeof draft.clientRequestId === "string") clientRequestIdRef.current = draft.clientRequestId;
         if (typeof draft.outcome === "string") setOutcome(draft.outcome);
         if (!initialAddress && typeof draft.address === "string") setAddress(draft.address);
-        if (typeof draft.contactFirstName === "string") setContactFirstName(draft.contactFirstName);
-        if (typeof draft.contactLastName === "string") setContactLastName(draft.contactLastName);
+        const derived = draft.contactNameParcelDerived === true || draft.ownerContactChoice != null;
+        const choice = derived && draft.noAdvertisingMail === true ? restoreOwnerContactChoice(draft.ownerContactChoice) : null;
+        if (!derived || choice) {
+          if (typeof draft.contactFirstName === "string") setContactFirstName(draft.contactFirstName);
+          if (typeof draft.contactLastName === "string") setContactLastName(draft.contactLastName);
+        }
+        if (choice) setOwnerContactChoice(choice);
+        else if (derived) setHandoffError("Saved county-name confirmation expired or is unavailable. Confirm the person again; the copied name was not restored as an ordinary contact.");
         if (typeof draft.contactPhone === "string") setContactPhone(draft.contactPhone);
-        if (typeof draft.productContext === "string") setProductContext(draft.productContext);
+        if (typeof draft.contactEmail === "string") setContactEmail(draft.contactEmail);
+        if (typeof draft.productContext === "string") { setProductContext(draft.productContext); productFocusChosen.current = true; }
         if (typeof draft.solarDisposition === "string") setSolarDisposition(draft.solarDisposition);
         if (typeof draft.doorContactObservation === "string") setDoorContactObservation(draft.doorContactObservation);
         if (typeof draft.solarPitchStatus === "string") setSolarPitchStatus(draft.solarPitchStatus);
@@ -535,24 +619,29 @@ export function VisitLogForm({
         if (typeof draft.hasGas === "string") setHasGas(draft.hasGas);
         if (typeof draft.heareEligible === "string") setHeareEligible(draft.heareEligible);
         if (typeof draft.nextActionDate === "string") setNextActionDate(draft.nextActionDate);
+        if (typeof draft.closerChoice === "string") setCloserChoice(draft.closerChoice);
         if (draft.productInterests && typeof draft.productInterests === "object") setProductInterests(draft.productInterests as Record<number, VisitProductInterestInput>);
         if (typeof draft.notes === "string") setNotes(draft.notes);
       }
     } catch {
-      window.localStorage.removeItem(draftKey);
+      try { window.localStorage.removeItem(draftKey); } catch { /* In-memory pause remains available. */ }
     }
     setDraftLoaded(true);
   }, [draftKey, initialAddress]);
 
   useEffect(() => {
-    if (!draftKey || !draftLoaded || createdVisitId !== null) return;
-    window.localStorage.setItem(draftKey, JSON.stringify({
+    if (!draftKey || !draftLoaded || createdVisitId !== null || submissionLocked) return;
+    try { window.localStorage.setItem(draftKey, JSON.stringify({
       clientRequestId: clientRequestIdRef.current,
       outcome,
       address,
       contactFirstName,
       contactLastName,
+      ownerContactChoice,
+      contactNameParcelDerived: ownerContactChoice !== null,
+      noAdvertisingMail: ownerContactChoice !== null || parcelSelection !== null,
       contactPhone,
+      contactEmail,
       productContext,
       solarDisposition,
       doorContactObservation,
@@ -567,10 +656,19 @@ export function VisitLogForm({
       hasGas,
       heareEligible,
       nextActionDate,
+      closerChoice,
       productInterests,
       notes,
-    }));
-  }, [draftLoaded, createdVisitId, draftKey, outcome, address, contactFirstName, contactLastName, contactPhone, productContext, solarDisposition, doorContactObservation, solarPitchStatus, hoaStatus, financingReadiness, shadeConcern, propertyType, hvacAge, hvacCondition, roofCondition, hasGas, heareEligible, nextActionDate, productInterests, notes]);
+    })); } catch { setHandoffError('Draft recovery is unavailable on this device. Pausing keeps this card in memory; keep this page open.'); }
+  }, [draftLoaded, createdVisitId, submissionLocked, draftKey, outcome, address, contactFirstName, contactLastName, ownerContactChoice, parcelSelection, contactPhone, contactEmail, productContext, solarDisposition, doorContactObservation, solarPitchStatus, hoaStatus, financingReadiness, shadeConcern, propertyType, hvacAge, hvacCondition, roofCondition, hasGas, heareEligible, nextActionDate, closerChoice, productInterests, notes]);
+
+  const draftDirty=!!(outcome||contactFirstName||contactLastName||contactPhone||contactEmail||notes||nextActionDate||parcelSelection||pendingConversation||hvacAge||hvacCondition||roofCondition||hasGas||solarDisposition||doorContactObservation||solarPitchStatus||Object.keys(productInterests).length||address!==initialAddress||hoaStatus!=='unknown'||financingReadiness!=='unknown'||shadeConcern!=='unknown'||propertyType!=='detached_residential'||heareEligible!=='unknown'||closerChoice!=='manager'||(productFocusChosen.current&&productContext!==(campaignProducts.has('solar')?'solar':primaryProductCode??'general')));
+  useEffect(()=>{if(draftLoaded)onDraftDirtyChange?.(draftDirty);},[draftLoaded,draftDirty,onDraftDirtyChange]);
+  useEffect(()=>{
+    if(!pendingConversation&&!conversationRecording)return;
+    const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
+    window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);
+  },[pendingConversation,conversationRecording]);
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -591,39 +689,60 @@ export function VisitLogForm({
   });
 
   const createMutation = useMutation({
-    mutationFn: (data: Record<string, unknown>) =>
-      api.createVisit({ ...data, neighborhoodId } as never),
+    mutationFn: async (data: Record<string, unknown>) => {
+      await beforeSave?.();
+      return api.createVisit({ ...data, neighborhoodId: data.neighborhoodId ?? neighborhoodId } as never);
+    },
     onSuccess: async (visit) => {
-      if (draftKey) window.localStorage.removeItem(draftKey);
+      onVisitSaved?.(visit.id,visit);
+      setHandoffError(null);
       queryClient.invalidateQueries({ queryKey: ["visits"] });
       queryClient.invalidateQueries({ queryKey: ["homes"] });
       queryClient.invalidateQueries({ queryKey: ["neighborhood", neighborhoodId] });
       queryClient.invalidateQueries({ queryKey: ["neighborhood-homes", neighborhoodId] });
 
+      const submission = submissionRef.current;
+      if (!submission) return; // No handoff without its original submission.
       let conversationSaved = false;
       let conversationError: string | null = null;
-      if (pendingConversation) {
+      const conversation = audioRef.current;
+      if (submission.audioPending && !conversation) {
+        setHandoffError("Visit saved. The original recording is no longer available after closing or reloading. Review Saved Visits before completing the handoff; no replacement recording or appointment was sent.");
+        return;
+      }
+      if (submission.audioPending && conversation) {
         try {
           const base64 = await new Promise<string>((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = () => resolve(String(reader.result));
             reader.onerror = () => reject(new Error("Could not read the conversation recording"));
-            reader.readAsDataURL(pendingConversation.blob);
+            reader.readAsDataURL(conversation.blob);
           });
           await api.uploadMedia(visit.id, {
             type: "audio",
             base64,
-            filename: pendingConversation.filename,
-            mimeType: pendingConversation.mimeType,
+            filename: conversation.filename,
+            mimeType: conversation.mimeType,
+            consentConfirmed: submission.consentConfirmed,
           });
+          submission.audioPending = false;
+          if (draftKey) window.localStorage.setItem(`${draftKey}:submission`, JSON.stringify(submission));
           conversationSaved = true;
           queryClient.invalidateQueries({ queryKey: ["media", visit.id] });
         } catch (error) {
           conversationError = error instanceof Error ? error.message : "Conversation recording could not be saved";
         }
-        setPendingConversation(null);
+        if (conversationSaved) setPendingConversation(null);
+        else {
+          setHandoffError("Visit saved, but recording upload is not complete. Keep this form open and press Log Visit again to retry the recording safely. Audio is not preserved after closing or reloading this form.");
+          return;
+        }
       }
 
+      if(autoSaveQuick&&selectedCampaignId&&notes.trim()){
+        try{await addFieldNote(selectedCampaignId,visit.id,clientRequestIdRef.current,notes);}
+        catch(error){setHandoffError(`Visit saved; team note has not finished saving. Retry without changing the form. ${error instanceof Error?error.message:''}`);return;}
+      }
       // Scheduled Book and Callback outcomes both create calendar appointments.
       // Callback may remain open-ended; in that case its existing task is enough.
       // closerChoice determines who gets assigned for Book:
@@ -632,24 +751,16 @@ export function VisitLogForm({
       // - "manager" => no closer (triggers real-time manager alert)
       if ((visit.outcome === "book" || visit.outcome === "callback") && visit.nextActionDate) {
         try {
-          const closerUserId =
-            visit.outcome === "callback"
-              ? session?.userId
-              : closerChoice === "self"
-                ? closersData?.currentUserId
-              : closerChoice.startsWith("user:")
-                ? Number(closerChoice.slice(5))
-                : undefined; // "manager" => null closer
           await api.createAppointment({
             homeVisitId: visit.id,
-            closerUserId,
+            closerUserId: submission.closerUserId,
             scheduledAt: visit.nextActionDate,
           });
           queryClient.invalidateQueries({ queryKey: ["appointments"] });
           const msg =
             visit.outcome === "callback"
               ? "Callback added to calendar"
-              : closerChoice === "manager"
+              : submission.closerChoice === "manager"
                 ? "Booked - manager will assign closer"
                 : "Booked - appointment created";
           toast({
@@ -658,39 +769,70 @@ export function VisitLogForm({
             variant: conversationError ? "destructive" : undefined,
           });
         } catch (err) {
+          setHandoffError("Visit saved, but calendar handoff is not complete. Reconnect and press Log Visit again without changing the form; it safely retries the same visit and appointment.");
           toast({
             title: "Visit logged, appointment failed",
             description: err instanceof Error ? err.message : "Appointment not created",
             variant: "destructive",
           });
+          return;
         }
       } else {
         toast({
-          title: conversationSaved ? "Visit and conversation saved" : "Visit logged - add photos/voice below",
+          title: conversationSaved ? "Visit and conversation saved" : autoSaveQuick?'Visit saved':"Visit logged - add photos/voice below",
           description: conversationError ?? undefined,
           variant: conversationError ? "destructive" : undefined,
         });
       }
+      if (draftKey) {
+        try { window.localStorage.removeItem(draftKey);
+        window.localStorage.removeItem(`${draftKey}:submission`); } catch { /* A confirmed save must still complete. */ }
+      }
       setCreatedVisitId(visit.id);
+      onVisitCompleted?.();
     },
     onError: (err: Error) => {
       toast({ title: "Failed to log visit", description: err.message, variant: "destructive" });
+      setHandoffError(`Save not confirmed. Retry sends only the original submission. If there is a conflict, review Saved Visits before making corrections. ${err.message}`);
     },
+    onSettled:()=>{submitLock.current=false;onPauseBlockedChange?.(false);},
   });
 
+  useEffect(()=>{onPauseBlockedChange?.(conversationRecording||createMutation.isPending);return()=>onPauseBlockedChange?.(false);},[conversationRecording,createMutation.isPending,onPauseBlockedChange]);
+
   const handleOutcomeChange = (nextOutcome: string) => {
+    if(submitLock.current||createMutation.isPending)return;
     setOutcome(nextOutcome);
     if (nextOutcome !== "callback" && nextOutcome !== "book") setNextActionDate("");
     if (nextOutcome !== "not_home") setDoorContactObservation("");
     if (nextOutcome !== "not_interested") setSolarPitchStatus("");
+    if(autoSaveQuick&&(nextOutcome==='not_home'||nextOutcome==='not_interested'))handleSubmit(nextOutcome);
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = (selectedOutcome?: string) => {
+    if (submitLock.current || createMutation.isPending || !draftLoaded) return;
+    if (submissionRef.current) {
+      submitLock.current=true;onPauseBlockedChange?.(true);
+      createMutation.mutate(submissionRef.current.payload);
+      return;
+    }
+    if (submissionLocked) return;
+    const chosenOutcome=selectedOutcome??outcome;
+    if (conversationRecording || (pendingConversation && !recordingConsentConfirmed)) return;
+    if (requireRoofParcel && (!parcelSelection || parcelMode !== 'tap')) { toast({title:'Confirm the parcel/address of the tapped roof first',variant:'destructive'}); return; }
+    if (parcelBlocked) { toast({ title: "Confirm the parcel or enter the address manually first", variant: "destructive" }); return; }
+    if (ownerContactChoice && (!parcelSelection || !restoreOwnerContactChoice(ownerContactChoice))) {
+      toast({ title: "Confirm the source parcel and person again before saving the copied name", description: "County-derived names cannot be saved as unrestricted manual contacts.", variant: "destructive" }); return;
+    }
+    if (fieldCapture && !hasSelectedDoorLocation) {
+      toast({ title: "Select a door pin in Georgia first", variant: "destructive" });
+      return;
+    }
     if (readOnly) {
       toast({ title: "Booked home", description: "This home is already booked. Review its appointment instead of logging a new setter outcome." });
       return;
     }
-    if (!outcome) {
+    if (!chosenOutcome) {
       toast({ title: "Select an outcome first", variant: "destructive" });
       return;
     }
@@ -698,20 +840,29 @@ export function VisitLogForm({
       toast({ title: "Street address is required", variant: "destructive" });
       return;
     }
-    if (outcome === "book" && !nextActionDate) {
+    let normalizedEmail: string | null;
+    try { normalizedEmail = normalizeVisitEmail(contactEmail); }
+    catch { toast({ title: "Check homeowner email", description: "Enter a valid email address, or leave it blank.", variant: "destructive" }); return; }
+    if (chosenOutcome === "book" && !nextActionDate) {
       toast({ title: "Book requires an appointment date and time", variant: "destructive" });
       return;
     }
-    createMutation.mutate({
-      outcome,
+    let scheduledAt: string | undefined;
+    try { scheduledAt = (chosenOutcome==='book'||chosenOutcome==='callback')&&nextActionDate ? (fieldCapture ? wallClockToIso(nextActionDate, "America/New_York") : new Date(nextActionDate).toISOString()) : undefined; }
+    catch (error) { toast({ title: "Check appointment time", description: error instanceof Error ? error.message : "Invalid time", variant: "destructive" }); return; }
+    const payload = {
+      neighborhoodId,
+      outcome:chosenOutcome,
       clientRequestId: clientRequestIdRef.current,
       streetAddress: address.trim(),
+      ...(parcelSelection ? { parcelSelection: { ...parcelSelection, ...(ownerContactChoice ? { ownerContact: ownerContactChoice } : {}) } } : {}),
       contactName: [contactFirstName.trim(), contactLastName.trim()].filter(Boolean).join(" ") || undefined,
       contactPhone: normalizePhone(contactPhone) || undefined,
+      contactEmail: normalizedEmail,
       productContext,
-      solarDisposition: solarDisposition || (outcome === "callback" ? "callback" : outcome === "book" ? "booked" : undefined),
-      doorContactObservation: outcome === "not_home" ? doorContactObservation || undefined : undefined,
-      solarPitchStatus: outcome === "not_interested" ? solarPitchStatus || undefined : undefined,
+      solarDisposition: solarDisposition || (chosenOutcome === "callback" ? "callback" : chosenOutcome === "book" ? "booked" : undefined),
+      doorContactObservation: chosenOutcome === "not_home" ? doorContactObservation || undefined : undefined,
+      solarPitchStatus: chosenOutcome === "not_interested" ? solarPitchStatus || undefined : undefined,
       hoaStatus,
       financingReadiness,
       shadeConcern,
@@ -723,12 +874,35 @@ export function VisitLogForm({
       heareEligible,
       latitude: initialLat,
       longitude: initialLng,
+      // Selecting the door and pressing Log Visit confirms this location; no
+      // redundant address checkbox. Recording consent is a separate explicit action.
+      ...(fieldCapture ? { locationConfirmed: hasSelectedDoorLocation, stateCode: "GA" } : {}),
       homeId,
-      nextActionDate: nextActionDate ? new Date(nextActionDate).toISOString() : undefined,
+      nextActionDate: scheduledAt,
       notes: notes || undefined,
       productInterests: Object.values(productInterests),
       campaignId: selectedCampaignId,
-    });
+    };
+    const closerUserId = chosenOutcome === "callback" ? session?.userId
+      : closerChoice === "self" ? closersData?.currentUserId
+      : closerChoice.startsWith("user:") ? Number(closerChoice.slice(5)) : undefined;
+    if (chosenOutcome === "book" && closerChoice === "self" && !closerUserId) {
+      toast({ title: "Wait for closer details to load before saving", variant: "destructive" });
+      return;
+    }
+    const submission: VisitSubmission = { payload, closerUserId, closerChoice, audioPending: !!pendingConversation, consentConfirmed: recordingConsentConfirmed };
+    try {
+      if (!draftKey) throw new Error("Your session is not ready");
+      window.localStorage.setItem(`${draftKey}:submission`, JSON.stringify(submission));
+    } catch {
+      toast({ title: "Could not preserve the retry receipt. No visit was sent. Check device storage and retry.", variant: "destructive" });
+      return;
+    }
+    submissionRef.current = submission;
+    audioRef.current = pendingConversation;
+    setSubmissionLocked(true);
+    submitLock.current=true;onPauseBlockedChange?.(true);
+    createMutation.mutate(payload);
   };
 
   const toggleProductInterest = (productId: number) => {
@@ -758,10 +932,10 @@ export function VisitLogForm({
           <span className="font-semibold">Visit logged</span>
         </div>
 
-        <div className="flex gap-2 flex-wrap">
+        {!fieldCapture && <div className="flex gap-2 flex-wrap">
           <PhotoUploader visitId={createdVisitId} />
           <VoiceRecorder visitId={createdVisitId} />
-        </div>
+        </div>}
 
         <MediaGallery visitId={createdVisitId} />
 
@@ -772,11 +946,16 @@ export function VisitLogForm({
             onClick={() => {
               setCreatedVisitId(null);
               setAddress("");
+              setContactFirstName(""); setContactLastName(""); setContactPhone(""); setContactEmail("");
+              setOwnerContactChoice(null); setParcelSelection(null);
               setOutcome(null);
               setNextActionDate("");
               setProductInterests({});
               setRecordingConsentConfirmed(false);
               clientRequestIdRef.current = crypto.randomUUID();
+              submissionRef.current = null;
+              audioRef.current = null;
+              setSubmissionLocked(false);
               onDone();
             }}
           >
@@ -793,9 +972,25 @@ export function VisitLogForm({
   return (
     <div className="space-y-4">
       {/* Source label (GPS / tapped / manual) */}
+      {handoffError && <p role="alert" className="rounded border border-amber-400 p-3 text-sm">{handoffError}</p>}
+      {submissionLocked && <p role="status" className="rounded border p-3 text-sm">Submission locked for safe retry. Log Visit resends the original visit and handoff choices, not edits. Review Saved Visits before making corrections. Keep this form open while recording upload is pending.</p>}
+      <fieldset disabled={submissionLocked} inert={submissionLocked} className="space-y-4 min-w-0">
       {sourceLabel && (
         <div className="text-xs text-slate-400">{sourceLabel}</div>
       )}
+      {fieldCapture && hasSelectedDoorLocation && selectedCampaignId && !readOnly && <ParcelPrefillPanel
+        lat={initialLat!} lon={initialLng!} accuracy={parcelAccuracy} mode={parcelMode} campaignId={selectedCampaignId} initialResult={initialParcelResult} requireParcel={requireRoofParcel}
+        manualEntry={manualParcelEntry} onBlocked={setParcelBlocked} onOutlines={onParcelOutlines} onNotThisHouse={onNotThisHouse}
+        canUseOwnerName={!contactFirstName.trim() && !contactLastName.trim()}
+        onUseOwnerName={(person, choice) => {
+          if (!parcelSelection || contactFirstName.trim() || contactLastName.trim()) return;
+          setContactFirstName(person.firstName); setContactLastName(person.lastName);
+          setOwnerContactChoice(choice); setParcelSelection({ ...parcelSelection, ownerContact: choice });
+          setHandoffError(null);
+        }}
+        onConfirm={(selection, confirmedAddress) => { setParcelSelection({ ...selection, ...(ownerContactChoice ? { ownerContact: ownerContactChoice } : {}) }); setManualParcelEntry(false); if (confirmedAddress !== undefined) setAddress(confirmedAddress); }}
+      />}
+      {ownerContactChoice && <p role="status" className="text-xs text-slate-600">Name confirmed at the door · county-derived. First and last names are editable; edits retain the no-advertising-mail restriction.</p>}
       {readOnly && (
         <div role="status" className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
           This home is already booked. You can review the existing information, but setter status changes are locked.
@@ -819,7 +1014,7 @@ export function VisitLogForm({
                 type="button"
                 data-selected={selected}
                 onClick={() => handleOutcomeChange(o.key)}
-                disabled={readOnly}
+                disabled={readOnly||createMutation.isPending||submitLock.current||(autoSaveQuick&&(o.key==='not_home'||o.key==='not_interested')&&(parcelBlocked||!hasSelectedDoorLocation||!parcelSelection||conversationRecording))}
                 className={`flex flex-col items-center gap-1 rounded-lg border-2 p-3 text-xs font-medium transition-all ${o.color} ${
                   selected ? "text-white" : "text-slate-600 hover:border-slate-300"
                 }`}
@@ -838,8 +1033,8 @@ export function VisitLogForm({
           <Label className="text-xs">Street Address</Label>
           <Input
             value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            placeholder="123 Main St"
+            onChange={(e) => { setAddress(e.target.value); setManualParcelEntry(true); }}
+            placeholder={fieldCapture ? "123 Main St, City, GA 30303" : "123 Main St"}
             className="mt-1"
           />
         </div>
@@ -847,7 +1042,7 @@ export function VisitLogForm({
 
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <Label className="text-xs">Homeowner First Name</Label>
+          <Label className="text-xs">{fieldCapture ? "Resident contact first name (entered at door)" : "Homeowner First Name"}</Label>
           <Input
             value={contactFirstName}
             onChange={(e) => setContactFirstName(e.target.value)}
@@ -857,7 +1052,7 @@ export function VisitLogForm({
           />
         </div>
         <div>
-          <Label className="text-xs">Homeowner Last Name</Label>
+          <Label className="text-xs">{fieldCapture ? "Resident contact last name (entered at door)" : "Homeowner Last Name"}</Label>
           <Input
             value={contactLastName}
             onChange={(e) => setContactLastName(e.target.value)}
@@ -872,6 +1067,7 @@ export function VisitLogForm({
         <div>
           <Label className="text-xs">
             {outcome === "book" ? "Appointment date & time" : "Callback date & time (optional)"}
+            {fieldCapture ? " — Georgia / Eastern time" : ""}
           </Label>
           <Input
             type="datetime-local"
@@ -961,18 +1157,21 @@ export function VisitLogForm({
           />
         </div>
         <div>
-          <Label className="text-xs">Product focus</Label>
-          <select
-            value={productContext}
-            onChange={(event) => setProductContext(event.target.value)}
-            className="mt-1 min-h-10 w-full rounded-md border border-slate-200 bg-white px-2 text-sm"
-          >
-            <option value="general">General D2D</option>
-            {campaignProducts.has("solar") && <option value="solar">Solar{campaignProducts.get("solar") === "targeting" ? " (primary)" : ""}</option>}
-            {campaignProducts.has("solar") && campaignProducts.has("hvac") && <option value="both">Solar + HVAC</option>}
-            {campaignProducts.has("hvac") && <option value="hvac">HVAC{campaignProducts.get("hvac") === "targeting" ? " (primary)" : " (offer)"}</option>}
-            <option value="other">Other</option>
-          </select>
+          <Label htmlFor={contactEmailId} className="text-xs">Homeowner email (optional)</Label>
+          <Input
+            id={contactEmailId}
+            value={contactEmail}
+            onChange={(event) => setContactEmail(event.target.value)}
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            spellCheck={false}
+            maxLength={254}
+            aria-label="Homeowner email (optional)"
+            placeholder="name@example.com"
+            className="mt-1"
+          />
         </div>
       </div>
 
@@ -980,7 +1179,7 @@ export function VisitLogForm({
         <Card className="border-amber-100 bg-amber-50/50 p-4">
           <div className="mb-3">
           <Label className="text-sm font-semibold text-slate-900">Solar qualification</Label>
-          <p className="mt-0.5 text-xs text-slate-600">Door-confirmed indicators only. These do not create a neighborhood score.</p>
+          <p className="mt-0.5 text-xs text-slate-600">Record observed indicators only. Property type starts as an editable default, not a verified observation. These do not create a neighborhood score.</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           {(outcome === "callback" || outcome === "book") && (
@@ -1044,12 +1243,16 @@ export function VisitLogForm({
               <option value="unknown">Unknown / not assessed</option><option value="no">No obvious shading</option><option value="yes">Potential shading concern — needs review</option><option value="not_discussed">Not assessed</option>
             </select>
           </div>
-          <div>
-            <Label className="text-xs">Property type</Label>
-            <select value={propertyType} onChange={(event) => setPropertyType(event.target.value)} className="mt-1 min-h-10 w-full rounded-md border border-slate-200 bg-white px-2 text-sm">
+          <details className="rounded-lg border border-slate-200 bg-white/70 p-3">
+            <summary className="min-h-11 cursor-pointer text-xs font-medium text-slate-700">
+              Property type: {({ detached_residential: "Detached residential", attached_residential: "Attached / multifamily", commercial: "Commercial", other: "Other", unknown: "Unknown" } as Record<string, string>)[propertyType] ?? propertyType}
+              <span className="ml-2 text-emerald-700">Change</span>
+            </summary>
+            <p className="mb-2 text-xs text-slate-500">Detached residential is the default. Change it only if different or unknown.</p>
+            <select aria-label="Property type" value={propertyType} onChange={(event) => setPropertyType(event.target.value)} className="mt-1 min-h-10 w-full rounded-md border border-slate-200 bg-white px-2 text-sm">
               <option value="unknown">Unknown</option><option value="detached_residential">Detached residential</option><option value="attached_residential">Attached / multifamily</option><option value="commercial">Commercial</option><option value="other">Other</option>
             </select>
-          </div>
+          </details>
           </div>
         </Card>
       )}
@@ -1158,8 +1361,9 @@ export function VisitLogForm({
           Occupant explicitly consented to this recording
         </label>
         <div className="mt-2">
-          <ConversationRecorder onReady={setPendingConversation} consentConfirmed={recordingConsentConfirmed} />
+          <ConversationRecorder onReady={setPendingConversation} consentConfirmed={recordingConsentConfirmed} onRecordingChange={active=>{if(active)onPauseBlockedChange?.(true);setConversationRecording(active);}} />
         </div>
+        {fieldCapture && <p className="mt-2 text-xs text-slate-600">Up to 5 minutes per recording. Stop before saving or closing. Keep this page open until audio uploads; a reload does not recover unsaved audio. Audio is private; automatic transcription is off.</p>}
       </div>
 
       <div className="rounded-lg border border-sky-100 bg-sky-50/60 p-3">
@@ -1194,18 +1398,17 @@ export function VisitLogForm({
         </div>}
       </div>
 
+      </fieldset>
       <div className="flex gap-2">
-        <Button
-          onClick={handleSubmit}
-          disabled={readOnly || createMutation.isPending || !outcome}
+        {(submissionLocked||!autoSaveQuick||!(outcome==='not_home'||outcome==='not_interested')||createMutation.isError||!!handoffError)&&<Button
+          onClick={()=>handleSubmit()}
+          disabled={createMutation.isPending || !draftLoaded || (!submissionLocked && (readOnly || !outcome || conversationRecording || (!!pendingConversation && !recordingConsentConfirmed)))}
           style={{ minHeight: "44px" }}
           className="flex-1"
         >
-          {createMutation.isPending ? "Saving..." : "Log Visit"}
-        </Button>
-        <Button variant="outline" onClick={onDone} style={{ minHeight: "44px" }}>
-          Cancel
-        </Button>
+          {createMutation.isPending ? "Saving..." : autoSaveQuick&&(outcome==='not_home'||outcome==='not_interested')?'Retry save':"Log Visit"}
+        </Button>}
+        {!autoSaveQuick&&<Button variant="outline" onClick={onCancel ?? onDone} disabled={conversationRecording||createMutation.isPending} style={{ minHeight: "44px" }}>Cancel</Button>}
       </div>
     </div>
   );

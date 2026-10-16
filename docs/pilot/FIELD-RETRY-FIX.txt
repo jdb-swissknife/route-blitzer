@@ -1,0 +1,74 @@
+Field F-01: canonical retry correction (source only)
+
+Base: c112cb7e901e92d55d7a23963a44eb2a84391615 (Field draft PR #43).
+This patch neither merges nor deploys Field or Platform. Platform's merge
+assessment remains independent. No connector/provider activation, live database
+migration, account change, invitation, or removal of WRITE-PAUSED is included.
+
+Contract
+  A clientRequestId identifies one immutable submitted intent, not an edit.
+  New keyed visits store a SHA-256 fingerprint in the same transaction as the
+  visit. Both early and locked lookups use the same account/equality predicate.
+  Changed intent returns 409 VISIT_RETRY_CONFLICT without returning visit data.
+  Same-team UUID collisions across accounts also return that generic conflict;
+  foreign team/campaign authorization remains in front of replay.
+
+  Canonical equality includes authorized workspace/team/campaign/neighborhood,
+  submitted identity IDs/address/GPS, outcome/contact, HVAC/Solar/property fields,
+  notes, explicit visit and action times, product interests, and return handoff
+  outcome notes, deal value and reschedule time. Dates compare as UTC instants;
+  product order is immaterial; null/omitted optional values use write defaults.
+  An omitted generated visit timestamp is a stable sentinel. Mutable home GPS,
+  appointment linkage and later home state are not used to reconstruct intent.
+  Future POST /visits write fields must be added to visit-retry.ts and tests.
+
+  The booked-home guard runs under the address lock AFTER the request lock and
+  replay comparison. An identical concurrent booking may replay; a new setter
+  request still cannot downgrade a booked home.
+
+UI recovery
+  The original visit payload, closer ID/choice and consent are frozen before
+  the first request. A synchronous account/draft-scoped local receipt survives
+  response loss and reload. Failed receipt persistence sends no visit.
+  Submitted controls are disabled and inert; retries read the original snapshot
+  even if stale handlers change form state. No new UUID is minted on failure.
+  Original audio stays in memory and uploads retry the same bytes/consent.
+  Successful audio completion updates the receipt before calendar handoff.
+  If a pending recording is lost on reload, replay can recover the visit, but
+  upload/calendar continuation is blocked with an explicit review warning.
+  A 409 or other unconfirmed save never runs upload or appointment callbacks.
+  Receipts are removed only after handoffs complete. A saved request is not
+  editable in this form; use Saved Visits/review rather than a replacement ID.
+  Audio itself is intentionally NOT persisted in localStorage.
+
+Migration / release boundary
+  scripts/migrations/2026-09-21-visit-request-fingerprint.sql adds one nullable
+  text column. Apply before the new server only in a separately approved update.
+  No backfill: original GPS and handoff inputs cannot safely be reconstructed.
+  Pre-fingerprint keyed visits return an explicit 409 on retry and require
+  saved-visit review; they must not be treated as known-equal replays.
+  A code rollback can retain the additive column, but old code reintroduces
+  F-01 and writes unverifiable null fingerprints. This is not release approval.
+
+Verification
+  Run as root on the existing PostgreSQL-16/Chrome verification host:
+    python3 scripts/pilot/verify.py --evidence /absolute/new/evidence/directory
+  This creates a fresh Unix-socket-only PostgreSQL database, tests the additive
+  migration and repeat application, then runs bootstrap, API, canonical retry,
+  GPS, policy and connector-disabled tests. The capture fixture also exercises
+  the real VisitLogForm in Chrome through a temporary loopback Vite harness
+  against the real disposable API. It injects lost responses, bypasses disabled
+  DOM controls, tests reload/recording loss and a real changed-payload conflict,
+  then reads back visit/appointment/media counts in PostgreSQL. No mocked API
+  success response is used. Chrome uses an emulated viewport and microphone;
+  this does not replace physical-phone acceptance or deployed-site verification.
+
+  Dependencies: installed workspace packages, PostgreSQL 16 binaries,
+  /usr/bin/google-chrome, and scripts' playwright-core. The verifier destroys
+  its disposable database and the browser driver removes its temporary harness.
+  The old untracked review-retry-probe.test.ts asserts the pre-fix defect and
+  is deliberately excluded; it is evidence, not a new acceptance test.
+
+  Run pnpm run typecheck and all normal/connected/pilot API and UI production
+  builds separately. Exact commit/evidence receipt is outside the repository
+  at /root/business/planning/pulsia-field-retry-20260921/FINAL-VERIFICATION.json.

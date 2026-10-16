@@ -243,7 +243,11 @@ export interface HomeVisit {
   visitedAt: string;
   outcome: string;
   contactName: string | null;
+  contactNameRestricted?: boolean;
+  noAdvertisingMail?: boolean;
   contactPhone: string | null;
+  /** Private individual visit detail; absent from bulk/shared field history. */
+  contactEmail?: string | null;
   hvacAge: string | null;
   hvacBrand: string | null;
   hvacCondition: string | null;
@@ -314,6 +318,7 @@ export interface HomeRecord {
   latitude: number | null;
   longitude: number | null;
   parcelId: string | null;
+  parcelIdentity?: string | null;
   parcelBoundary: number[][][] | null;
   buildingBoundary: {
     type: "Polygon" | "MultiPolygon";
@@ -576,6 +581,7 @@ export interface CurrentTeam {
 
 export interface CurrentTeamResponse {
   team: CurrentTeam;
+  campaignDefaults?: { solarFirst: boolean };
   membership: {
     id: number;
     role: TeamMembershipRole;
@@ -886,6 +892,7 @@ export type AppointmentStatus =
 export type CloserOutcome = "closed_won" | "lost" | "rescheduled";
 
 export interface Appointment {
+  attention?: import('../../../../lib/appointment-attention').AppointmentAttention | null;
   id: number;
   homeVisitId: number | null;
   homeId: number | null;
@@ -972,6 +979,7 @@ export type ReturnVisitOutcome =
   | "not_interested";
 
 export interface ReturnVisitBrief {
+  productInterests: VisitProductInterest[];
   appointment: Appointment & { sourceNeighborhoodId: number | null };
   home: (HomeRecord & { createdAt: string; updatedAt: string }) | null;
   neighborhood: { id: number; name: string } | null;
@@ -1212,6 +1220,7 @@ export const api = {
     filename: string;
     mimeType?: string;
     caption?: string;
+    consentConfirmed?: boolean;
   }) =>
     fetchAPI<VisitMedia>(`/visits/${visitId}/media/upload`, {
       method: "POST",
@@ -1530,6 +1539,12 @@ export const api = {
   /** S68: count of scheduled appointments with no closer — manager nav flag. */
   getUnassignedAppointmentCount: () =>
     fetchAPI<{ count: number }>("/appointments/unassigned-count"),
+  getAppointmentAttentionCount: (params?: {scope?: 'mine' | 'team'; campaignId?: number}) => {
+    const q = new URLSearchParams();
+    if (params?.scope) q.set('scope',params.scope);
+    if (params?.campaignId) q.set('campaignId',String(params.campaignId));
+    return fetchAPI<ReturnType<typeof import('../../../../lib/appointment-attention').appointmentAttentionCounts>>('/appointments/attention-count?'+q);
+  },
 
   createAppointment: (data: {
     homeVisitId: number;

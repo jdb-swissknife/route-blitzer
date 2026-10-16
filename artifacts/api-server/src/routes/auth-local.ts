@@ -10,6 +10,7 @@
  *   GET  /api/auth/invite/:tokenOrCode
  */
 import { Router, type IRouter, type Request, type Response } from "express";
+import { redeemPilotInvite } from "../lib/pilot-redeem";
 import { eq, and, or, ilike, isNull } from "drizzle-orm";
 import { db, invitesTable, teamMemberStatusEventsTable, teamMembershipsTable, usersTable } from "@workspace/db";
 import {
@@ -119,6 +120,7 @@ router.post("/auth/login", async (req: Request, res: Response): Promise<void> =>
     username: user.username,
     role: user.role,
     mustReset: user.mustReset,
+    pilotMode: process.env.PULSIA_GEORGIA_PILOT === "true",
   });
 });
 
@@ -141,6 +143,7 @@ router.get("/auth/me", requireAuth, (req: Request, res: Response): void => {
     username: req.repName ?? "",
     role: req.userRole ?? "rep",
     mustReset: req.mustReset ?? false,
+    pilotMode: process.env.PULSIA_GEORGIA_PILOT === "true",
     repName: req.repName ?? "",
     workspaceId: req.workspaceId ?? null,
     teamId: req.teamId ?? null,
@@ -290,6 +293,14 @@ router.post("/auth/redeem", async (req: Request, res: Response): Promise<void> =
 
   if (password.length < 8) {
     res.status(400).json({ error: "Password must be at least 8 characters" });
+    return;
+  }
+
+  if (process.env.PULSIA_GEORGIA_PILOT === "true") {
+    const user = await redeemPilotInvite(tokenOrCode, password);
+    if (!user) { res.status(404).json({error:"Invite not found or expired"}); return; }
+    issueSession(res,user.id,user.role as UserRole,user.username,false);
+    res.json({...user,userId:user.id,mustReset:false});
     return;
   }
 

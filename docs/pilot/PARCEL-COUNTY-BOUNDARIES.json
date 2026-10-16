@@ -1,0 +1,17 @@
+{
+  "source": "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/1/query",
+  "params": {
+    "f": "geojson",
+    "where": "GEOID IN ('13121','13051')",
+    "outFields": "GEOID,NAME",
+    "returnGeometry": "true",
+    "outSR": "4326"
+  },
+  "retrievedAt": "2026-10-08T13:08:07.985321+00:00",
+  "sha256": "318c68307dc9bc44ca34f56b8bbdcbb583af5e90bc262109ae07bbeebe7605d1",
+  "counties": {
+    "13121": "Fulton County",
+    "13051": "Chatham County"
+  },
+  "scope": "county boundaries only, no owner data"
+}

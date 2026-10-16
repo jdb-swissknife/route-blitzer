@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useSession } from "@/lib/use-session";
+import { useAppointmentAttention, appointmentAttentionBadge } from '@/hooks/use-calendar';
 import { CoachingFeed } from "@/components/coaching-feed";
 import { marketConfig } from "@workspace/market-config";
 import { api } from "@/lib/api";
@@ -113,24 +114,12 @@ function UserBadge() {
  * visible from EVERY page until a closer is assigned. Polls a cheap count
  * (30s + window focus); the Calendar page is where assignment happens.
  */
-function useUnassignedAppointmentCount(isManager: boolean): number {
-  const { data } = useQuery({
-    queryKey: ["unassigned-appointments-count"],
-    queryFn: () => api.getUnassignedAppointmentCount(),
-    enabled: isManager,
-    refetchInterval: 30_000,
-    refetchOnWindowFocus: true,
-    staleTime: 15_000,
-  });
-  return data?.count ?? 0;
-}
-
 export function Layout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   const { session } = useSession();
   const { data: activeCampaignData } = useQuery({ queryKey: ["active-campaign"], queryFn: api.getActiveCampaign });
   const isManager = session?.role === "manager";
-  const unassignedCount = useUnassignedAppointmentCount(isManager);
+
 
   const queryCampaignId = new URLSearchParams(location.split("?")[1] ?? "").get("campaignId");
   const pathCampaignMatch = location.match(/^\/campaigns\/(\d+)/);
@@ -139,7 +128,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
     : pathCampaignMatch
       ? Number(pathCampaignMatch[1])
       : marketConfig.app.defaultCampaignId ?? activeCampaignData?.campaign?.id ?? null;
-  const territoryHref = marketConfig.app.defaultCampaignId
+  const attention = useAppointmentAttention(contextCampaignId ?? undefined,isManager ? 'team' : 'mine',!!session);
+  const attentionText = attention.isError ? 'Alerts unavailable' : appointmentAttentionBadge(attention.data,isManager);
+  const territoryHref = session?.pilotMode ? "/my-zone" : marketConfig.app.defaultCampaignId
     ? "/toledo-territory"
     : contextCampaignId
       ? `/territory?campaignId=${contextCampaignId}`
@@ -147,7 +138,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
-      <header className="sticky top-0 z-50 overflow-x-hidden border-b border-slate-200 bg-white/80 backdrop-blur dark:border-slate-800 dark:bg-slate-900/80">
+      {import.meta.env.VITE_PULSIA_REHEARSAL === "1" && <p className="border-b border-amber-300 bg-amber-50 p-2 text-center text-xs text-amber-950">{import.meta.env.VITE_PULSIA_STANDING === "1" ? "Pulsia private staging — fictional homes only. Public basemap imagery is context, not customer or installer data. No customer messages." : "Pulsia connected rehearsal — fictional homes only. Basemap/provider data unavailable; use the approved home list. No live installer authorization."}</p>}
+      <header className="sticky top-0 z-30 overflow-x-hidden border-b border-slate-200 bg-white/80 backdrop-blur dark:border-slate-800 dark:bg-slate-900/80">
         <div className="mx-auto flex max-w-7xl items-center gap-2 px-2 py-2 sm:px-4 sm:py-3">
           <Link href={territoryHref} className="shrink-0">
             <div className="flex items-center gap-2">
@@ -166,17 +158,18 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 (item.path !== "/manager" || session?.role === "manager") &&
                 (!item.managerOnly || session?.role === "manager"),
             ).map((item) => {
-              const itemBasePath = item.path.split("?")[0];
+              const itemPath = item.path === "/territory" && (session?.pilotMode || session?.role === "rep") ? "/my-zone" : item.path;
+              const itemBasePath = itemPath.split("?")[0];
               const isActive = location.split("?")[0] === itemBasePath
                 && (itemBasePath !== "/territory"
                   || (item.path.includes("zones=1") ? new URLSearchParams(location.split("?")[1] ?? "").get("zones") === "1" : new URLSearchParams(location.split("?")[1] ?? "").get("zones") !== "1"));
               // Entries that carry their own query string (e.g. the zone
               // planner) must not have a campaignId appended — their params
               // are the route.
-              const href = item.path.includes("?") ? item.path : contextCampaignId ? `${item.path}?campaignId=${contextCampaignId}` : item.path;
+              const href = itemPath.includes("?") ? itemPath : contextCampaignId ? `${itemPath}?campaignId=${contextCampaignId}` : itemPath;
               const Icon = item.icon;
-              const badgeText = item.path === "/calendar" && isManager && unassignedCount > 0
-                ? `${unassignedCount} to assign`
+              const badgeText = item.path === "/calendar" && attentionText
+                ? attentionText
                 : item.badge;
               const content = (
                 <div
@@ -188,14 +181,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
                         ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400"
                         : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
                   }`}
-                  title={badgeText ? `${unassignedCount} booked visit(s) waiting for a closer — open Calendar to assign` : undefined}
+                  title={item.path === '/calendar' && badgeText ? `Appointment alerts: ${badgeText} — open Calendar to review` : undefined}
                 >
                   <Icon className="h-4 w-4" />
                   <span className={item.path === "/territory" ? "inline" : "hidden sm:inline"}>{item.label}</span>
                   {badgeText && (
                     <Badge
                       variant="outline"
-                      className="hidden border-amber-300 bg-amber-100 text-[10px] font-semibold text-amber-800 sm:inline-flex"
+                      className={item.path === '/calendar' ? 'inline-flex border-rose-300 bg-rose-50 text-[10px] font-semibold text-rose-800' : 'hidden border-amber-300 bg-amber-100 text-[10px] font-semibold text-amber-800 sm:inline-flex'}
                     >
                       {badgeText}
                     </Badge>
