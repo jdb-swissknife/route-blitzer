@@ -1,5 +1,8 @@
 import { createRoot } from "react-dom/client";
 import "./index.css";
+import { installRepPreviewFetch } from "./lib/rep-preview";
+
+installRepPreviewFetch();
 import {georgiaOriginAction,georgiaCanonicalUrl} from './lib/field-origin';
 
 function reportClientError(kind: string, error: unknown) {

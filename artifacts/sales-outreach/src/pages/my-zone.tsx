@@ -8,6 +8,7 @@ import { assignedZonesForCampaign, homesForAssignedZone, nextAssignedZoneId } fr
 import { NeighborhoodDetailMap, VisitSheet, type HomeTarget } from "@/pages/neighborhood-detail";
 import { VisitLogForm } from "@/components/visit-form";
 import { Button } from "@/components/ui/button";
+import RepPreviewField from "./rep-preview-field";
 
 export default function MyZone() {
   const { session } = useSession();
@@ -23,6 +24,12 @@ export default function MyZone() {
   const storageKey = `pulsia:last-zone:${session?.userId}:${campaignId}`;
   const [chosenId, setChosenId] = useState<number | null>(null);
   useEffect(() => { try { const id = Number(localStorage.getItem(storageKey)); setChosenId(Number.isSafeInteger(id) && id > 0 ? id : null); } catch { setChosenId(null); } }, [storageKey]);
+  if (session?.readOnlyPreview) {
+    if (invalidCampaign) return <p role="alert">Invalid campaign.</p>;
+    if (active.isError) return <p role="alert">The rep's campaign could not be verified.</p>;
+    if (rawCampaign === null && active.isPending) return <p role="status">Loading the rep's campaign…</p>;
+    return <RepPreviewField campaignId={campaignId} />;
+  }
   if (session?.role === "manager" && rawCampaign === null && active.isPending) return <p role="status">Opening Field map…</p>;
   if (campaignId && capture.isPending) return <p role="status">Opening Field map…</p>;
   if (capture.data?.enabled && new URLSearchParams(search).get("view") !== "zones") return <FieldCaptureMap key={`${session?.userId}:${campaignId}`} campaignId={campaignId!} neighborhood={capture.data.neighborhood} />;

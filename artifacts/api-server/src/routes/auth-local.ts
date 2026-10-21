@@ -145,6 +145,7 @@ router.get("/auth/me", requireAuth, (req: Request, res: Response): void => {
     mustReset: req.mustReset ?? false,
     pilotMode: process.env.PULSIA_GEORGIA_PILOT === "true",
     repName: req.repName ?? "",
+    readOnlyPreview: req.repPreview ?? null,
     workspaceId: req.workspaceId ?? null,
     teamId: req.teamId ?? null,
     teamMembershipId: req.teamMembershipId ?? null,

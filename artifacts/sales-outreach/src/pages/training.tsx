@@ -96,7 +96,7 @@ export default function TrainingPage() {
   const { session } = useSession();
   const isManager = session?.role === "manager";
   const steps = isManager ? MANAGER_STEPS : REP_STEPS;
-  const storageKey = session ? trainingStorageKey(session.userId, session.role) : null;
+  const storageKey = session && !session.readOnlyPreview ? trainingStorageKey(session.userId, session.role) : null;
   const [completed, setCompleted] = useState<string[]>([]);
 
   useEffect(() => {
@@ -116,6 +116,7 @@ export default function TrainingPage() {
   const allComplete = completeCount === steps.length;
 
   const toggleStep = (id: string) => {
+    if (session?.readOnlyPreview) return;
     setCompleted((current) => {
       const next = current.includes(id) ? current.filter((value) => value !== id) : [...current, id];
       if (storageKey) window.localStorage.setItem(storageKey, JSON.stringify(next));
@@ -139,7 +140,7 @@ export default function TrainingPage() {
           </p>
         </div>
         <Link href="/territory">
-          <Button className="bg-emerald-700 text-white hover:bg-emerald-800">
+          <Button previewInteractive className="bg-emerald-700 text-white hover:bg-emerald-800">
             <Crosshair className="mr-2 h-4 w-4" /> Open Field
           </Button>
         </Link>
@@ -151,10 +152,11 @@ export default function TrainingPage() {
           <div className="flex-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-semibold text-emerald-950">First-shift checklist</h2>
-              <span className="text-sm font-medium text-emerald-800">{completeCount}/{steps.length} complete</span>
+              <span className="text-sm font-medium text-emerald-800">{session?.readOnlyPreview ? "Device-local completion unavailable" : `${completeCount}/${steps.length} complete`}</span>
             </div>
             <p className="mt-1 text-sm text-emerald-900">
               Complete this on the same phone and browser you will use in the field. Progress is saved on this device.
+              {session?.readOnlyPreview && " Preview shows the guide only; the rep's device-local completion is not available here."}
             </p>
           </div>
         </div>
@@ -168,6 +170,7 @@ export default function TrainingPage() {
               <label className="flex cursor-pointer items-start gap-3">
                 <input
                   type="checkbox"
+                  disabled={!!session?.readOnlyPreview}
                   checked={checked}
                   onChange={() => toggleStep(step.id)}
                   className="mt-1 h-5 w-5 shrink-0 accent-emerald-700"

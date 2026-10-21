@@ -1,6 +1,6 @@
 import { Switch, Route, Redirect, Router as WouterRouter, useLocation } from "wouter";
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, MutationCache } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Layout } from "@/components/layout";
@@ -26,8 +26,12 @@ import TrainingPage from "@/pages/training";
 import WorkspaceHandoff from "@/pages/workspace-handoff";
 import { useSession } from "@/lib/use-session";
 import { marketConfig } from "@workspace/market-config";
+import { isRepPreview, repPreviewBase } from "@/lib/rep-preview";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({ mutationCache: new MutationCache({ onMutate: () => {
+  if (isRepPreview()) throw new Error("Rep portal preview is read-only. Return to Team to make changes.");
+} }) });
+const routerBase = repPreviewBase() ?? import.meta.env.BASE_URL.replace(/\/$/, "");
 const defaultAppPath = marketConfig.app.defaultCampaignId
   ? "/toledo-territory"
   : "/campaigns";
@@ -71,6 +75,19 @@ function AuthenticatedApp() {
     return <Redirect to="/change-password" />;
   }
 
+  if (session?.readOnlyPreview) return <Layout><Switch>
+    <Route path="/"><Redirect to="/my-zone" /></Route>
+    <Route path="/my-zone" component={MyZone} />
+    <Route path="/territory" component={MyZone} />
+    <Route path="/neighborhoods/:id" component={MyZone} />
+    <Route path="/board" component={RepBoard} />
+    <Route path="/calendar" component={CalendarPage} />
+    <Route path="/jobs" component={JobsPage} />
+    <Route path="/coaching" component={CoachingPage} />
+    <Route path="/training" component={TrainingPage} />
+    <Route><p role="alert">This screen is not available in read-only rep preview. Use Field, Visits, Calendar, Jobs, Coaching or Training.</p></Route>
+  </Switch></Layout>;
+
   return (
     <Layout>
       <Switch>
@@ -108,7 +125,7 @@ function AuthenticatedApp() {
 }
 
 function App() {
-  const { session, isLoading } = useSession();
+  const { session, isLoading, error } = useSession();
 
   if (isLoading) {
     return (
@@ -119,6 +136,7 @@ function App() {
   }
 
   if (!session) {
+    if (isRepPreview()) return <div className="mx-auto max-w-lg space-y-4 p-8"><h1 className="text-xl font-semibold">Rep portal preview unavailable</h1><p role="alert">{error ?? "Sign in as an owner/manager to view this rep's portal."}</p><a className="text-emerald-700 underline" href="/team">Return to Team / sign in</a></div>;
     // Remember the deep link that triggered the auth bounce so the login page
     // can return to it after signing in (e.g. /territory?zones=1).
     try {
@@ -132,7 +150,7 @@ function App() {
     return (
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
-          <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+          <WouterRouter base={routerBase}>
             <Switch>
               <Route path="/login" component={LoginPage} />
               <Route path="/invite/:tokenOrCode" component={InvitePage} />
@@ -150,12 +168,12 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+        <WouterRouter base={routerBase}>
           <Switch>
             <Route path="/login">
               <Redirect to="/" />
             </Route>
-            <Route path="/change-password" component={ChangePasswordPage} />
+            <Route path="/change-password">{isRepPreview() ? <Redirect to="/my-zone" /> : <ChangePasswordPage />}</Route>
             <Route path="/invite/:tokenOrCode">
               <Redirect to="/" />
             </Route>

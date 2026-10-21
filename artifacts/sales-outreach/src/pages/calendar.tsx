@@ -528,6 +528,7 @@ export default function CalendarPage() {
           className="h-8 w-8 shrink-0 p-0"
           onClick={() => setWeekStart(addDays(weekStart, -7))}
           aria-label="Previous week"
+          previewInteractive
         >
           <ChevronLeft className="h-4 w-4" />
         </Button>
@@ -573,6 +574,7 @@ export default function CalendarPage() {
           className="h-8 w-8 shrink-0 p-0"
           onClick={() => setWeekStart(addDays(weekStart, 7))}
           aria-label="Next week"
+          previewInteractive
         >
           <ChevronRight className="h-4 w-4" />
         </Button>

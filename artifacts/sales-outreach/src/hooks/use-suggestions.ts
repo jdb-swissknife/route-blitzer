@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { fetchAPI } from "@/lib/api";
+import { isRepPreview } from "@/lib/rep-preview";
 
 export type SuggestionStatus = "unread" | "read" | "acted" | "dismissed";
 export type SuggestionType =
@@ -67,6 +68,8 @@ export function useSuggestionStream(onIncoming?: (s: Suggestion) => void) {
   const [isConnected, setIsConnected] = useState(false);
 
   useEffect(() => {
+    // Use the scoped polling read in preview, never the manager's SSE stream.
+    if (isRepPreview()) return;
     const stream = new EventSource("/api/suggestions/stream");
 
     stream.onopen = () => setIsConnected(true);

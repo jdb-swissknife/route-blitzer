@@ -193,6 +193,8 @@ export async function sessionContext(
   _res: Response,
   next: NextFunction,
 ): Promise<void> {
+  // Coach routes re-run auth. Never restore manager scope inside a preview.
+  if (req.repPreview) { next(); return; }
   const session = readSessionFromRequest(req);
   if (session) {
     req.userId = session.userId;
