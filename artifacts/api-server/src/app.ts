@@ -10,6 +10,8 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { loadConnectedConfig, connectedBoundary } from "./lib/connected-staging";
 import { connectedWorkspaceRouter } from "./routes/connected-workspace";
+import { requireAuth } from "./middlewares/local-auth";
+import { repPreviewContext } from "./middlewares/rep-preview";
 
 export const connectedConfig = process.env.PULSIA_CONNECTED_CONFIG ? loadConnectedConfig() : null;
 
@@ -45,6 +47,10 @@ app.use(express.urlencoded({ extended: true }));
 // req.userId/role/repName. Does NOT reject unauthenticated requests;
 // per-route requireAuth middleware does that.
 app.use("/api", clerkContext);
+// Separate namespace: retain the manager cookie; authorize every rep read.
+app.use("/api/rep-preview/:repUserId", requireAuth, repPreviewContext, router, (_req, res) => {
+  res.status(404).json({ error: "Rep preview endpoint not found" });
+});
 app.use(pilotWriteGate);
 if (connectedConfig) app.use("/api", connectedWorkspaceRouter(connectedConfig));
 

@@ -4,6 +4,7 @@ import { Link, useLocation } from "wouter";
 import { api, type HomeRecord, type HomeDetail, type HomeTask } from "@/lib/api";
 import { PhotoUploader, VoiceRecorder, MediaGallery } from "@/components/visit-form";
 import { useSession } from "@/lib/use-session";
+import { isRepPreview } from "@/lib/rep-preview";
 import { useToast } from "@/hooks/use-toast";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -247,7 +248,7 @@ function HomeDetailContent({ detail }: { detail: HomeDetail }) {
                       <button type="button" onClick={() => setReopeningVisitId(v.id)} className="text-xs font-medium text-sky-700 hover:underline">
                         Open full log
                       </button>
-                      <button type="button" onClick={() => setEditingVisitId(v.id)} className="text-xs font-medium text-emerald-700 hover:underline">
+                      <button type="button" disabled={isRepPreview()} onClick={() => setEditingVisitId(v.id)} className="text-xs font-medium text-emerald-700 hover:underline disabled:opacity-50">
                         Revise
                       </button>
                     </div>
@@ -586,7 +587,7 @@ function TaskRow({
       <div className="flex shrink-0 flex-col items-end gap-1">
         <button
           onClick={onComplete}
-          disabled={isUpdating}
+          disabled={isUpdating || isRepPreview()}
           className="flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
         >
           <Check className="h-3.5 w-3.5" /> Done
@@ -594,7 +595,7 @@ function TaskRow({
         {!showReschedule && (
           <button
             onClick={() => setShowReschedule(true)}
-            disabled={isUpdating}
+            disabled={isUpdating || isRepPreview()}
             className="text-xs text-slate-400 transition-colors hover:text-slate-600 disabled:opacity-50"
           >
             Reschedule

@@ -14,6 +14,7 @@ import {clearMapViews} from './map-view-cache';
 
 export interface Session {
   pilotMode?: boolean;
+  readOnlyPreview?: { actorUserId: number; actorUsername: string; targetUserId: number; targetName: string } | null;
   userId: number;
   username: string;
   role: "manager" | "rep";
@@ -23,6 +24,7 @@ export interface Session {
 
 export interface UseSessionResult {
   session: Session | null;
+  error: string | null;
   isLoading: boolean;
   refresh: () => Promise<void>;
   logout: () => Promise<void>;
@@ -114,6 +116,7 @@ export async function getInvite(tokenOrCode: string): Promise<{
 export function useSession(): UseSessionResult {
   const [session, setSession] = useState<Session | null>(inMemorySession);
   const [isLoading, setIsLoading] = useState<boolean>(inMemorySession === null);
+  const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -123,10 +126,13 @@ export function useSession(): UseSessionResult {
         inMemorySession = s;
         setSession(s);
       } else {
+        const body = await res.json().catch(() => ({}));
+        setError(body.error ?? `Session unavailable (${res.status})`);
         inMemorySession = null;
         setSession(null);
       }
     } catch {
+      setError("The rep portal could not be loaded. Please retry.");
       inMemorySession = null;
       setSession(null);
     } finally {
@@ -153,5 +159,5 @@ export function useSession(): UseSessionResult {
     }
   }, [refresh]);
 
-  return { session, isLoading, refresh, logout };
+  return { session, isLoading, refresh, logout, error };
 }

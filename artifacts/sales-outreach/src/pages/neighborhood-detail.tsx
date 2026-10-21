@@ -138,7 +138,7 @@ export function NeighborhoodDetailMap({
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const {session:mapSession}=useSession();
-  const mapViewKey=mapSession?.pilotMode?`${mapSession.userId}:${campaignId??''}:${nb.id}`:null;
+  const mapViewKey=mapSession?.pilotMode && !mapSession.readOnlyPreview?`${mapSession.userId}:${campaignId??''}:${nb.id}`:null;
   // Passive two-minute cache restore is not a GPS request or a confirmed door.
   const [locatedPosition, setLocatedPosition] = useState<{ lat: number; lng: number; accuracy: number } | null>(()=>{const f=cachedLocation();return f?{lat:f.latitude,lng:f.longitude,accuracy:f.accuracy}:null;});
   const [locating, setLocating] = useState(false);
@@ -150,7 +150,7 @@ export function NeighborhoodDetailMap({
   const fieldRef = useRef(fieldNavigation); fieldRef.current = fieldNavigation;
   // GPS is a map-level orientation tool, never an action beside Open visit.
   // Hide it while that flag is visible; closing the flag restores the control.
-  const showLocateControl = !fieldNavigation || !hasOpenVisitFlag(unifiedFieldPins);
+  const showLocateControl = !mapSession?.readOnlyPreview && (!fieldNavigation || !hasOpenVisitFlag(unifiedFieldPins));
   const handlersRef = useRef({onMapClick,onHomeClick,onFieldInteraction,onFieldInteractionEnd,onFieldRecenter,selectionBusy});
   handlersRef.current = {onMapClick,onHomeClick,onFieldInteraction,onFieldInteractionEnd,onFieldRecenter,selectionBusy};
   const appliedCamera = useRef<number | null>(null);

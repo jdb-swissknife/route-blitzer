@@ -99,6 +99,7 @@ function UserBadge() {
       )}
       <button
         onClick={() => void logout().then(() => location.assign("/login"))}
+        disabled={!!session?.readOnlyPreview}
         title="Sign out"
         className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
       >
@@ -137,9 +138,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
       : "/territory";
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+    <div className={`min-h-screen bg-slate-50 dark:bg-slate-950 ${session?.readOnlyPreview ? "rep-preview-shell" : ""}`}>
+      {session?.readOnlyPreview && <section aria-label="Read-only rep preview" className="sticky top-0 z-[100] border-b border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"><div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2"><div><strong>Viewing {session.readOnlyPreview.targetName}'s rep portal · Read-only</strong><p className="mt-1 text-xs">Signed in as {session.readOnlyPreview.actorUsername}. No visits, notes, appointments, assignments or account changes can be saved here.</p></div><a href="/team" className="rounded-md border border-amber-400 bg-white px-3 py-2 font-semibold">Exit preview · Return to Team</a></div></section>}
       {import.meta.env.VITE_PULSIA_REHEARSAL === "1" && <p className="border-b border-amber-300 bg-amber-50 p-2 text-center text-xs text-amber-950">{import.meta.env.VITE_PULSIA_STANDING === "1" ? "Pulsia private staging — fictional homes only. Public basemap imagery is context, not customer or installer data. No customer messages." : "Pulsia connected rehearsal — fictional homes only. Basemap/provider data unavailable; use the approved home list. No live installer authorization."}</p>}
-      <header className="sticky top-0 z-30 overflow-x-hidden border-b border-slate-200 bg-white/80 backdrop-blur dark:border-slate-800 dark:bg-slate-900/80">
+      <header className={`${session?.readOnlyPreview ? "relative" : "sticky top-0"} z-30 overflow-x-hidden border-b border-slate-200 bg-white/80 backdrop-blur dark:border-slate-800 dark:bg-slate-900/80`}>
         <div className="mx-auto flex max-w-7xl items-center gap-2 px-2 py-2 sm:px-4 sm:py-3">
           <Link href={territoryHref} className="shrink-0">
             <div className="flex items-center gap-2">

@@ -752,6 +752,7 @@ export default function JobsPage() {
         {(["open", "completed", "all"] as const).map((f) => (
           <Button
             key={f}
+            previewInteractive
             variant={statusFilter === f ? "default" : "outline"}
             size="sm"
             onClick={() => setStatusFilter(f)}

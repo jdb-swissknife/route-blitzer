@@ -72,13 +72,14 @@ export async function verifyConnectedDatabase(c: ConnectedConfig) {
 }
 export function connectedBoundary(c: ConnectedConfig): RequestHandler {
   return (req,res,next)=>{
+    const requestPath = req.path.replace(/^\/api\/rep-preview\/[^/]+(?=\/)/, "/api");
     res.setHeader("Cache-Control","no-store, no-transform");res.setHeader("Referrer-Policy","no-referrer");res.setHeader("X-Content-Type-Options","nosniff");res.setHeader("X-Frame-Options","DENY");
     res.setHeader("Content-Security-Policy", standingPrivate(c) ? "connect-src 'self' https://tiles.openfreemap.org https://server.arcgisonline.com; font-src 'self' data:; img-src 'self' data: blob: https://tiles.openfreemap.org https://server.arcgisonline.com; frame-ancestors 'none'" : "connect-src 'self'; font-src 'self' data:; img-src 'self' data: blob:; frame-ancestors 'none'");
     if(!connectedActive(c)) {res.status(410).json({error:"Rehearsal access expired"});return;}
     if(req.headers.origin && req.headers.origin!==c.fieldOrigin) {res.status(403).json({error:"Origin denied"});return;}
     if(req.path==="/api/rehearsal-basemap-unavailable") {res.status(503).json({error:"Basemap providers disabled for fictional rehearsal"});return;}
-    if(req.path.startsWith("/api/auth/") && !["/api/auth/login","/api/auth/logout","/api/auth/me"].includes(req.path)) {res.status(404).end();return;}
-    if(/%(?:2f|5c|2e)|\.\.|\\/i.test(req.originalUrl.split("?")[0]) || /^\/api\/(agent|integrations|geocode|coach|suggestions|knowledge-captures)(\/|$)/.test(req.path)) {res.status(404).end();return;}
+    if(requestPath.startsWith("/api/auth/") && !["/api/auth/login","/api/auth/logout","/api/auth/me"].includes(requestPath)) {res.status(404).end();return;}
+    if(/%(?:2f|5c|2e)|\.\.|\\/i.test(req.originalUrl.split("?")[0]) || /^\/api\/(agent|integrations|geocode|coach|suggestions|knowledge-captures)(\/|$)/.test(requestPath)) {res.status(404).end();return;}
     next();
   };
 }

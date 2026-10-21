@@ -283,6 +283,7 @@ export default function CoachingPage() {
           variant="outline"
           size="sm"
           onClick={() => void handleRefresh()}
+          previewInteractive
           disabled={refreshing}
         >
           <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${refreshing ? "animate-spin" : ""}`} />
