@@ -125,6 +125,8 @@ function useUnassignedAppointmentCount(isManager: boolean): number {
   return data?.count ?? 0;
 }
 
+import { SYNTHETIC_CANVAS } from "@/lib/basemap";
+
 export function Layout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   const { session } = useSession();
@@ -147,6 +149,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+      {SYNTHETIC_CANVAS && <p className="border-b border-amber-300 bg-amber-50 p-2 text-center text-xs text-amber-950">Pulsia Field — synthetic practice only. Simulated coordinates and homes; real basemap tiles unavailable. No live field authorization.</p>}
       <header className="sticky top-0 z-50 overflow-x-hidden border-b border-slate-200 bg-white/80 backdrop-blur dark:border-slate-800 dark:bg-slate-900/80">
         <div className="mx-auto flex max-w-7xl items-center gap-2 px-2 py-2 sm:px-4 sm:py-3">
           <Link href={territoryHref} className="shrink-0">

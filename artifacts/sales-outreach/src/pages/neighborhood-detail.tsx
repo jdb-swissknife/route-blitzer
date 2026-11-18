@@ -119,6 +119,7 @@ function NeighborhoodDetailMap({
   const focusMarkerRef = useRef<maplibregl.Marker | null>(null);
   const viewStateRef = useRef<{ center: [number, number]; zoom: number } | null>(null);
   const [mapUnavailable, setMapUnavailable] = useState(false);
+  const [mapUnavailableReason, setMapUnavailableReason] = useState("This browser does not provide WebGL.");
 
   // S68 rep zone tint: classification comes from the my-zone-homes payload
   // (index-aligned homeIds), NOT from per-home lookups — everything below is
@@ -165,6 +166,10 @@ function NeighborhoodDetailMap({
       return;
     }
     mapRef.current = map;
+    map.on("error", () => {
+      setMapUnavailableReason("Basemap data could not be loaded. No map imagery is being substituted.");
+      setMapUnavailable(true);
+    });
     // Explicit zoom controls: the collapsed map is short (288px) and pinch/
     // scroll zoom feels fiddly there; +/- buttons give a reliable fallback.
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
@@ -858,7 +863,7 @@ function NeighborhoodDetailMap({
         : "min-h-72 w-full rounded-xl overflow-y-auto border border-amber-200 bg-amber-50 p-3"}>
         <p className="font-semibold text-amber-900">Interactive map unavailable on this device</p>
         <p className="mt-1 text-xs text-amber-800">
-          This browser does not provide WebGL. Every campaign target home remains available below; surrounding parcels are context-only.
+          {mapUnavailableReason} Every campaign target home remains available below; surrounding parcels are context-only.
         </p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           {homes.map((home) => {

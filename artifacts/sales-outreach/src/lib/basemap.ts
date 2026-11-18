@@ -7,10 +7,18 @@
  * declares maxzoom 14; MapLibre overzooms beyond that, so street-level
  * views still render.
  */
-export const POSITRON_STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
+// Explicit local test build only. This is a coordinate canvas, NOT replacement
+// provider tiles, an address source, or proof of real map availability.
+export const SYNTHETIC_CANVAS = import.meta.env.VITE_PULSIA_SYNTHETIC_CANVAS === "1"
+  && typeof window !== "undefined" && window.location.hostname === "127.0.0.1";
+export const POSITRON_STYLE_URL = SYNTHETIC_CANVAS
+  ? "/synthetic-coordinate-canvas.json"
+  : "https://tiles.openfreemap.org/styles/positron";
 
 /** Required attribution string for OpenFreeMap's Positron/OpenMapTiles data. */
-export const POSITRON_ATTRIBUTION = "© OpenStreetMap contributors © OpenMapTiles";
+export const POSITRON_ATTRIBUTION = SYNTHETIC_CANVAS
+  ? "Synthetic coordinate canvas — real basemap unavailable"
+  : "© OpenStreetMap contributors © OpenMapTiles";
 
 /** MapLibre attributionControl options matching the shared basemap. */
 export const positronAttributionControl = {

@@ -21,6 +21,7 @@ import CampaignsPage, { CampaignBuilderPage, CampaignDetailPage } from "@/pages/
 import ReturnVisitPage from "@/pages/return-visit";
 import KnowledgeCapturesPage from "@/pages/knowledge-captures";
 import TrainingPage from "@/pages/training";
+import WorkspaceHandoff from "@/pages/workspace-handoff";
 import { useSession } from "@/lib/use-session";
 import { marketConfig } from "@workspace/market-config";
 
@@ -89,6 +90,7 @@ function AuthenticatedApp() {
         <Route path="/jobs" component={JobsPage} />
         <Route path="/coaching" component={CoachingPage} />
         <Route path="/training" component={TrainingPage} />
+        <Route path="/workspace-handoff/:reference" component={WorkspaceHandoff} />
         <Route path="/manager" component={ManagerDashboard} />
         <Route path="/team" component={TeamRosterPage} />
         <Route path="/campaigns/new" component={CampaignBuilderPage} />

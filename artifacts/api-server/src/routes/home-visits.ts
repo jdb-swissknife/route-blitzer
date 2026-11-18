@@ -616,6 +616,25 @@ router.post("/visits", async (req, res): Promise<void> => {
     return;
   }
 
+  // Authorization and current home/campaign/zone checks above still apply to
+  // retries. A completed booking must return its saved ID before the protected
+  // booked-state guard rejects NEW setter writes; never recreate its effects.
+  if (retryKey) {
+    const [saved] = await db.select().from(homeVisitsTable)
+      .where(and(eq(homeVisitsTable.clientRequestId, retryKey), eq(homeVisitsTable.repUserId, req.userId!))).limit(1);
+    if (saved) {
+      if (saved.neighborhoodId !== neighborhoodId || saved.blitzCampaignId !== attributedCampaignId ||
+          (returnAppointment && saved.appointmentId !== returnAppointment.id) ||
+          (selectedHome && saved.homeId !== selectedHome.id) || saved.outcome !== req.body.outcome ||
+          saved.notes !== (req.body.notes ?? null)) {
+        res.status(409).json({ error: "clientRequestId belongs to a different visit request" });
+        return;
+      }
+      res.status(200).json({ ...saved, idempotent: true });
+      return;
+    }
+  }
+
   // Booked is a protected current state for setters/reps. They may inspect the
   // home, but must not downgrade or overwrite a booked appointment by logging
   // another door outcome. Managers retain the existing override capability.
@@ -679,25 +698,27 @@ router.post("/visits", async (req, res): Promise<void> => {
       .where(
         selectedHome
           ? eq(homesTable.id, selectedHome.id)
-          : and(
-              eq(homesTable.neighborhoodId, neighborhoodId),
-              eq(homesTable.normalizedAddress, workflow.normalizedAddress),
-            ),
+          : returnAppointment?.homeId
+            ? eq(homesTable.id, returnAppointment.homeId)
+            : and(
+                eq(homesTable.neighborhoodId, neighborhoodId),
+                eq(homesTable.normalizedAddress, workflow.normalizedAddress),
+              ),
       )
       .limit(1);
 
     // Try parcel match for accurate centroid coordinates.
     // Parcel centroids are more accurate than GPS (phone) or Census geocoder
     // (street interpolation) for pin placement on the map.
-    const parcelMatch = selectedHome ? null : matchParcel(streetAddress);
-    const gpsLat = selectedHome?.latitude ?? (typeof req.body.latitude === "number" ? req.body.latitude : null);
-    const gpsLng = selectedHome?.longitude ?? (typeof req.body.longitude === "number" ? req.body.longitude : null);
+    const parcelMatch = selectedHome || isReturnVisit ? null : matchParcel(streetAddress);
+    const gpsLat = selectedHome?.latitude ?? (isReturnVisit ? existingHome?.latitude ?? null : typeof req.body.latitude === "number" ? req.body.latitude : null);
+    const gpsLng = selectedHome?.longitude ?? (isReturnVisit ? existingHome?.longitude ?? null : typeof req.body.longitude === "number" ? req.body.longitude : null);
 
     // If no parcel match and no GPS coordinates (manual entry),
     // try server-side geocode (Census + Nominatim) so the home still gets a map pin.
     let finalLat: number | null = parcelMatch ? parcelMatch.latitude : gpsLat;
     let finalLng: number | null = parcelMatch ? parcelMatch.longitude : gpsLng;
-    if (finalLat === null && finalLng === null) {
+    if (!isReturnVisit && finalLat === null && finalLng === null) {
       const geoResult = await forwardGeocode(streetAddress);
       if (geoResult) {
         finalLat = geoResult.latitude;
@@ -708,8 +729,8 @@ router.post("/visits", async (req, res): Promise<void> => {
     const homeValues = {
       neighborhoodId,
       blitzCampaignId: attributedCampaignId ?? existingHome?.blitzCampaignId ?? null,
-      displayAddress: selectedHome?.displayAddress ?? streetAddress,
-      normalizedAddress: selectedHome?.normalizedAddress ?? workflow.normalizedAddress,
+      displayAddress: selectedHome?.displayAddress ?? (isReturnVisit ? existingHome?.displayAddress ?? streetAddress : streetAddress),
+      normalizedAddress: selectedHome?.normalizedAddress ?? (isReturnVisit ? existingHome?.normalizedAddress ?? workflow.normalizedAddress : workflow.normalizedAddress),
       latitude: finalLat,
       longitude: finalLng,
       parcelId: selectedHome?.parcelId ?? (parcelMatch ? parcelMatch.parcelId : existingHome?.parcelId ?? null),
