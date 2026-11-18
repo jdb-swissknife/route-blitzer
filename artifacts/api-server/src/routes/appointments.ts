@@ -5,6 +5,8 @@ import {
   db,
   appointmentsTable,
   homeVisitsTable,
+  homeVisitProductsTable,
+  productsTable,
   homesTable,
   repAvailabilityTable,
   repUnavailabilityTable,
@@ -696,6 +698,24 @@ router.get("/appointments/:id/brief", async (req, res): Promise<void> => {
     ? await db.select().from(homeTasksTable).where(eq(homeTasksTable.homeId, timelineHomeId)).orderBy(homeTasksTable.dueAt)
     : [];
   const visitIds = visitRows.map((visit) => visit.id);
+  // Only explicit rows belonging to the already authorized home timeline.
+  // Campaign offerings are never converted into homeowner interest.
+  const productInterests = visitIds.length
+    ? await db.select({
+        id: homeVisitProductsTable.id,
+        homeVisitId: homeVisitProductsTable.homeVisitId,
+        productId: productsTable.id,
+        productCode: productsTable.code,
+        productName: productsTable.name,
+        interestLevel: homeVisitProductsTable.interestLevel,
+        result: homeVisitProductsTable.result,
+        createdAt: homeVisitProductsTable.createdAt,
+        updatedAt: homeVisitProductsTable.updatedAt,
+      }).from(homeVisitProductsTable)
+        .innerJoin(productsTable, eq(homeVisitProductsTable.productId, productsTable.id))
+        .where(inArray(homeVisitProductsTable.homeVisitId, visitIds))
+        .orderBy(homeVisitProductsTable.id)
+    : [];
   const media = visitIds.length
     ? await db.select().from(mediaTable).where(inArray(mediaTable.homeVisitId, visitIds)).orderBy(mediaTable.createdAt)
     : [];
@@ -727,6 +747,7 @@ router.get("/appointments/:id/brief", async (req, res): Promise<void> => {
     home,
     neighborhood: neighborhood ?? null,
     visits: visitRows,
+    productInterests,
     appointments: appointmentRows,
     tasks,
     media,

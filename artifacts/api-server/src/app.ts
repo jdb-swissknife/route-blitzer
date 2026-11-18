@@ -7,7 +7,9 @@ import { logger } from "./lib/logger";
 import path from "node:path";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
+import { syntheticWorkspaceHandoffRouter, type SyntheticWorkspaceBinding } from "./routes/workspace-handoff";
 
+export function createApp(bindings: readonly SyntheticWorkspaceBinding[] = []): Express {
 const app: Express = express();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -38,6 +40,7 @@ app.use(express.urlencoded({ extended: true }));
 // req.userId/role/repName. Does NOT reject unauthenticated requests;
 // per-route requireAuth middleware does that.
 app.use("/api", clerkContext);
+app.use("/api", syntheticWorkspaceHandoffRouter(bindings));
 
 app.post("/api/client-errors", (req, res): void => {
   const body = req.body as Record<string, unknown>;
@@ -93,4 +96,7 @@ if (fs.existsSync(publicDir)) {
   });
 }
 
-export default app;
+return app;
+}
+
+export default createApp();

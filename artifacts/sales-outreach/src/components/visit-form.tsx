@@ -498,16 +498,19 @@ export function VisitLogForm({
   const campaignProducts = new Map(
     (campaignContextDetailQuery.data?.campaign.products ?? []).map((product) => [product.code, product.role]),
   );
+  const solarFirst = campaignContextDetailQuery.data?.campaign.campaign.settings?.salesOfferingPolicy === "solar_first_v1";
   const primaryProductCode = [...campaignProducts.entries()].find(([, role]) => role === "targeting")?.[0];
   const visitProducts = [...(productsQuery.data?.products ?? [])].sort((a, b) => {
+    if (solarFirst && (a.code === "solar" || b.code === "solar")) return Number(b.code === "solar") - Number(a.code === "solar");
     const aPrimary = campaignProducts.get(a.code) === "targeting";
     const bPrimary = campaignProducts.get(b.code) === "targeting";
     return Number(bPrimary) - Number(aPrimary) || a.name.localeCompare(b.name);
   });
 
   useEffect(() => {
-    if (primaryProductCode && productContext === "general") setProductContext(primaryProductCode);
-  }, [primaryProductCode, productContext]);
+    // Availability is not homeowner intent. New policy campaigns start neutral.
+    if (!solarFirst && primaryProductCode && productContext === "general") setProductContext(primaryProductCode);
+  }, [solarFirst, primaryProductCode, productContext]);
 
   useEffect(() => {
     if (!draftKey) return;
@@ -968,9 +971,9 @@ export function VisitLogForm({
             className="mt-1 min-h-10 w-full rounded-md border border-slate-200 bg-white px-2 text-sm"
           >
             <option value="general">General D2D</option>
-            {campaignProducts.has("solar") && <option value="solar">Solar{campaignProducts.get("solar") === "targeting" ? " (primary)" : ""}</option>}
+            {campaignProducts.has("solar") && <option value="solar">Solar{campaignProducts.get("solar") === "targeting" ? " (targeting basis)" : " (sales offering)"}</option>}
             {campaignProducts.has("solar") && campaignProducts.has("hvac") && <option value="both">Solar + HVAC</option>}
-            {campaignProducts.has("hvac") && <option value="hvac">HVAC{campaignProducts.get("hvac") === "targeting" ? " (primary)" : " (offer)"}</option>}
+            {campaignProducts.has("hvac") && <option value="hvac">HVAC{campaignProducts.get("hvac") === "targeting" ? " (targeting basis)" : " (sales offering)"}</option>}
             <option value="other">Other</option>
           </select>
         </div>

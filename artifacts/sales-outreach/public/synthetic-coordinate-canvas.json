@@ -1,0 +1,7 @@
+{
+  "version": 8,
+  "name": "Synthetic coordinate canvas — no provider map data",
+  "metadata": {"synthetic": true, "realBasemapAvailable": false},
+  "sources": {},
+  "layers": [{"id":"synthetic-background","type":"background","paint":{"background-color":"#f1f5f9"}}]
+}

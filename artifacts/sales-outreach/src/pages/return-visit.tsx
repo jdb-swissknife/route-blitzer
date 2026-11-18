@@ -76,6 +76,8 @@ function BriefTimeline({ brief }: { brief: ReturnVisitBrief }) {
               <Badge variant="outline">{visit.outcome.replaceAll("_", " ")}</Badge>
             </div>
             <p className="mt-1 text-xs text-slate-500">Rep: {visit.repName || "Not captured"} · {visit.notes || "Notes not captured"}</p>
+            {visit.productContext && visit.productContext !== "general" && <p className="mt-1 text-xs text-slate-600">Recorded product context: {visit.productContext}</p>}
+            {(brief.productInterests ?? []).filter((product) => product.homeVisitId === visit.id).map((product) => <p key={product.id} className="mt-1 text-xs text-slate-600">{product.productName} · explicit interest: {product.interestLevel ?? "not captured"} · result: {product.result ?? "not captured"}</p>)}
           </div>
         ))}
         {brief.visits.length === 0 && <p className="text-sm text-slate-500">No prior visits were captured.</p>}
@@ -104,6 +106,7 @@ export default function ReturnVisitPage() {
   const [outcome, setOutcome] = useState<ReturnVisitOutcome | null>(null);
   const [notes, setNotes] = useState("");
   const [dealValue, setDealValue] = useState("");
+  const [productContext, setProductContext] = useState("general");
   const [nextActionDate, setNextActionDate] = useState("");
   const [captureMode, setCaptureMode] = useState<"full" | "key" | "private" | "notes">("full");
   const [pendingConversation, setPendingConversation] = useState<PendingConversation | null>(null);
@@ -138,6 +141,7 @@ export default function ReturnVisitPage() {
         outcome,
         notes: notes.trim() || undefined,
         outcomeNotes: notes.trim() || undefined,
+        productContext,
         nextActionDate: nextActionDate ? new Date(nextActionDate).toISOString() : undefined,
         rescheduleTo: outcome === "rescheduled" && nextActionDate ? new Date(nextActionDate).toISOString() : undefined,
         dealValueCents: outcome === "closed_won" && Number.isFinite(dollars) && dollars >= 0 ? Math.round(dollars * 100) : undefined,
@@ -204,6 +208,7 @@ export default function ReturnVisitPage() {
       </Card>
 
       <BriefTimeline brief={brief} />
+      {started && !savedVisitId && <Card className="p-4"><Label htmlFor="return-product-context">Product for this outcome</Label><select id="return-product-context" value={productContext} onChange={(event) => setProductContext(event.target.value)} className="mt-1 min-h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"><option value="general">Not recorded</option><option value="solar">Solar</option><option value="hvac">HVAC</option><option value="both">Solar + HVAC</option><option value="other">Other</option></select><p className="mt-1 text-xs text-slate-500">Record only the product discussed for this outcome. Prior interest or campaign availability does not establish a sale or installer eligibility.</p></Card>}
 
       {brief.media.length > 0 && <Card className="p-4"><h2 className="mb-2 flex items-center gap-2 font-semibold text-slate-900"><FileText className="h-4 w-4" /> Prior conversation evidence</h2><MediaStatus media={brief.media} /></Card>}
       {brief.coaching.length > 0 && <Card className="p-4"><h2 className="font-semibold text-slate-900">Last coaching insight</h2><p className="mt-1 text-sm text-slate-600">{brief.coaching[0].body}</p></Card>}

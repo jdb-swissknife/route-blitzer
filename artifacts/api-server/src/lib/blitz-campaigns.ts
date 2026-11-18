@@ -31,6 +31,7 @@ import {
 } from "@workspace/db";
 import { calcTier } from "./scoring";
 import { bootstrapLegacyRouteEricaTeam } from "./team-memberships";
+import { newCampaignProducts, solarFirstForScope } from "./campaign-product-policy";
 
 const PRODUCT_CATALOG = [
   { code: "hvac", name: "HVAC", category: "home_services" },
@@ -871,8 +872,12 @@ export async function createCampaign(context: CampaignContext, input: Required<P
   const objective = input.objective?.trim() || null;
   const capacity = validCapacity(input.targetDoorsPerRepDay);
   const regions = normalizeRegions(input.regions ?? []);
-  const products = normalizeProducts(input.products ?? []);
-  const settings = campaignSettingsForProducts(products, input, { acknowledgedWarningKeys: [] });
+  const solarFirst = solarFirstForScope(context);
+  const products = normalizeProducts(newCampaignProducts(input.products, solarFirst));
+  const settings = campaignSettingsForProducts(products, {
+    ...input,
+    targetingMode: input.targetingMode ?? (solarFirst && input.products === undefined ? "unscored_neutral" : undefined),
+  }, { acknowledgedWarningKeys: [], ...(solarFirst ? { salesOfferingPolicy: "solar_first_v1" } : {}) });
   const memberIds = normalizeMembershipIds(input.teamMembershipIds ?? []);
   if (memberIds.length === 0) throw new CampaignError("At least one active team member must be selected");
   const activeMembers = await requireActiveCampaignMembers(memberIds, context.teamId);
@@ -962,6 +967,10 @@ export async function updateCampaign(context: CampaignContext, campaignId: numbe
     role: product.role as CampaignProductInput["role"],
     weight: product.weight,
   })));
+  // Preserve the policy only on newly opted-in campaigns, not historical rows.
+  if (settings.salesOfferingPolicy === "solar_first_v1" && !nextProducts.some((product) => product.code === "solar")) {
+    throw new CampaignError("Solar is a standard sales offering for this campaign", 409, "SOLAR_OFFERING_REQUIRED");
+  }
   const nextSettings = campaignSettingsForProducts(nextProducts, input, settings);
   const timezone = input.timezone === undefined ? campaign.timezone : input.timezone.trim();
   if (!timezone || timezone.length > 100) throw new CampaignError("timezone must be a non-empty string no longer than 100 characters");
