@@ -34,6 +34,7 @@ import { canAccessVisit } from "../lib/visit-access";
 import { canAccessAppointment } from "../lib/appointment-access";
 import { createJobStageForAppointment, defaultStageScheduledAt } from "./job-stages";
 import { ensureDealForClosedWon } from "../lib/deal-attribution";
+import { matchesVisitRetry, visitRequestFingerprint, VISIT_RETRY_CONFLICT } from "../lib/visit-retry";
 import { normalizeVisitEmail } from '../../../../lib/visit-email';
 
 const router: IRouter = Router();
@@ -671,45 +672,22 @@ router.post("/visits", async (req, res): Promise<void> => {
   const parcelIdentity = parcelPrefill ? JSON.stringify([parcelPrefill.countyId, parcelPrefill.source, parcelPrefill.parcelId,
     streetAddress.match(/(?:\b(?:APT|UNIT|SUITE)\s*|#\s*)([A-Z0-9-]+)/i)?.[1]?.toUpperCase() ?? ""]) : null;
 
+  const requestFingerprint = retryKey ? visitRequestFingerprint({ ...req.body, productInterests }, {
+    workspaceId: req.workspaceId, teamId: req.teamId, campaignId: attributedCampaignId, neighborhoodId,
+  }) : null;
   // Authorization and current home/campaign/zone checks above still apply to
   // retries. A completed booking must return its saved ID before the protected
   // booked-state guard rejects NEW setter writes; never recreate its effects.
   if (retryKey) {
     const [saved] = await db.select().from(homeVisitsTable)
-      .where(and(eq(homeVisitsTable.clientRequestId, retryKey), eq(homeVisitsTable.repUserId, req.userId!))).limit(1);
+      .where(eq(homeVisitsTable.clientRequestId, retryKey)).limit(1);
     if (saved) {
-      if (saved.neighborhoodId !== neighborhoodId || saved.blitzCampaignId !== attributedCampaignId ||
-          (returnAppointment && saved.appointmentId !== returnAppointment.id) ||
-          (selectedHome && saved.homeId !== selectedHome.id) || saved.outcome !== req.body.outcome ||
-          saved.notes !== (req.body.notes ?? null) ||
-          (captureDoor && normalizeAddress(saved.streetAddress ?? "") !== normalizeAddress(streetAddress))) {
-        res.status(409).json({ error: "clientRequestId belongs to a different visit request" });
+      if (!matchesVisitRetry(saved, req.userId, requestFingerprint!)) {
+        res.status(409).json({ error: VISIT_RETRY_CONFLICT, code: "VISIT_RETRY_CONFLICT" });
         return;
       }
       if(captureDoor && parcelPrefill)fieldPresenceStore.saved(req.teamId!,requestedCampaignId!,req.userId!,fieldPropertyKey(parcelPrefill));
       res.status(200).json({ ...visitForReview(saved, req.userId!), idempotent: true });
-      return;
-    }
-  }
-
-  // Booked is a protected current state for setters/reps. They may inspect the
-  // home, but must not downgrade or overwrite a booked appointment by logging
-  // another door outcome. Managers retain the existing override capability.
-  if (!isReturnVisit && !canSeeAllReps(req.userRole)) {
-    const [protectedHome] = await db
-      .select({ currentStatus: homesTable.currentStatus })
-      .from(homesTable)
-      .where(
-        selectedHome
-          ? eq(homesTable.id, selectedHome.id)
-          : and(
-              eq(homesTable.neighborhoodId, neighborhoodId),
-              parcelIdentity ? or(eq(homesTable.parcelIdentity, parcelIdentity), and(isNull(homesTable.parcelIdentity), eq(homesTable.normalizedAddress, normalizeAddress(streetAddress)))) : eq(homesTable.normalizedAddress, normalizeAddress(streetAddress)),
-            ),
-      )
-      .limit(1);
-    if (protectedHome?.currentStatus === "booked") {
-      res.status(409).json({ error: "This home is already booked. Review the appointment instead of logging a new setter outcome." });
       return;
     }
   }
@@ -736,15 +714,17 @@ router.post("/visits", async (req, res): Promise<void> => {
   }
 
   let idempotent = false;
+  let bookedHomeConflict = false;
   const result = await db.transaction(async (tx) => {
     if (retryKey) {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${retryKey}, 0))`);
       const [existingVisit] = await tx
         .select()
         .from(homeVisitsTable)
-        .where(and(eq(homeVisitsTable.clientRequestId, retryKey), eq(homeVisitsTable.repUserId, req.userId!)))
+        .where(eq(homeVisitsTable.clientRequestId, retryKey))
         .limit(1);
       if (existingVisit) {
+        if (!matchesVisitRetry(existingVisit, req.userId, requestFingerprint!)) return null;
         idempotent = true;
         return existingVisit;
       }
@@ -766,6 +746,14 @@ router.post("/visits", async (req, res): Promise<void> => {
               ),
       )
       .limit(1);
+
+    // Run this guard AFTER the locked retry lookup: a concurrent identical
+    // booking must replay, not fail because its first request just booked home.
+    // The address lock also prevents new setter writes from racing this guard.
+    if (!isReturnVisit && !canSeeAllReps(req.userRole) && existingHome?.currentStatus === "booked") {
+      bookedHomeConflict = true;
+      return null;
+    }
 
     // Try parcel match for accurate centroid coordinates.
     // Parcel centroids are more accurate than GPS (phone) or Census geocoder
@@ -845,6 +833,7 @@ router.post("/visits", async (req, res): Promise<void> => {
         appointmentId: returnAppointment?.id ?? null,
         blitzCampaignId: attributedCampaignId,
         clientRequestId: retryKey,
+        requestFingerprint,
         repUserId: req.userId ?? null,
         parcelPrefill,
         noAdvertisingMail: parcelPrefill !== null,
@@ -1046,6 +1035,13 @@ router.post("/visits", async (req, res): Promise<void> => {
 
     return visit;
   });
+
+  if (!result) {
+    res.status(409).json(bookedHomeConflict
+      ? { error: "This home is already booked. Review the appointment instead of logging a new setter outcome." }
+      : { error: VISIT_RETRY_CONFLICT, code: "VISIT_RETRY_CONFLICT" });
+    return;
+  }
 
   // Keep the existing downstream handoff contract: a won return visit is
   // ready for a site-survey job stage, but it is not marked installed.

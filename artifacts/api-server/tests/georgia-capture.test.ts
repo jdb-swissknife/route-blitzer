@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { test } from 'node:test';
+import { verifyVisitRetries } from './visit-retry-cases';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import path from 'node:path';
 import { withFictionalRoofProof } from './fictional-roof-proof';
 
 test('Georgia pilot: real disposable persistence, invites, zero homes, retry, handoff and isolation', async () => {
@@ -188,6 +192,22 @@ test('Georgia pilot: real disposable persistence, invites, zero homes, retry, ha
     const discussionRead=(await request(`/visits/${discussedVisit.body.id}`,'GET',rep.cookie)).body;
     check(discussionRead.outcome==='callback'&&discussionRead.productInterests.length===4&&discussionRead.productInterests.every((p:any)=>p.interestLevel===null&&p.result===null),'checkboxes retain door outcome without inferred interest/result');
     check((await request('/visits','POST',rep.cookie,door,{origin:'https://evil.invalid'})).status===403,'foreign origin denied');
+    const retryEvidence = await verifyVisitRetries(request,rep.cookie,teammate.cookie,foreign.cookie,door,hvacId);
+    checks += retryEvidence.checks;
+    fs.writeFileSync(`${process.env.GEORGIA_EVIDENCE_DIR}/RETRY-RESULT.json`,JSON.stringify({status:'PASS',...retryEvidence},null,2));
+    if (process.env.RETRY_BROWSER_VERIFY === 'true') {
+      await promisify(execFile)('node',[path.resolve('../../scripts/pilot/visit-retry-browser.mjs')],{
+        timeout:150000,
+        env:{...process.env,RETRY_BROWSER_API:base,RETRY_BROWSER_USERNAME:invite.body.username,RETRY_BROWSER_PASSWORD:password,RETRY_BROWSER_USER_ID:String(repId),RETRY_BROWSER_CAMPAIGN:String(campaignId),RETRY_BROWSER_NEIGHBORHOOD:String(neighborhoodId)},
+      });
+      const browserRows = (await pool.query(`SELECT v.street_address, count(DISTINCT v.id)::int AS visits,
+        count(DISTINCT a.id)::int AS appointments, count(DISTINCT m.id)::int AS recordings
+        FROM home_visits v LEFT JOIN appointments a ON a.home_visit_id=v.id LEFT JOIN media m ON m.home_visit_id=v.id
+        WHERE v.neighborhood_id=$1 AND v.street_address LIKE '% Browser Retry Fixture Lane,%'
+        GROUP BY v.street_address ORDER BY v.street_address`,[neighborhoodId])).rows;
+      assert.deepEqual(browserRows.map(r=>[r.visits,r.appointments,r.recordings]),[[1,1,0],[1,1,1],[1,1,0],[1,0,0],[1,0,0]]); checks++;
+      fs.writeFileSync(`${process.env.GEORGIA_EVIDENCE_DIR}/BROWSER-DATABASE-RESULT.json`,JSON.stringify({status:'PASS',rows:browserRows},null,2));
+    }
     // Scheduling/alerts: all fixtures remain in this disposable database.
     const alertPath=`/appointments/attention-count?campaignId=${campaignId}`;
     const counts=async(cookie=manager.cookie)=>(await request(alertPath,'GET',cookie)).body;

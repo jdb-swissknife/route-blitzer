@@ -1,0 +1,142 @@
+{
+  "testedGeorgiaBaseline": {
+    "commit": "29b0c0b4522f7f78d5d85eb74e7fab4a0a888e47",
+    "tree": "b1031c977e5581a08581676de37a342694a0a01f",
+    "exactPrivateBundleSha256": "b11b1f857cb8b56f8654bfb185aaa48a99ba06b51e14a19ccd94912cd19ed7f0",
+    "preservation": "Verified root-private Git bundle and byte-level manifest; original source worktree unchanged. Historical source objects are not published."
+  },
+  "reviewBase": {
+    "githubMain": "51342f9b8d2dec5a90fa672b2886737e36250f27",
+    "previousCatchupPr": 43,
+    "previousCatchupHead": "c112cb7e901e92d55d7a23963a44eb2a84391615",
+    "previousRetryPr": 44,
+    "previousRetryHead": "e4c7e9f6c2f39cbcd09a01d20851944fc539913e"
+  },
+  "reconciliation": "Newer Georgia tracked delta applied to the sanitized PR43/44 chain. Three source conflicts reconciled explicitly; PR44 retry receipts retained and extended for email, parcel selection and confirmed location. This is a reconciled review candidate, not a byte-identical replacement for the tested source.",
+  "baselineComparison": {
+    "trackedPaths": 754,
+    "byteIdenticalPaths": 746,
+    "differentPaths": [
+      {
+        "path": "artifacts/api-server/build.mjs",
+        "baseline": {
+          "mode": "100644",
+          "type": "blob",
+          "oid": "9bd2c532aaac2928415807308e1806ede2a90765"
+        },
+        "review": {
+          "mode": "100644",
+          "type": "blob",
+          "oid": "5b55f94c9d78eb6e2d73d690db1c82e04d23c55d"
+        }
+      },
+      {
+        "path": "artifacts/api-server/src/routes/home-visits.ts",
+        "baseline": {
+          "mode": "100644",
+          "type": "blob",
+          "oid": "f0e3536b2439b772c882b5c26d668af853d5e966"
+        },
+        "review": {
+          "mode": "100644",
+          "type": "blob",
+          "oid": "a3b3b3e99e42e16b612a77e2b0b807b26d868b7c"
+        }
+      },
+      {
+        "path": "artifacts/api-server/tests/georgia-capture.test.ts",
+        "baseline": {
+          "mode": "100644",
+          "type": "blob",
+          "oid": "cb6c887bccf29be6444be3f44e721a1ebd4f786c"
+        },
+        "review": {
+          "mode": "100644",
+          "type": "blob",
+          "oid": "d5d445a74b7a2c13d2c9a71c888f316f7b3b0b47"
+        }
+      },
+      {
+        "path": "artifacts/sales-outreach/src/components/visit-form.tsx",
+        "baseline": {
+          "mode": "100644",
+          "type": "blob",
+          "oid": "ae58ec8ccd1b954e1999488b6bfc4b311b128784"
+        },
+        "review": {
+          "mode": "100644",
+          "type": "blob",
+          "oid": "34e34ccd0be51f719ba78373f3082a35aec7b799"
+        }
+      },
+      {
+        "path": "lib/db/src/schema/home-visits.ts",
+        "baseline": {
+          "mode": "100644",
+          "type": "blob",
+          "oid": "d080c44b06797636550c15734550fd7497628205"
+        },
+        "review": {
+          "mode": "100644",
+          "type": "blob",
+          "oid": "71817e8f924491925d6e8673eb7ab023e81e6d2d"
+        }
+      },
+      {
+        "path": "scripts/pilot/verify.py",
+        "baseline": {
+          "mode": "100644",
+          "type": "blob",
+          "oid": "4150d9a3e8d318886b4a714a023c7368e5b6a7b8"
+        },
+        "review": {
+          "mode": "100644",
+          "type": "blob",
+          "oid": "638db6db8042f0af9a68144bb9b92e37243a5928"
+        }
+      },
+      {
+        "path": "scripts/s50/run-e2e.sh",
+        "baseline": {
+          "mode": "100644",
+          "type": "blob",
+          "oid": "234d393241ad14edc1e045de19eba5102b4edbbe"
+        },
+        "review": {
+          "mode": "100755",
+          "type": "blob",
+          "oid": "234d393241ad14edc1e045de19eba5102b4edbbe"
+        }
+      }
+    ],
+    "notPublishedFromHistoricalSource": [
+      {
+        "path": "ARTIFACT-MANIFEST.json",
+        "baseline": {
+          "mode": "100644",
+          "type": "blob",
+          "oid": "502702c9342244d01e257e18435376b8f0323745"
+        }
+      }
+    ]
+  },
+  "scope": {
+    "merge": false,
+    "deployment": false,
+    "databaseChanges": false,
+    "deletions": false,
+    "forcePush": false,
+    "oldPrChanges": false
+  },
+  "verification": {
+    "apiUnitTests": 154,
+    "mapNavigationUnitTests": 38,
+    "roofBrowserMeasurements": 192,
+    "normalApiBuild": "PASS",
+    "connectedApiBuild": "PASS",
+    "pilotApiBuild": "PASS",
+    "frontendBuild": "PASS",
+    "typecheck": "PASS",
+    "databaseBackedBrowserTests": "Not rerun: prohibited database changes. Prior tested Georgia deployment evidence preserved separately."
+  }
+}

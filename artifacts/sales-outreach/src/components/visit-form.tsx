@@ -44,6 +44,15 @@ export const OUTCOMES = [
   { key: "not_interested", label: "Not Interested", icon: XCircle, color: "border-red-500 data-[selected=true]:bg-red-500" },
 ];
 
+type VisitSubmission = {
+  payload: Record<string, unknown>;
+  closerUserId?: number;
+  closerChoice: string;
+  audioPending: boolean;
+  photosPending?: boolean;
+  consentConfirmed: boolean;
+};
+
 function formatUsPhone(value: string): string {
   let digits = value.replace(/\D/g, "");
   if (digits.length === 11 && digits.startsWith("1")) digits = digits.slice(1);
@@ -518,6 +527,10 @@ export function VisitLogForm({
   const [createdVisitId, setCreatedVisitId] = useState<number | null>(null);
   const [handoffError, setHandoffError] = useState<string | null>(null);
   const clientRequestIdRef = useRef<string>(operationId||crypto.randomUUID());
+  const submissionRef = useRef<VisitSubmission | null>(null);
+  const audioRef = useRef<PendingConversation | null>(null);
+  const photosRef = useRef<PendingPhoto[]>([]);
+  const [submissionLocked, setSubmissionLocked] = useState(false);
   const submitLock=useRef(false);
   const [draftLoaded, setDraftLoaded] = useState(false);
   const [isOnline, setIsOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
@@ -560,6 +573,29 @@ export function VisitLogForm({
 
   useEffect(() => {
     if (!draftKey) return;
+    // A separate synchronous receipt survives response loss and page reload.
+    // Never reconstruct a submitted request from subsequently edited controls.
+    submissionRef.current = null;
+    try {
+      const receipt = window.localStorage.getItem(`${draftKey}:submission`);
+      submissionRef.current = receipt ? JSON.parse(receipt) as VisitSubmission : null;
+      if (submissionRef.current) {
+        const saved = submissionRef.current;
+        if (!saved.payload || typeof saved.payload.clientRequestId !== "string" ||
+            saved.payload.neighborhoodId !== neighborhoodId || typeof saved.closerChoice !== "string" ||
+            typeof saved.audioPending !== "boolean" || typeof saved.consentConfirmed !== "boolean" ||
+            (saved.photosPending !== undefined && typeof saved.photosPending !== "boolean")) {
+          submissionRef.current = null;
+          throw new Error("Invalid retry receipt");
+        }
+        clientRequestIdRef.current = saved.payload.clientRequestId;
+        setCloserChoice(saved.closerChoice);
+      }
+      setSubmissionLocked(!!receipt);
+    } catch {
+      setSubmissionLocked(true);
+      setHandoffError("The saved retry receipt could not be read. Review Saved Visits before trying again; do not create a replacement visit.");
+    }
     try {
       const raw = window.localStorage.getItem(draftKey);
       if (raw) {
@@ -602,7 +638,7 @@ export function VisitLogForm({
   }, [draftKey, initialAddress]);
 
   useEffect(() => {
-    if (!draftKey || !draftLoaded || createdVisitId !== null) return;
+    if (!draftKey || !draftLoaded || createdVisitId !== null || submissionLocked) return;
     try { window.localStorage.setItem(draftKey, JSON.stringify({
       clientRequestId: clientRequestIdRef.current,
       outcome,
@@ -632,7 +668,7 @@ export function VisitLogForm({
       productInterests,
       notes,
     })); } catch { setHandoffError('Draft recovery is unavailable on this device. Pausing keeps this card in memory; keep this page open.'); }
-  }, [draftLoaded, createdVisitId, draftKey, outcome, address, contactFirstName, contactLastName, ownerContactChoice, parcelSelection, contactPhone, contactEmail, productContext, solarDisposition, doorContactObservation, solarPitchStatus, hoaStatus, financingReadiness, shadeConcern, propertyType, hvacAge, hvacCondition, roofCondition, hasGas, heareEligible, nextActionDate, closerChoice, productInterests, notes]);
+  }, [draftLoaded, createdVisitId, submissionLocked, draftKey, outcome, address, contactFirstName, contactLastName, ownerContactChoice, parcelSelection, contactPhone, contactEmail, productContext, solarDisposition, doorContactObservation, solarPitchStatus, hoaStatus, financingReadiness, shadeConcern, propertyType, hvacAge, hvacCondition, roofCondition, hasGas, heareEligible, nextActionDate, closerChoice, productInterests, notes]);
 
   const draftDirty=!!(outcome||contactFirstName||contactLastName||contactPhone||contactEmail||notes||pendingPhotos.length||nextActionDate||parcelSelection||pendingConversation||hvacAge||hvacCondition||roofCondition||hasGas||solarDisposition||doorContactObservation||solarPitchStatus||Object.keys(productInterests).length||address!==initialAddress||hoaStatus!=='unknown'||financingReadiness!=='unknown'||shadeConcern!=='unknown'||propertyType!=='detached_residential'||heareEligible!=='unknown'||closerChoice!=='manager'||(productFocusChosen.current&&productContext!==(campaignProducts.has('solar')?'solar':primaryProductCode??'general')));
   useEffect(()=>{if(draftLoaded)onDraftDirtyChange?.(draftDirty);},[draftLoaded,draftDirty,onDraftDirtyChange]);
@@ -663,7 +699,7 @@ export function VisitLogForm({
   const createMutation = useMutation({
     mutationFn: async (data: Record<string, unknown>) => {
       await beforeSave?.();
-      return api.createVisit({ ...data, neighborhoodId } as never);
+      return api.createVisit({ ...data, neighborhoodId: data.neighborhoodId ?? neighborhoodId } as never);
     },
     onSuccess: async (visit) => {
       onVisitSaved?.(visit.id,visit);
@@ -673,9 +709,20 @@ export function VisitLogForm({
       queryClient.invalidateQueries({ queryKey: ["neighborhood", neighborhoodId] });
       queryClient.invalidateQueries({ queryKey: ["neighborhood-homes", neighborhoodId] });
 
-      if (pendingPhotos.length) {
+      const submission = submissionRef.current;
+      if (!submission) return; // No handoff without its original submission.
+      // Photos belong to the original submission, just like its buffered audio.
+      // Persist only their pending status; do not put image data in localStorage.
+      if (submission.photosPending) {
+        if (!photosRef.current.length) {
+          setHandoffError("Visit saved. The original photos are no longer available after closing or reloading. Review Saved Visits before completing the handoff; no replacement photos or appointment were sent.");
+          return;
+        }
         try {
-          await uploadVisitPhotos(visit.id, pendingPhotos);
+          await uploadVisitPhotos(visit.id, photosRef.current);
+          submission.photosPending = false;
+          if (draftKey) window.localStorage.setItem(`${draftKey}:submission`, JSON.stringify(submission));
+          photosRef.current = [];
           setPendingPhotos([]);
           await queryClient.invalidateQueries({ queryKey: ["media", visit.id] });
         } catch (error) {
@@ -683,32 +730,38 @@ export function VisitLogForm({
           return;
         }
       }
-
       let conversationSaved = false;
       let conversationError: string | null = null;
-      if (pendingConversation) {
+      const conversation = audioRef.current;
+      if (submission.audioPending && !conversation) {
+        setHandoffError("Visit saved. The original recording is no longer available after closing or reloading. Review Saved Visits before completing the handoff; no replacement recording or appointment was sent.");
+        return;
+      }
+      if (submission.audioPending && conversation) {
         try {
           const base64 = await new Promise<string>((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = () => resolve(String(reader.result));
             reader.onerror = () => reject(new Error("Could not read the conversation recording"));
-            reader.readAsDataURL(pendingConversation.blob);
+            reader.readAsDataURL(conversation.blob);
           });
           await api.uploadMedia(visit.id, {
             type: "audio",
             base64,
-            filename: pendingConversation.filename,
-            mimeType: pendingConversation.mimeType,
-            consentConfirmed: recordingConsentConfirmed,
+            filename: conversation.filename,
+            mimeType: conversation.mimeType,
+            consentConfirmed: submission.consentConfirmed,
           });
+          submission.audioPending = false;
+          if (draftKey) window.localStorage.setItem(`${draftKey}:submission`, JSON.stringify(submission));
           conversationSaved = true;
           queryClient.invalidateQueries({ queryKey: ["media", visit.id] });
         } catch (error) {
           conversationError = error instanceof Error ? error.message : "Conversation recording could not be saved";
         }
         if (conversationSaved) setPendingConversation(null);
-        else if (fieldCapture) {
-          setHandoffError(onCancel ? "Visit saved, but recording upload is not complete. Resume this card and press Log Visit again to retry. Keep this page open; unsaved audio is not recovered after a reload." : "Visit saved, but recording upload is not complete. Keep this form open and press Log Visit again to retry the recording safely. Audio is not preserved after closing or reloading this form.");
+        else {
+          setHandoffError("Visit saved, but recording upload is not complete. Keep this form open and press Log Visit again to retry the recording safely. Audio is not preserved after closing or reloading this form.");
           return;
         }
       }
@@ -725,24 +778,16 @@ export function VisitLogForm({
       // - "manager" => no closer (triggers real-time manager alert)
       if ((visit.outcome === "book" || visit.outcome === "callback") && visit.nextActionDate) {
         try {
-          const closerUserId =
-            visit.outcome === "callback"
-              ? session?.userId
-              : closerChoice === "self"
-                ? closersData?.currentUserId
-              : closerChoice.startsWith("user:")
-                ? Number(closerChoice.slice(5))
-                : undefined; // "manager" => null closer
           await api.createAppointment({
             homeVisitId: visit.id,
-            closerUserId,
+            closerUserId: submission.closerUserId,
             scheduledAt: visit.nextActionDate,
           });
           queryClient.invalidateQueries({ queryKey: ["appointments"] });
           const msg =
             visit.outcome === "callback"
               ? "Callback added to calendar"
-              : closerChoice === "manager"
+              : submission.closerChoice === "manager"
                 ? "Booked - manager will assign closer"
                 : "Booked - appointment created";
           toast({
@@ -766,12 +811,16 @@ export function VisitLogForm({
           variant: conversationError ? "destructive" : undefined,
         });
       }
-      if (draftKey) try { window.localStorage.removeItem(draftKey); } catch { /* Successful server save must still complete. */ }
+      if (draftKey) {
+        try { window.localStorage.removeItem(draftKey);
+        window.localStorage.removeItem(`${draftKey}:submission`); } catch { /* A confirmed save must still complete. */ }
+      }
       setCreatedVisitId(visit.id);
       onVisitCompleted?.();
     },
     onError: (err: Error) => {
       toast({ title: "Failed to log visit", description: err.message, variant: "destructive" });
+      setHandoffError(`Save not confirmed. Retry sends only the original submission. If there is a conflict, review Saved Visits before making corrections. ${err.message}`);
     },
     onSettled:()=>{submitLock.current=false;onPauseBlockedChange?.(false);},
   });
@@ -779,7 +828,7 @@ export function VisitLogForm({
   useEffect(()=>{onPauseBlockedChange?.(conversationRecording||preparingPhotos||createMutation.isPending);return()=>onPauseBlockedChange?.(false);},[conversationRecording,preparingPhotos,createMutation.isPending,onPauseBlockedChange]);
 
   const handleOutcomeChange = (nextOutcome: string) => {
-    if(submitLock.current||createMutation.isPending||preparingPhotos)return;
+    if(submitLock.current||createMutation.isPending||preparingPhotos||submissionLocked)return;
     setOutcome(nextOutcome);
     if (nextOutcome !== "callback" && nextOutcome !== "book") setNextActionDate("");
     if (nextOutcome !== "not_home") setDoorContactObservation("");
@@ -787,8 +836,14 @@ export function VisitLogForm({
     if(autoSaveQuick&&(nextOutcome==='not_home'||nextOutcome==='not_interested'))handleSubmit(nextOutcome);
   };
 
-  const handleSubmit = (selectedOutcome?:string) => {
-    if(submitLock.current||createMutation.isPending)return;
+  const handleSubmit = (selectedOutcome?: string) => {
+    if (submitLock.current || createMutation.isPending || !draftLoaded) return;
+    if (submissionRef.current) {
+      submitLock.current=true;onPauseBlockedChange?.(true);
+      createMutation.mutate(submissionRef.current.payload);
+      return;
+    }
+    if (submissionLocked) return;
     const chosenOutcome=selectedOutcome??outcome;
     if (preparingPhotos || conversationRecording || (pendingConversation && !recordingConsentConfirmed)) return;
     if (requireRoofParcel && (!parcelSelection || parcelMode !== 'tap')) { toast({title:'Confirm the parcel/address of the tapped roof first',variant:'destructive'}); return; }
@@ -822,8 +877,8 @@ export function VisitLogForm({
     let scheduledAt: string | undefined;
     try { scheduledAt = (chosenOutcome==='book'||chosenOutcome==='callback')&&nextActionDate ? (fieldCapture ? wallClockToIso(nextActionDate, "America/New_York") : new Date(nextActionDate).toISOString()) : undefined; }
     catch (error) { toast({ title: "Check appointment time", description: error instanceof Error ? error.message : "Invalid time", variant: "destructive" }); return; }
-    submitLock.current=true;onPauseBlockedChange?.(true);
-    createMutation.mutate({
+    const payload = {
+      neighborhoodId,
       outcome:chosenOutcome,
       clientRequestId: clientRequestIdRef.current,
       streetAddress: address.trim(),
@@ -853,7 +908,28 @@ export function VisitLogForm({
       notes: notes || undefined,
       productInterests: Object.values(productInterests).map(product => simpleVisit ? { productId: product.productId } : product),
       campaignId: selectedCampaignId,
-    });
+    };
+    const closerUserId = chosenOutcome === "callback" ? session?.userId
+      : closerChoice === "self" ? closersData?.currentUserId
+      : closerChoice.startsWith("user:") ? Number(closerChoice.slice(5)) : undefined;
+    if (chosenOutcome === "book" && closerChoice === "self" && !closerUserId) {
+      toast({ title: "Wait for closer details to load before saving", variant: "destructive" });
+      return;
+    }
+    const submission: VisitSubmission = { payload, closerUserId, closerChoice, audioPending: !!pendingConversation, consentConfirmed: recordingConsentConfirmed, photosPending: pendingPhotos.length > 0 };
+    try {
+      if (!draftKey) throw new Error("Your session is not ready");
+      window.localStorage.setItem(`${draftKey}:submission`, JSON.stringify(submission));
+    } catch {
+      toast({ title: "Could not preserve the retry receipt. No visit was sent. Check device storage and retry.", variant: "destructive" });
+      return;
+    }
+    submissionRef.current = submission;
+    audioRef.current = pendingConversation;
+    photosRef.current = pendingPhotos.map(photo => ({ ...photo }));
+    setSubmissionLocked(true);
+    submitLock.current=true;onPauseBlockedChange?.(true);
+    createMutation.mutate(payload);
   };
 
   const toggleProductInterest = (productId: number) => {
@@ -898,13 +974,18 @@ export function VisitLogForm({
             onClick={() => {
               setCreatedVisitId(null);
               setAddress("");
-              setContactFirstName(""); setContactLastName(""); setContactPhone("");
+              setContactFirstName(""); setContactLastName(""); setContactPhone(""); setContactEmail("");
               setOwnerContactChoice(null); setParcelSelection(null);
               setOutcome(null);
               setNextActionDate("");
               setProductInterests({});
               setRecordingConsentConfirmed(false);
               clientRequestIdRef.current = crypto.randomUUID();
+              submissionRef.current = null;
+              audioRef.current = null;
+              photosRef.current = [];
+              setPendingPhotos([]);
+              setSubmissionLocked(false);
               onDone();
             }}
           >
@@ -922,7 +1003,8 @@ export function VisitLogForm({
     <div className="space-y-4">
       {/* Source label (GPS / tapped / manual) */}
       {handoffError && <p role="alert" className="rounded border border-amber-400 p-3 text-sm">{handoffError}</p>}
-
+      {submissionLocked && <p role="status" className="rounded border p-3 text-sm">Submission locked for safe retry. Log Visit resends the original visit and handoff choices, not edits. Review Saved Visits before making corrections. Keep this form open while recording upload is pending.</p>}
+      <fieldset disabled={submissionLocked} inert={submissionLocked} className="space-y-4 min-w-0">
       {sourceLabel && (
         <div className="text-xs text-slate-400">{sourceLabel}</div>
       )}
@@ -1314,7 +1396,7 @@ export function VisitLogForm({
           className="mt-1"
           rows={3}
         />
-        {simpleVisit && <VisitPhotoPicker photos={pendingPhotos} onChange={setPendingPhotos} disabled={createMutation.isPending || readOnly} onPreparing={value => { if (value) onPauseBlockedChange?.(true); setPreparingPhotos(value); }} />}
+        {simpleVisit && <VisitPhotoPicker photos={pendingPhotos} onChange={setPendingPhotos} disabled={submissionLocked || createMutation.isPending || readOnly} onPreparing={value => { if (value) onPauseBlockedChange?.(true); setPreparingPhotos(value); }} />}
       </div>
 
       <div className="rounded-lg border border-emerald-100 bg-emerald-50/60 p-3">
@@ -1362,10 +1444,11 @@ export function VisitLogForm({
         </div>}
       </div>}
 
+      </fieldset>
       <div className="flex gap-2">
-        {(!autoSaveQuick||!(outcome==='not_home'||outcome==='not_interested')||createMutation.isError||!!handoffError)&&<Button
+        {(submissionLocked||!autoSaveQuick||!(outcome==='not_home'||outcome==='not_interested')||createMutation.isError||!!handoffError)&&<Button
           onClick={()=>handleSubmit()}
-          disabled={readOnly || preparingPhotos || createMutation.isPending || !outcome || conversationRecording || (!!pendingConversation && !recordingConsentConfirmed)}
+          disabled={preparingPhotos || createMutation.isPending || !draftLoaded || (!submissionLocked && (readOnly || !outcome || conversationRecording || (!!pendingConversation && !recordingConsentConfirmed)))}
           style={{ minHeight: "44px" }}
           className="flex-1"
         >
