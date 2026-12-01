@@ -23,11 +23,44 @@ import {
   neighborhoodAssignmentsTable,
   repAvailabilityTable,
   jobStagesTable,
+  teamMembershipsTable,
 } from "@workspace/db";
 import { suggestionBus } from "./suggestion-bus";
+import {
+  realAppointmentCondition,
+  appointmentOwningTeam,
+} from "./calendar-queries";
+import { runScheduleReminders } from "./schedule-reminders";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
+
+async function managerForAppointment(appointmentId: number) {
+  const [owner] = await db
+    .select({ teamId: appointmentOwningTeam })
+    .from(appointmentsTable)
+    .where(eq(appointmentsTable.id, appointmentId))
+    .limit(1);
+  if (!owner?.teamId) return null; // Unresolved ownership must never broadcast.
+  const [manager] = await db
+    .select({ username: usersTable.username })
+    .from(usersTable)
+    .innerJoin(
+      teamMembershipsTable,
+      eq(teamMembershipsTable.userId, usersTable.id),
+    )
+    .where(
+      and(
+        eq(teamMembershipsTable.teamId, owner.teamId),
+        eq(teamMembershipsTable.status, "active"),
+        sql`${teamMembershipsTable.role} in ('manager','leader')`,
+        isNull(usersTable.deactivatedAt),
+      ),
+    )
+    .orderBy(usersTable.id)
+    .limit(1);
+  return manager ? { ...manager, teamId: owner.teamId } : null;
+}
 
 export interface CalendarAgentResult {
   unassignedAlerts: number;
@@ -48,7 +81,16 @@ async function suggestBestClosers(
   scheduledAt: Date,
   neighborhoodId: number | null,
   excludeUserId?: number,
-): Promise<Array<{ userId: number; username: string; firstName: string; lastName: string; reasons: string[] }>> {
+  teamId?: number,
+): Promise<
+  Array<{
+    userId: number;
+    username: string;
+    firstName: string;
+    lastName: string;
+    reasons: string[];
+  }>
+> {
   const dayOfWeek = scheduledAt.getDay();
   const hour = scheduledAt.getHours();
 
@@ -72,7 +114,15 @@ async function suggestBestClosers(
       lastName: usersTable.lastName,
     })
     .from(usersTable)
-    .where(and(eq(usersTable.role, "rep"), isNull(usersTable.deactivatedAt)));
+    .where(
+      and(
+        eq(usersTable.role, "rep"),
+        isNull(usersTable.deactivatedAt),
+        teamId
+          ? sql`exists(select 1 from team_memberships where team_id=${teamId} and user_id=${usersTable.id} and status='active')`
+          : undefined,
+      ),
+    );
 
   const candidates: Array<{
     userId: number;
@@ -149,7 +199,14 @@ async function suggestBestClosers(
       reasons.push(`${apptCount} appts this week (busy)`);
     }
 
-    candidates.push({ userId: rep.id, username: rep.username, firstName: rep.firstName, lastName: rep.lastName, reasons, score });
+    candidates.push({
+      userId: rep.id,
+      username: rep.username,
+      firstName: rep.firstName,
+      lastName: rep.lastName,
+      reasons,
+      score,
+    });
   }
 
   // Sort by score descending, return top 3
@@ -189,6 +246,7 @@ async function upsertSuggestion(values: {
       target: agentSuggestionsTable.dedupeKey,
       set: {
         title: values.title,
+        repName: values.repName,
         body: values.body,
         agentRunId: values.agentRunId,
         data: values.data,
@@ -205,7 +263,9 @@ async function upsertSuggestion(values: {
  * Run the calendar coordinator agent.
  * Checks all three behaviors in one pass.
  */
-export async function runCalendarAgent(now: Date = new Date()): Promise<CalendarAgentResult> {
+export async function runCalendarAgent(
+  now: Date = new Date(),
+): Promise<CalendarAgentResult> {
   const result: CalendarAgentResult = {
     unassignedAlerts: 0,
     closerReminders: 0,
@@ -241,11 +301,18 @@ export async function runCalendarAgent(now: Date = new Date()): Promise<Calendar
         neighborhoodName: neighborhoodsTable.name,
       })
       .from(appointmentsTable)
-      .leftJoin(homeVisitsTable, eq(appointmentsTable.homeVisitId, homeVisitsTable.id))
-      .leftJoin(neighborhoodsTable, eq(homeVisitsTable.neighborhoodId, neighborhoodsTable.id))
+      .leftJoin(
+        homeVisitsTable,
+        eq(appointmentsTable.homeVisitId, homeVisitsTable.id),
+      )
+      .leftJoin(
+        neighborhoodsTable,
+        eq(homeVisitsTable.neighborhoodId, neighborhoodsTable.id),
+      )
       .where(
         and(
           isNull(appointmentsTable.closerUserId),
+          realAppointmentCondition,
           eq(appointmentsTable.status, "scheduled"),
           gte(appointmentsTable.scheduledAt, now),
           lte(appointmentsTable.scheduledAt, lookAhead),
@@ -255,7 +322,14 @@ export async function runCalendarAgent(now: Date = new Date()): Promise<Calendar
 
     for (const appt of unassignedAppts) {
       try {
-        const suggestions = await suggestBestClosers(appt.scheduledAt, appt.neighborhoodId);
+        const manager = await managerForAppointment(appt.id);
+        if (!manager) continue;
+        const suggestions = await suggestBestClosers(
+          appt.scheduledAt,
+          appt.neighborhoodId,
+          undefined,
+          manager.teamId,
+        );
 
         const timeStr = appt.scheduledAt.toLocaleString("en-US", {
           weekday: "short",
@@ -275,13 +349,6 @@ export async function runCalendarAgent(now: Date = new Date()): Promise<Calendar
             body += `\n  - ${s.firstName} ${s.lastName[0]}. (${s.reasons.join(", ")})`;
           }
         }
-
-        // Find a manager to route to (first manager)
-        const [manager] = await db
-          .select({ username: usersTable.username })
-          .from(usersTable)
-          .where(and(eq(usersTable.role, "manager"), isNull(usersTable.deactivatedAt)))
-          .limit(1);
 
         await upsertSuggestion({
           type: "calendar_alert",
@@ -308,89 +375,14 @@ export async function runCalendarAgent(now: Date = new Date()): Promise<Calendar
         });
         result.unassignedAlerts++;
       } catch (err) {
-        result.errors.push(`Unassigned appt ${appt.id}: ${err instanceof Error ? err.message : String(err)}`);
+        result.errors.push(
+          `Unassigned appt ${appt.id}: ${err instanceof Error ? err.message : String(err)}`,
+        );
       }
     }
 
-    // --- 2. Closer reminders (appointments starting in ~2h) ---
-    const reminderStart = now;
-    const reminderEnd = new Date(now.getTime() + 2 * HOUR_MS);
-    const upcomingAppts = await db
-      .select({
-        id: appointmentsTable.id,
-        scheduledAt: appointmentsTable.scheduledAt,
-        locationAddress: appointmentsTable.locationAddress,
-        closerUsername: usersTable.username,
-        contactName: homeVisitsTable.contactName,
-        hvacAge: homeVisitsTable.hvacAge,
-        hvacBrand: homeVisitsTable.hvacBrand,
-        hvacCondition: homeVisitsTable.hvacCondition,
-        notes: homeVisitsTable.notes,
-        neighborhoodName: neighborhoodsTable.name,
-      })
-      .from(appointmentsTable)
-      .innerJoin(usersTable, eq(appointmentsTable.closerUserId, usersTable.id))
-      .leftJoin(homeVisitsTable, eq(appointmentsTable.homeVisitId, homeVisitsTable.id))
-      .leftJoin(neighborhoodsTable, eq(homeVisitsTable.neighborhoodId, neighborhoodsTable.id))
-      .where(
-        and(
-          eq(appointmentsTable.status, "scheduled"),
-          gte(appointmentsTable.scheduledAt, reminderStart),
-          lte(appointmentsTable.scheduledAt, reminderEnd),
-        ),
-      )
-      .orderBy(appointmentsTable.scheduledAt);
-
-    for (const appt of upcomingAppts) {
-      if (!appt.closerUsername) continue;
-      try {
-        const timeStr = appt.scheduledAt.toLocaleString("en-US", {
-          hour: "numeric",
-          minute: "2-digit",
-        });
-
-        const addr = appt.locationAddress ?? "Unknown address";
-        let body = `Your appointment at ${addr} starts at ${timeStr}.`;
-        if (appt.contactName) body += `\nHomeowner: ${appt.contactName}`;
-
-        // System summary from HVAC findings
-        const hvacParts: string[] = [];
-        if (appt.hvacAge) hvacParts.push(`${appt.hvacAge}yr old`);
-        if (appt.hvacBrand) hvacParts.push(appt.hvacBrand);
-        if (appt.hvacCondition) hvacParts.push(appt.hvacCondition);
-        if (hvacParts.length > 0) body += `\nSystem: ${hvacParts.join(", ")}`;
-
-        if (appt.notes) {
-          const excerpt = appt.notes.length > 200 ? appt.notes.slice(0, 200) + "..." : appt.notes;
-          body += `\n\nDoor notes: ${excerpt}`;
-        }
-
-        const dayKey = appt.scheduledAt.toISOString().slice(0, 10);
-        await upsertSuggestion({
-          type: "calendar_reminder",
-          title: `Appt at ${timeStr}: ${appt.contactName ?? addr}`,
-          body,
-          repName: appt.closerUsername,
-          priority: "high",
-          dedupeKey: `calendar-reminder:${appt.id}:${dayKey}`,
-          agentRunId: run.id,
-          data: {
-            appointmentId: appt.id,
-            scheduledAt: appt.scheduledAt.toISOString(),
-            address: addr,
-            contactName: appt.contactName,
-            hvacAge: appt.hvacAge,
-            hvacBrand: appt.hvacBrand,
-            hvacCondition: appt.hvacCondition,
-            neighborhoodName: appt.neighborhoodName,
-            reminderType: "2h_before",
-          },
-        });
-        result.closerReminders++;
-      } catch (err) {
-        result.errors.push(`Reminder appt ${appt.id}: ${err instanceof Error ? err.message : String(err)}`);
-      }
-    }
+    // Shared setter-only callback / real-closer reminder engine.
+    result.closerReminders = await runScheduleReminders(run.id, now);
 
     // --- 3. No-show detection (past scheduled_at + 2h, still 'scheduled') ---
     const noShowThreshold = new Date(now.getTime() - 2 * HOUR_MS);
@@ -399,16 +391,22 @@ export async function runCalendarAgent(now: Date = new Date()): Promise<Calendar
         id: appointmentsTable.id,
         scheduledAt: appointmentsTable.scheduledAt,
         locationAddress: appointmentsTable.locationAddress,
-        closerUsername: usersTable.username,
+        closerUsername: sql<
+          string | null
+        >`case when ${usersTable.deactivatedAt} is null and exists(select 1 from team_memberships cm where cm.user_id=${usersTable.id} and cm.team_id=${appointmentOwningTeam} and cm.status='active') then ${usersTable.username} else null end`,
         contactName: homeVisitsTable.contactName,
       })
       .from(appointmentsTable)
       .leftJoin(usersTable, eq(appointmentsTable.closerUserId, usersTable.id))
-      .leftJoin(homeVisitsTable, eq(appointmentsTable.homeVisitId, homeVisitsTable.id))
+      .leftJoin(
+        homeVisitsTable,
+        eq(appointmentsTable.homeVisitId, homeVisitsTable.id),
+      )
       .where(
         and(
           eq(appointmentsTable.status, "scheduled"),
           lte(appointmentsTable.scheduledAt, noShowThreshold),
+          realAppointmentCondition,
           gte(appointmentsTable.scheduledAt, new Date(now.getTime() - DAY_MS)), // only last 24h
         ),
       )
@@ -424,30 +422,26 @@ export async function runCalendarAgent(now: Date = new Date()): Promise<Calendar
         const addr = appt.locationAddress ?? "Unknown address";
         const body = `Appointment at ${addr} was scheduled for ${timeStr} (over 2h ago) and is still marked "scheduled". Did it happen?`;
 
-        // Find manager
-        const [manager] = await db
-          .select({ username: usersTable.username })
-          .from(usersTable)
-          .where(and(eq(usersTable.role, "manager"), isNull(usersTable.deactivatedAt)))
-          .limit(1);
+        const manager = await managerForAppointment(appt.id);
 
         // Card to manager
-        await upsertSuggestion({
-          type: "calendar_alert",
-          title: `No-show check: ${addr}`,
-          body,
-          repName: manager?.username ?? null,
-          priority: "high",
-          dedupeKey: `calendar-noshow:${appt.id}`,
-          agentRunId: run.id,
-          data: {
-            appointmentId: appt.id,
-            scheduledAt: appt.scheduledAt.toISOString(),
-            address: addr,
-            contactName: appt.contactName,
-            alertType: "noshow",
-          },
-        });
+        if (manager)
+          await upsertSuggestion({
+            type: "calendar_alert",
+            title: `No-show check: ${addr}`,
+            body,
+            repName: manager?.username ?? null,
+            priority: "high",
+            dedupeKey: `calendar-noshow:${appt.id}`,
+            agentRunId: run.id,
+            data: {
+              appointmentId: appt.id,
+              scheduledAt: appt.scheduledAt.toISOString(),
+              address: addr,
+              contactName: appt.contactName,
+              alertType: "noshow",
+            },
+          });
 
         // Card to closer if assigned
         if (appt.closerUsername) {
@@ -470,7 +464,9 @@ export async function runCalendarAgent(now: Date = new Date()): Promise<Calendar
         }
         result.noShowAlerts++;
       } catch (err) {
-        result.errors.push(`No-show appt ${appt.id}: ${err instanceof Error ? err.message : String(err)}`);
+        result.errors.push(
+          `No-show appt ${appt.id}: ${err instanceof Error ? err.message : String(err)}`,
+        );
       }
     }
 
@@ -490,8 +486,14 @@ export async function runCalendarAgent(now: Date = new Date()): Promise<Calendar
         ownerLastName: usersTable.lastName,
       })
       .from(jobStagesTable)
-      .innerJoin(appointmentsTable, eq(jobStagesTable.appointmentId, appointmentsTable.id))
-      .leftJoin(homeVisitsTable, eq(appointmentsTable.homeVisitId, homeVisitsTable.id))
+      .innerJoin(
+        appointmentsTable,
+        eq(jobStagesTable.appointmentId, appointmentsTable.id),
+      )
+      .leftJoin(
+        homeVisitsTable,
+        eq(appointmentsTable.homeVisitId, homeVisitsTable.id),
+      )
       .innerJoin(usersTable, eq(jobStagesTable.ownerUserId, usersTable.id))
       .where(
         and(
@@ -546,7 +548,9 @@ export async function runCalendarAgent(now: Date = new Date()): Promise<Calendar
         });
         result.stageReminders++;
       } catch (err) {
-        result.errors.push(`Stage reminder ${st.id}: ${err instanceof Error ? err.message : String(err)}`);
+        result.errors.push(
+          `Stage reminder ${st.id}: ${err instanceof Error ? err.message : String(err)}`,
+        );
       }
     }
 
@@ -565,8 +569,14 @@ export async function runCalendarAgent(now: Date = new Date()): Promise<Calendar
         ownerUsername: usersTable.username,
       })
       .from(jobStagesTable)
-      .innerJoin(appointmentsTable, eq(jobStagesTable.appointmentId, appointmentsTable.id))
-      .leftJoin(homeVisitsTable, eq(appointmentsTable.homeVisitId, homeVisitsTable.id))
+      .innerJoin(
+        appointmentsTable,
+        eq(jobStagesTable.appointmentId, appointmentsTable.id),
+      )
+      .leftJoin(
+        homeVisitsTable,
+        eq(appointmentsTable.homeVisitId, homeVisitsTable.id),
+      )
       .innerJoin(usersTable, eq(jobStagesTable.ownerUserId, usersTable.id))
       .where(
         and(
@@ -579,7 +589,9 @@ export async function runCalendarAgent(now: Date = new Date()): Promise<Calendar
     const [stageManager] = await db
       .select({ username: usersTable.username })
       .from(usersTable)
-      .where(and(eq(usersTable.role, "manager"), isNull(usersTable.deactivatedAt)))
+      .where(
+        and(eq(usersTable.role, "manager"), isNull(usersTable.deactivatedAt)),
+      )
       .limit(1);
 
     for (const st of overdueStages) {
@@ -648,7 +660,9 @@ export async function runCalendarAgent(now: Date = new Date()): Promise<Calendar
         }
         result.stageOverdueAlerts++;
       } catch (err) {
-        result.errors.push(`Stage overdue ${st.id}: ${err instanceof Error ? err.message : String(err)}`);
+        result.errors.push(
+          `Stage overdue ${st.id}: ${err instanceof Error ? err.message : String(err)}`,
+        );
       }
     }
 
@@ -687,7 +701,13 @@ export async function runCalendarAgent(now: Date = new Date()): Promise<Calendar
  * Posts a summary card to the manager with each rep's appointment count.
  */
 export async function runWeeklyLoadBalance(now: Date = new Date()): Promise<{
-  reps: Array<{ username: string; firstName: string; lastName: string; apptCount: number; status: string }>;
+  reps: Array<{
+    username: string;
+    firstName: string;
+    lastName: string;
+    apptCount: number;
+    status: string;
+  }>;
   summary: string;
 }> {
   const weekStart = new Date(now);
@@ -749,7 +769,9 @@ export async function runWeeklyLoadBalance(now: Date = new Date()): Promise<{
   const [manager] = await db
     .select({ username: usersTable.username })
     .from(usersTable)
-    .where(and(eq(usersTable.role, "manager"), isNull(usersTable.deactivatedAt)))
+    .where(
+      and(eq(usersTable.role, "manager"), isNull(usersTable.deactivatedAt)),
+    )
     .limit(1);
 
   const [run] = await db
