@@ -90,7 +90,8 @@ router.get("/callbacks", async (req, res): Promise<void> => {
       locationAddress: v.streetAddress,
       notes: v.notes,
       status: sql<string>`'scheduled'`,
-      timezone: sql<string>`'UTC'`,
+      // Native rows carry no zone; the Field calendar applies fixed ET.
+      timezone: sql<string | null>`null`,
     })
     .from(v)
     .where(
@@ -110,7 +111,7 @@ router.get("/callbacks", async (req, res): Promise<void> => {
       .map((row) => ({
         ...row,
         kind: "callback",
-        timezone: row.timezone ?? "UTC",
+        timezone: row.timezone ?? null,
       })),
   );
 });

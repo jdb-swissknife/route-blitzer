@@ -220,3 +220,64 @@ test("self-gen conversion closes with a distinct single unsplit participant", as
     { user_id: setter, role: "self_gen", credit_percent: 100 },
   ]);
 });
+test("native callbacks return no zone and land on their ET day near UTC midnight; setter reminder text is ET", async () => {
+  const { calendarDateKey, calendarTimeLabel } =
+    await import("../../sales-outreach/src/lib/calendar-display");
+  const n = (
+    await pool.query(
+      `insert into neighborhoods(name,city,zip,latitude,longitude) values('P2 ET synthetic','Test','00000',33,-82) returning id`,
+    )
+  ).rows[0].id;
+  // 7:00 PM ET Dec 2, 11:30 PM ET Dec 2, 12:30 AM ET Dec 3 (all UTC Dec 3).
+  const instants = [
+    "2026-12-03T00:00:00.000Z",
+    "2026-12-03T04:30:00.000Z",
+    "2026-12-03T05:30:00.000Z",
+  ];
+  const ids: number[] = [];
+  for (const [i, at] of instants.entries())
+    ids.push(
+      (
+        await pool.query(
+          `insert into home_visits(neighborhood_id,rep_user_id,outcome,contact_name,street_address,notes,next_action_date) values($1,$2,'callback',$3,'9 Fiction Lane','ET edge',$4) returning id`,
+          [n, setter, "Synthetic ET " + i, at],
+        )
+      ).rows[0].id,
+    );
+  const listed = (await call("/callbacks")).body.filter((r: any) =>
+    ids.includes(r.visitId),
+  );
+  assert.equal(listed.length, 3);
+  const byVisit = new Map(listed.map((r: any) => [r.visitId, r]));
+  for (const [i, [key, label]] of [
+    ["2026-12-02", "7:00 PM ET"],
+    ["2026-12-02", "11:30 PM ET"],
+    ["2026-12-03", "12:30 AM ET"],
+  ].entries()) {
+    const row: any = byVisit.get(ids[i]);
+    assert.equal(row.timezone, null);
+    assert.equal(row.scheduledAt, instants[i]);
+    assert.equal(calendarDateKey(row.scheduledAt), key);
+    assert.equal(calendarTimeLabel(row.scheduledAt), label);
+  }
+  const { runCalendarAgent } = await import("../src/lib/calendar-agent");
+  const bodyFor = async (visitId: number) =>
+    (
+      await pool.query(
+        `select body,rep_name from agent_suggestions where type='calendar_reminder' and data->>'callbackVisitId'=$1`,
+        [String(visitId)],
+      )
+    ).rows;
+  // Reminder lead is 30 minutes.
+  await runCalendarAgent(new Date("2026-12-02T23:40:00Z"));
+  const sevenPm = await bodyFor(ids[0]);
+  assert.equal(sevenPm.length, 1);
+  assert.equal(sevenPm[0].rep_name, "P2 Setter");
+  assert.match(sevenPm[0].body, /Wed, Dec 2, 7:00 PM ET/);
+  assert.doesNotMatch(sevenPm[0].body, /UTC|GMT/);
+  await runCalendarAgent(new Date("2026-12-03T05:10:00Z"));
+  const halfPastMidnight = await bodyFor(ids[2]);
+  assert.equal(halfPastMidnight.length, 1);
+  assert.match(halfPastMidnight[0].body, /Thu, Dec 3, 12:30 AM ET/);
+  assert.doesNotMatch(halfPastMidnight[0].body, /UTC|GMT/);
+});

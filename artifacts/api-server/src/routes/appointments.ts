@@ -12,6 +12,7 @@ import {
   knownSetterUserId,
 } from "../lib/calendar-queries";
 import { creditFor } from "../lib/callback-policy";
+import { fieldDayAndHour, formatFieldDateTime } from "../lib/field-timezone";
 import { visitForReview } from "../lib/parcel-confirmation";
 import {
   and,
@@ -109,9 +110,8 @@ async function checkCloserAvailability(
 ): Promise<{ available: boolean; reasons: string[] }> {
   const reasons: string[] = [];
 
-  // 1. Weekly default check
-  const dayOfWeek = scheduledAt.getDay();
-  const hour = scheduledAt.getHours();
+  // 1. Weekly default check (ET wall-clock windows, independent of server TZ)
+  const { dayOfWeek, hour } = fieldDayAndHour(scheduledAt);
   const window = windowForHour(hour);
 
   if (window) {
@@ -133,7 +133,7 @@ async function checkCloserAvailability(
       );
     }
   } else {
-    reasons.push(`Appointment is outside standard windows (8am-8pm local)`);
+    reasons.push(`Appointment is outside standard windows (8am-8pm ET)`);
   }
 
   // 2. Unavailability block check (overlapping)
@@ -585,13 +585,7 @@ router.post("/appointments", async (req, res): Promise<void> => {
           .where(eq(usersTable.id, req.userId))
           .limit(1);
 
-        const timeStr = scheduledAt.toLocaleString("en-US", {
-          weekday: "short",
-          month: "short",
-          day: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-        });
+        const timeStr = formatFieldDateTime(scheduledAt);
 
         const bookerName = booker?.username ?? "A rep";
         const [run] = await db

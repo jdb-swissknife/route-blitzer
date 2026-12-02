@@ -44,14 +44,7 @@ import {
   XCircle,
   RotateCw,
 } from "lucide-react";
-import {
-  addDays,
-  format,
-  startOfWeek,
-  isSameDay,
-  parseISO,
-  isToday,
-} from "date-fns";
+import { addDays, format, startOfWeek, isSameDay } from "date-fns";
 import {
   api,
   type Appointment,
@@ -76,9 +69,19 @@ import { useToast } from "@/hooks/use-toast";
 import { AppointmentAlerts } from "@/components/appointment-alerts";
 import { CallbackCalendar } from "@/components/callback-calendar";
 import {
-  calendarDateKey,
+  calendarDateLabel,
+  calendarDateTimeLabel,
   calendarHour,
   calendarTimeLabel,
+  dateFromKey,
+  fieldDateTimeLocalToIso,
+  fieldDayAppointments,
+  fieldDayCounts,
+  fieldDayStartIso,
+  fieldInputToIso,
+  fieldTodayKey,
+  FIELD_CALENDAR_TIMEZONE_LABEL,
+  FIELD_CALENDAR_TIMEZONE_NOTICE,
 } from "@/lib/calendar-display";
 
 // Hours shown in the day timeline: 8 AM to 8 PM
@@ -302,10 +305,7 @@ function UnassignedAppointmentsPanel({
                   className="min-w-0 text-left"
                 >
                   <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
-                    {format(
-                      parseISO(appointment.scheduledAt),
-                      "EEE, MMM d · h:mm a",
-                    )}
+                    {calendarDateTimeLabel(appointment.scheduledAt)}
                   </p>
                   <p className="truncate text-xs text-slate-500">
                     {appointment.locationAddress ?? "Address unavailable"}
@@ -434,11 +434,14 @@ function AppointmentCalendarPage() {
     activeCampaignQuery.isSuccess,
   );
 
-  // Selected day (the day whose hourly timeline is shown)
-  const [selectedDay, setSelectedDay] = useState(() => new Date());
+  // Selected day (the day whose hourly timeline is shown). Day values are ET
+  // calendar-day carriers (see dateFromKey); the Field calendar is fixed to ET.
+  const [selectedDay, setSelectedDay] = useState(() =>
+    dateFromKey(fieldTodayKey()),
+  );
   // Week navigation moves the week strip
   const [weekStart, setWeekStart] = useState(() =>
-    startOfWeek(new Date(), { weekStartsOn: 0 }),
+    startOfWeek(dateFromKey(fieldTodayKey()), { weekStartsOn: 0 }),
   );
 
   // Scope: "mine" = only my appointments, "team" = all appointments.
@@ -460,8 +463,8 @@ function AppointmentCalendarPage() {
     isLoading,
     refetch: refetchAppts,
   } = useAppointments({
-    from: weekStart.toISOString(),
-    to: weekEnd.toISOString(),
+    from: fieldDayStartIso(format(weekStart, "yyyy-MM-dd")),
+    to: fieldDayStartIso(format(weekEnd, "yyyy-MM-dd")),
     scope,
     campaignId,
     enabled: campaignContextReady,
@@ -576,27 +579,16 @@ function AppointmentCalendarPage() {
     [weekStart],
   );
 
-  const calendarTimezone =
-    appointments.find((a) => a.timezone && a.timezone !== "UTC")?.timezone ??
-    Intl.DateTimeFormat().resolvedOptions().timeZone;
   // Active (non-cancelled) appointments for the selected day
-  const dayAppts = useMemo(() => {
-    return appointments
-      .filter(
-        (a) =>
-          a.status !== "cancelled" &&
-          calendarDateKey(a.scheduledAt, calendarTimezone) ===
-            format(selectedDay, "yyyy-MM-dd"),
-      )
-      .sort(
-        (a, b) =>
-          parseISO(a.scheduledAt).getTime() - parseISO(b.scheduledAt).getTime(),
-      );
-  }, [appointments, selectedDay, calendarTimezone]);
+  const dayAppts = useMemo(
+    () =>
+      fieldDayAppointments(appointments, format(selectedDay, "yyyy-MM-dd")),
+    [appointments, selectedDay],
+  );
   // Keep the normal working-day view, but never hide an authorized appointment
   // merely because its saved local time falls outside those default hours.
   const scheduledHours = dayAppts.map((appointment) =>
-    calendarHour(appointment.scheduledAt, calendarTimezone),
+    calendarHour(appointment.scheduledAt),
   );
   const timelineStartHour = Math.min(START_HOUR, ...scheduledHours);
   const timelineEndHour = Math.max(
@@ -605,15 +597,7 @@ function AppointmentCalendarPage() {
   );
 
   // Count per day for the week strip badges
-  const countByDay = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const a of appointments) {
-      if (a.status === "cancelled") continue;
-      const key = calendarDateKey(a.scheduledAt, calendarTimezone);
-      map.set(key, (map.get(key) ?? 0) + 1);
-    }
-    return map;
-  }, [appointments, calendarTimezone]);
+  const countByDay = useMemo(() => fieldDayCounts(appointments), [appointments]);
 
   const unassignedCount = useMemo(
     () =>
@@ -728,7 +712,7 @@ function AppointmentCalendarPage() {
         <div className="grid flex-1 grid-cols-7 gap-1">
           {weekDays.map((day) => {
             const isSelected = isSameDay(day, selectedDay);
-            const today = isToday(day);
+            const today = format(day, "yyyy-MM-dd") === fieldTodayKey();
             const count = countByDay.get(format(day, "yyyy-MM-dd")) ?? 0;
             return (
               <button
@@ -776,7 +760,7 @@ function AppointmentCalendarPage() {
       <div className="flex items-center justify-between">
         <button
           onClick={() => {
-            const today = new Date();
+            const today = dateFromKey(fieldTodayKey());
             setWeekStart(startOfWeek(today, { weekStartsOn: 0 }));
             setSelectedDay(today);
           }}
@@ -791,8 +775,8 @@ function AppointmentCalendarPage() {
 
       {/* Day timeline */}
       <p className="text-xs text-muted-foreground">
-        Timeline: {calendarTimezone}. Appointment cards label their saved
-        timezone.
+        {FIELD_CALENDAR_TIMEZONE_NOTICE}. Dates, hours and booking times all use
+        Eastern Time, wherever you are.
       </p>
       <Card>
         <div className="relative">
@@ -802,7 +786,7 @@ function AppointmentCalendarPage() {
               const hour = timelineStartHour + i;
               const window = windowForHour(hour);
               const apptsAtHour = dayAppts.filter((a) => {
-                const h = calendarHour(a.scheduledAt, calendarTimezone);
+                const h = calendarHour(a.scheduledAt);
                 return h === hour;
               });
               const isAvailable =
@@ -1011,10 +995,7 @@ function AppointmentSlot({
   managerIds: Set<number>;
   onClick: () => void;
 }) {
-  const time = calendarTimeLabel(
-    appt.scheduledAt,
-    appt.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
-  );
+  const time = calendarTimeLabel(appt.scheduledAt);
   const color = repColorFor(appt.closerUserId, managerIds);
   const isUnassigned = !appt.closerUserId;
   const late =
@@ -1120,7 +1101,7 @@ function AppointmentDetail({
         appt.dealValueCents ? (appt.dealValueCents / 100).toString() : "",
       );
       // Default reschedule date = 3 days from now, 10:00 AM
-      const def = addDays(new Date(), 3);
+      const def = addDays(dateFromKey(fieldTodayKey()), 3);
       setRescheduleDate(format(def, "yyyy-MM-dd"));
       setRescheduleTime("10:00");
     }
@@ -1213,9 +1194,15 @@ function AppointmentDetail({
       outcomeNotes: outcomeNotes.trim() || null,
     };
     if (pendingOutcome === "rescheduled" && rescheduleDate) {
-      updates.rescheduleTo = new Date(
-        `${rescheduleDate}T${rescheduleTime}`,
-      ).toISOString();
+      try {
+        updates.rescheduleTo = fieldInputToIso(rescheduleDate, rescheduleTime);
+      } catch (err) {
+        setSaving(false);
+        setConflictMsg(
+          err instanceof Error ? err.message : "Choose a valid time.",
+        );
+        return;
+      }
     }
     if (pendingOutcome === "closed_won") {
       const dollars = parseFloat(dealValue);
@@ -1243,10 +1230,7 @@ function AppointmentDetail({
     } else if (pendingOutcome === "lost") {
       setOutcomeResult("Marked as lost. Outcome notes saved.");
     } else if (pendingOutcome === "rescheduled" && res.rescheduledTo) {
-      const when = format(
-        parseISO(res.rescheduledTo.scheduledAt),
-        "EEE, MMM d 'at' h:mm a",
-      );
+      const when = calendarDateTimeLabel(res.rescheduledTo.scheduledAt);
       setOutcomeResult(`Rescheduled to ${when}.`);
     } else if (pendingOutcome === "no_show") {
       setOutcomeResult("Marked as no-show.");
@@ -1260,11 +1244,10 @@ function AppointmentDetail({
         <SheetHeader className="border-b pb-4">
           <SheetTitle className="flex items-center gap-2">
             <Clock className="h-4 w-4 text-emerald-600" />
-            {new Date(appt.scheduledAt).toLocaleDateString('en-US',{timeZone:appt.timezone??Intl.DateTimeFormat().resolvedOptions().timeZone,weekday:'long',month:'short',day:'numeric'})}
+            {calendarDateLabel(appt.scheduledAt)}
           </SheetTitle>
           <p className="text-sm text-muted-foreground">
-            {calendarTimeLabel(appt.scheduledAt,appt.timezone??Intl.DateTimeFormat().resolvedOptions().timeZone)} · {appt.timezone??'Local'} (
-            {appt.durationMinutes} min)
+            {calendarTimeLabel(appt.scheduledAt)} ({appt.durationMinutes} min)
           </p>
         </SheetHeader>
 
@@ -1474,7 +1457,9 @@ function AppointmentDetail({
                   {pendingOutcome === "rescheduled" && (
                     <div className="grid grid-cols-2 gap-2">
                       <div className="space-y-1">
-                        <Label className="text-xs">New date</Label>
+                        <Label className="text-xs">
+                          New date ({FIELD_CALENDAR_TIMEZONE_LABEL})
+                        </Label>
                         <Input
                           type="date"
                           value={rescheduleDate}
@@ -1483,7 +1468,9 @@ function AppointmentDetail({
                         />
                       </div>
                       <div className="space-y-1">
-                        <Label className="text-xs">New time</Label>
+                        <Label className="text-xs">
+                          New time ({FIELD_CALENDAR_TIMEZONE_LABEL})
+                        </Label>
                         <Input
                           type="time"
                           value={rescheduleTime}
@@ -1785,7 +1772,14 @@ function CreateAppointmentDialog({
     if (!visitId || visitId <= 0) return;
     setSaving(true);
     setConflictMsg(null);
-    const scheduledAt = new Date(`${date}T${time}`).toISOString();
+    let scheduledAt: string;
+    try {
+      scheduledAt = fieldInputToIso(date, time);
+    } catch (err) {
+      setSaving(false);
+      setConflictMsg(err instanceof Error ? err.message : "Choose a valid time.");
+      return;
+    }
     const res = await onCreate({
       homeVisitId: visitId,
       closerUserId:
@@ -1823,7 +1817,9 @@ function CreateAppointmentDialog({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label className="text-xs">Date</Label>
+              <Label className="text-xs">
+                Date ({FIELD_CALENDAR_TIMEZONE_LABEL})
+              </Label>
               <Input
                 type="date"
                 value={date}
@@ -1832,7 +1828,9 @@ function CreateAppointmentDialog({
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Time</Label>
+              <Label className="text-xs">
+                Time ({FIELD_CALENDAR_TIMEZONE_LABEL})
+              </Label>
               <Input
                 type="time"
                 value={time}
@@ -1960,10 +1958,17 @@ function AvailabilityEditor({
 
   const handleAddBlock = async () => {
     if (!blockStart || !blockEnd) return;
+    let startAt: string, endAt: string;
+    try {
+      startAt = fieldDateTimeLocalToIso(blockStart);
+      endAt = fieldDateTimeLocalToIso(blockEnd);
+    } catch {
+      return;
+    }
     setSaving(true);
     await onAddBlock({
-      startAt: new Date(blockStart).toISOString(),
-      endAt: new Date(blockEnd).toISOString(),
+      startAt,
+      endAt,
       reason: blockReason || undefined,
     });
     setBlockStart("");
@@ -2069,8 +2074,12 @@ function AvailabilityEditor({
                   >
                     <div>
                       <div className="font-medium text-red-800 dark:text-red-400">
-                        {format(parseISO(b.startAt), "MMM d, h:mm a")} -{" "}
-                        {format(parseISO(b.endAt), "h:mm a")}
+                        {calendarDateLabel(b.startAt, {
+                          month: "short",
+                          day: "numeric",
+                        })}
+                        , {calendarTimeLabel(b.startAt)} -{" "}
+                        {calendarTimeLabel(b.endAt)}
                       </div>
                       {b.reason && (
                         <div className="text-red-600 dark:text-red-500">
@@ -2093,7 +2102,9 @@ function AvailabilityEditor({
             <div className="space-y-2">
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <Label className="text-xs">From</Label>
+                  <Label className="text-xs">
+                    From ({FIELD_CALENDAR_TIMEZONE_LABEL})
+                  </Label>
                   <Input
                     type="datetime-local"
                     value={blockStart}
@@ -2102,7 +2113,9 @@ function AvailabilityEditor({
                   />
                 </div>
                 <div>
-                  <Label className="text-xs">To</Label>
+                  <Label className="text-xs">
+                    To ({FIELD_CALENDAR_TIMEZONE_LABEL})
+                  </Label>
                   <Input
                     type="datetime-local"
                     value={blockEnd}

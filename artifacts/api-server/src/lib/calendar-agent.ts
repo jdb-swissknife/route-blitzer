@@ -31,6 +31,7 @@ import {
   appointmentOwningTeam,
 } from "./calendar-queries";
 import { runScheduleReminders } from "./schedule-reminders";
+import { fieldDayAndHour, formatFieldDateTime } from "./field-timezone";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -91,8 +92,8 @@ async function suggestBestClosers(
     reasons: string[];
   }>
 > {
-  const dayOfWeek = scheduledAt.getDay();
-  const hour = scheduledAt.getHours();
+  // Availability windows are ET wall-clock windows, independent of server TZ.
+  const { dayOfWeek, hour } = fieldDayAndHour(scheduledAt);
 
   // Determine the time window
   let window: string | null = null;
@@ -331,13 +332,7 @@ export async function runCalendarAgent(
           manager.teamId,
         );
 
-        const timeStr = appt.scheduledAt.toLocaleString("en-US", {
-          weekday: "short",
-          month: "short",
-          day: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-        });
+        const timeStr = formatFieldDateTime(appt.scheduledAt);
 
         const addr = appt.locationAddress ?? "Unknown address";
         let body = `Appointment at ${addr} on ${timeStr} has no closer assigned.`;
@@ -414,7 +409,7 @@ export async function runCalendarAgent(
 
     for (const appt of noShowAppts) {
       try {
-        const timeStr = appt.scheduledAt.toLocaleString("en-US", {
+        const timeStr = formatFieldDateTime(appt.scheduledAt, {
           weekday: "short",
           hour: "numeric",
           minute: "2-digit",

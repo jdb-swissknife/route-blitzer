@@ -4,13 +4,23 @@ import { api, fetchAPI } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { format, addDays, startOfWeek } from "date-fns";
-import { calendarDateKey } from "@/lib/calendar-display";
+import {
+  calendarDateKey,
+  calendarDateTimeLabel,
+  dateFromKey,
+  fieldDateTimeLocal,
+  fieldDateTimeLocalToIso,
+  fieldTodayKey,
+  FIELD_CALENDAR_TIMEZONE_LABEL,
+  FIELD_CALENDAR_TIMEZONE_NOTICE,
+} from "@/lib/calendar-display";
 
 type Callback = {
   visitId: number | null;
   appointmentId: number | null;
   scheduledAt: string;
-  timezone: string;
+  /** Provider label for imported rows; null for native rows. Display is always ET. */
+  timezone: string | null;
   contactName: string | null;
   locationAddress: string | null;
   notes: string | null;
@@ -19,7 +29,7 @@ type Callback = {
 export function CallbackCalendar() {
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<"calendar" | "list">("calendar");
-  const [day, setDay] = useState(() => format(new Date(), "yyyy-MM-dd"));
+  const [day, setDay] = useState(() => fieldTodayKey());
   const [error, setError] = useState("");
   const [saving, setSaving] = useState<number | null>(null);
   const callbacks = useQuery({
@@ -27,9 +37,10 @@ export function CallbackCalendar() {
     queryFn: () => fetchAPI<Callback[]>("/callbacks"),
   });
   const closers = useQuery({ queryKey: ["closers"], queryFn: api.getClosers });
-  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const dateKey = (iso: string, zone = timezone) => calendarDateKey(iso, zone);
-  const week = startOfWeek(new Date(day + "T12:00:00"));
+  // Every row is bucketed on the fixed Field (ET) calendar, never UTC or the
+  // browser zone, so a 7pm ET callback stays on its ET day.
+  const dateKey = (iso: string) => calendarDateKey(iso);
+  const week = startOfWeek(dateFromKey(day));
   const activeRows = (callbacks.data ?? []).filter(
     (row) =>
       ![
@@ -42,15 +53,14 @@ export function CallbackCalendar() {
       ].includes(row.status),
   );
   const rows = activeRows.filter(
-    (row) => mode === "list" || dateKey(row.scheduledAt, row.timezone) === day,
+    (row) => mode === "list" || dateKey(row.scheduledAt) === day,
   );
   return (
     <section className="space-y-3" aria-label="My callbacks">
       <h2 className="font-semibold">My callbacks</h2>
       <p className="text-xs text-muted-foreground">
-        Only your callbacks. Times and dates use each row's labeled timezone.
-        Booking input uses {timezone}. Reminders go to the setter, not a closer
-        or manager.
+        {FIELD_CALENDAR_TIMEZONE_NOTICE}. Only your callbacks. Booking input is
+        ET. Reminders go to the setter, not a closer or manager.
       </p>
       <div className="flex flex-wrap gap-2">
         <Button
@@ -78,7 +88,7 @@ export function CallbackCalendar() {
           {Array.from({ length: 7 }, (_, i) => addDays(week, i)).map((d) => {
             const key = format(d, "yyyy-MM-dd");
             const count = activeRows.filter(
-              (r) => dateKey(r.scheduledAt, r.timezone) === key,
+              (r) => dateKey(r.scheduledAt) === key,
             ).length;
             return (
               <button
@@ -109,11 +119,7 @@ export function CallbackCalendar() {
             {row.contactName ?? "Contact not captured"}
           </div>
           <time dateTime={row.scheduledAt}>
-            {new Date(row.scheduledAt).toLocaleString(undefined, {
-              timeZone: row.timezone,
-              timeZoneName: "short",
-            })}{" "}
-            · {row.timezone}
+            {calendarDateTimeLabel(row.scheduledAt)}
           </time>
           <p>{row.locationAddress ?? "Address not captured"}</p>
           <p className="whitespace-pre-wrap text-sm">
@@ -126,6 +132,17 @@ export function CallbackCalendar() {
               onSubmit={async (e) => {
                 e.preventDefault();
                 const data = new FormData(e.currentTarget);
+                let scheduledAt: string;
+                try {
+                  scheduledAt = fieldDateTimeLocalToIso(
+                    String(data.get("scheduledAt")),
+                  );
+                } catch (err) {
+                  setError(
+                    err instanceof Error ? err.message : "Choose a valid time.",
+                  );
+                  return;
+                }
                 setSaving(row.visitId ?? row.appointmentId);
                 setError("");
                 try {
@@ -137,9 +154,7 @@ export function CallbackCalendar() {
                       method: "POST",
                       body: JSON.stringify({
                         closerUserId: Number(data.get("closerUserId")),
-                        scheduledAt: new Date(
-                          String(data.get("scheduledAt")),
-                        ).toISOString(),
+                        scheduledAt,
                       }),
                     },
                   );
@@ -159,15 +174,12 @@ export function CallbackCalendar() {
               }}
             >
               <label className="block text-sm">
-                Booked time ({timezone})
+                Booked time ({FIELD_CALENDAR_TIMEZONE_LABEL})
                 <Input
                   name="scheduledAt"
                   type="datetime-local"
                   required
-                  defaultValue={format(
-                    new Date(row.scheduledAt),
-                    "yyyy-MM-dd'T'HH:mm",
-                  )}
+                  defaultValue={fieldDateTimeLocal(row.scheduledAt)}
                 />
               </label>
               <label className="block text-sm">

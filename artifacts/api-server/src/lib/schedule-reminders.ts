@@ -8,7 +8,8 @@ import {
 } from "@workspace/db";
 import { calendarKind, callbackOwner, reminderPlan } from "./callback-policy";
 import { suggestionBus } from "./suggestion-bus";
-import { importContactName, importTimezone } from "./calendar-queries";
+import { importContactName } from "./calendar-queries";
+import { formatFieldDateTime } from "./field-timezone";
 
 export function reminderLeadMinutes(): number {
   const value = Number(process.env.FIELD_REMINDER_LEAD_MINUTES ?? 30);
@@ -35,7 +36,6 @@ export async function runScheduleReminders(
         string | null
       >`coalesce(${v.contactName},${importContactName})`,
       notes: sql<string | null>`coalesce(${v.notes},${a.notes})`,
-      timezone: importTimezone,
     })
     .from(a)
     .leftJoin(v, eq(a.homeVisitId, v.id));
@@ -66,7 +66,6 @@ export async function runScheduleReminders(
       address: row.streetAddress,
       contactName: row.contactName,
       notes: row.notes,
-      timezone: "UTC",
     })),
   ];
   const plans = rows.flatMap((row) => {
@@ -142,12 +141,8 @@ export async function runScheduleReminders(
         body: [
           row.contactName,
           row.address,
-          row.scheduledAt.toLocaleString("en-US", {
-            timeZone: row.timezone ?? "UTC",
-            timeZoneName: "short",
-          }) +
-            " · " +
-            (row.timezone ?? "UTC"),
+          // The Field calendar is fixed to ET for every recipient.
+          formatFieldDateTime(row.scheduledAt),
           row.notes,
         ]
           .filter(Boolean)
