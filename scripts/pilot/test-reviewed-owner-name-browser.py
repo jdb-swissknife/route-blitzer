@@ -28,6 +28,7 @@ s=s[:start]+r'''
   await caseTap();await page.locator('[data-provisional-pin]').waitFor();await logger();
   const first=page.getByPlaceholder('First name',{exact:true}),last=page.getByPlaceholder('Last name',{exact:true});
   const review=page.getByRole('button',{name:'Review recorded name',exact:true});
+  check('Name filling section remains visible',await page.getByLabel('Name filling',{exact:true}).isVisible());
   check('Review shortcut is visible for the exact three-word Greyfield record',await review.isVisible());
   check('Property confirmation is required before review',await review.isDisabled());
   check('No automatic person split is offered',(await page.getByRole('button',{name:/I spoke with .* — use name/}).count())===0);
@@ -69,6 +70,7 @@ s=s[:start]+r'''
     nameMode=mode;index++;await caseTap();await page.locator('[data-provisional-pin]').waitFor();await logger();
     check(mode+': no review shortcut bypasses unsafe source',(await review.count())===0);
     check(mode+': independent resident entry is still possible',await first.isVisible()&&await last.isVisible());
+    check(mode+': name filling never silently disappears',await page.getByLabel('Name filling',{exact:true}).isVisible()&&await page.getByText(mode==='entity'?'The county lists a company, trust or other entity, not a resident. Ask for the resident and enter their first and last name manually.':'This county record has an incomplete or uncertain owner name that cannot safely fill a contact. Ask for the resident and enter their first and last name manually.',{exact:true}).isVisible());
     await close();await discard();
   }
   check('No browser exceptions',errors.length===0);

@@ -1,4 +1,12 @@
-import { pgTable, text, serial, timestamp, integer, index, bigint } from "drizzle-orm/pg-core";
+import {
+  pgTable,
+  text,
+  serial,
+  timestamp,
+  integer,
+  index,
+  bigint,
+} from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { homeVisitsTable } from "./home-visits";
@@ -17,11 +25,19 @@ export const appointmentsTable = pgTable(
   {
     id: serial("id").primaryKey(),
     /** Source booking/callback visit. SET NULL if the visit is deleted. */
-    homeVisitId: integer("home_visit_id").references(() => homeVisitsTable.id, { onDelete: "set null" }),
+    /** Null projects legacy rows using the visit outcome; no data backfill. */
+    calendarKind: text("calendar_kind"),
+    homeVisitId: integer("home_visit_id").references(() => homeVisitsTable.id, {
+      onDelete: "set null",
+    }),
     /** Denormalized home reference for calendar queries without joining visits. */
-    homeId: integer("home_id").references(() => homesTable.id, { onDelete: "set null" }),
+    homeId: integer("home_id").references(() => homesTable.id, {
+      onDelete: "set null",
+    }),
     /** Assigned closer. Nullable so unassigned bookings can live here too. */
-    closerUserId: integer("closer_user_id").references(() => usersTable.id, { onDelete: "set null" }),
+    closerUserId: integer("closer_user_id").references(() => usersTable.id, {
+      onDelete: "set null",
+    }),
     /** When the appointment starts (timezone-aware). */
     scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
     /** Default 90 min -- field reps driving to homes, not desk meetings. */
@@ -51,23 +67,32 @@ export const appointmentsTable = pgTable(
      * bigint to safely hold values up to ~$92 quadrillion; never null
      * downstream-safe. 0 when unset/unknown.
      */
-    dealValueCents: bigint("deal_value_cents", { mode: "number" }).notNull().default(0),
+    dealValueCents: bigint("deal_value_cents", { mode: "number" })
+      .notNull()
+      .default(0),
     /** Who created this appointment (knocker or manager). */
     createdByUserId: integer("created_by_user_id")
       .notNull()
       .references(() => usersTable.id, { onDelete: "set null" }),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (t) => [
     index("appointments_closer_user_id_idx").on(t.closerUserId),
     index("appointments_scheduled_at_idx").on(t.scheduledAt),
     index("appointments_status_idx").on(t.status),
+    index("appointments_calendar_kind_idx").on(t.calendarKind),
     index("appointments_home_visit_id_idx").on(t.homeVisitId),
   ],
 );
 
-export const insertAppointmentSchema = createInsertSchema(appointmentsTable).omit({
+export const insertAppointmentSchema = createInsertSchema(
+  appointmentsTable,
+).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
@@ -97,11 +122,17 @@ export const repAvailabilityTable = pgTable(
     // Rep can only have one row per (day, window) -- PUT replaces the set.
     // Drizzle unique() generates a constraint directly without a name.
     // Using uniqueIndex for an explicit, named constraint.
-    index("rep_availability_user_day_window_idx").on(t.userId, t.dayOfWeek, t.window),
+    index("rep_availability_user_day_window_idx").on(
+      t.userId,
+      t.dayOfWeek,
+      t.window,
+    ),
   ],
 );
 
-export const insertRepAvailabilitySchema = createInsertSchema(repAvailabilityTable).omit({
+export const insertRepAvailabilitySchema = createInsertSchema(
+  repAvailabilityTable,
+).omit({
   id: true,
 });
 export type InsertRepAvailability = z.infer<typeof insertRepAvailabilitySchema>;
@@ -128,8 +159,12 @@ export const repUnavailabilityTable = pgTable(
   ],
 );
 
-export const insertRepUnavailabilitySchema = createInsertSchema(repUnavailabilityTable).omit({
+export const insertRepUnavailabilitySchema = createInsertSchema(
+  repUnavailabilityTable,
+).omit({
   id: true,
 });
-export type InsertRepUnavailability = z.infer<typeof insertRepUnavailabilitySchema>;
+export type InsertRepUnavailability = z.infer<
+  typeof insertRepUnavailabilitySchema
+>;
 export type RepUnavailability = typeof repUnavailabilityTable.$inferSelect;

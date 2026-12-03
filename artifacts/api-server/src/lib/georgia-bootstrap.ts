@@ -39,7 +39,7 @@ export async function bootstrapGeorgiaOwner(approvalSha256: string) {
       await tx.update(workspacesTable).set({ verticalLabel: provenance }).where(eq(workspacesTable.id, team.workspaceId));
       const [membership] = await tx.select().from(teamMembershipsTable).where(eq(teamMembershipsTable.userId, owner.id));
       await tx.update(teamMemberStatusEventsTable).set({ reason: provenance }).where(eq(teamMemberStatusEventsTable.teamMembershipId, membership.id));
-      await tx.insert(productsTable).values([{ code: "solar", name: "Solar" }, { code: "hvac", name: "HVAC" }].map(product => ({ ...product, category: "home_services", status: "active", metadata: { source: "owner-approved editable offering; not inferred qualification" } })));
+      await tx.insert(productsTable).values([{ code: "solar", name: "Solar" }, { code: "hvac", name: "HVAC" }, { code: "roof", name: "Roof" }, { code: "water_filtration", name: "Water Filtration" }].map(product => ({ ...product, category: "home_services", status: "active", metadata: { source: "owner-approved editable offering; not inferred qualification" } })));
       await tx.insert(invitesTable).values({ firstName: "John", lastName: "Bird", email: null, role: "manager", teamId: team.teamId, createdBy: null, token: generateToken(), shortCode: generateShortCode(), expiresAt: new Date(Date.now() + 7 * 86400000) });
     }
     // Provenance is stored atomically with all initial writes, not just a local receipt.
@@ -51,7 +51,8 @@ export async function bootstrapGeorgiaOwner(approvalSha256: string) {
     const workspace = allWorkspaces[0], team = allTeams[0];
     const owner = allUsers.find(u => u.username === "John Bird");
     if (allWorkspaces.length !== 1 || workspace.slug !== GEORGIA_WORKSPACE || workspace.name !== "HRN Georgia Pilot" || workspace.stateCode !== "GA" || workspace.timezone !== "America/New_York" || workspace.verticalLabel !== provenance || allTeams.length !== 1 || team.workspaceId !== workspace.id || team.slug !== GEORGIA_TEAM || team.name !== "Georgia Field Pilot" || team.status !== "active" || !owner || team.leaderUserId !== owner.id) throw new Error("Bootstrap provenance/team conflict; no changes made");
-    if (!catalog.some(p => p.code === "solar" && p.name === "Solar" && p.status === "active") || catalog.some(p => !["solar", "hvac"].includes(p.code) || p.name !== (p.code === "solar" ? "Solar" : "HVAC") || p.status !== "active")) throw new Error("Solar/HVAC catalog conflict; no changes made");
+    const names: Record<string, string> = { solar: "Solar", hvac: "HVAC", roof: "Roof", water_filtration: "Water Filtration" };
+    if (!catalog.some(p => p.code === "solar" && p.name === "Solar" && p.status === "active") || catalog.some(p => !names[p.code] || p.name !== names[p.code] || p.status !== "active")) throw new Error("Georgia product catalog conflict; no changes made");
     for (const user of allUsers) {
       const expected = GEORGIA_ROSTER.find(r => `${r.firstName} ${r.lastName}` === user.username);
       const memberships = allMemberships.filter(m => m.userId === user.id);

@@ -18,12 +18,16 @@ import suggestionsRouter from "./suggestions";
 import neighborhoodAssignmentsRouter from "./neighborhood-assignments";
 import availabilityRouter from "./availability";
 import appointmentsRouter from "./appointments";
+import callbacksRouter from "./callbacks";
 import jobStagesRouter from "./job-stages";
 import teamsRouter from "./teams";
 import blitzCampaignsRouter from "./blitz-campaigns";
 import mindVaultIntegrationRouter from "./mindvault-integration";
 import knowledgeCapturesRouter from "./knowledge-captures";
-import { requireActiveOperationalMembership, requireAuth } from "../middlewares/local-auth";
+import {
+  requireActiveOperationalMembership,
+  requireAuth,
+} from "../middlewares/local-auth";
 
 const router: IRouter = Router();
 
@@ -59,6 +63,7 @@ router.use(geocodeRouter);
 router.use(managerRouter);
 router.use(availabilityRouter);
 router.use(appointmentsRouter);
+router.use(callbacksRouter);
 router.use(jobStagesRouter);
 router.use(teamsRouter);
 router.use(blitzCampaignsRouter);

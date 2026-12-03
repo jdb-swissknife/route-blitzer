@@ -10,7 +10,12 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -39,15 +44,14 @@ import {
   XCircle,
   RotateCw,
 } from "lucide-react";
+import { addDays, format, startOfWeek, isSameDay } from "date-fns";
 import {
-  addDays,
-  format,
-  startOfWeek,
-  isSameDay,
-  parseISO,
-  isToday,
-} from "date-fns";
-import { api, type Appointment, type AppointmentAttribution, type HandoffBrief, type TeamUser } from "@/lib/api";
+  api,
+  type Appointment,
+  type AppointmentAttribution,
+  type HandoffBrief,
+  type TeamUser,
+} from "@/lib/api";
 import { Link, useLocation } from "wouter";
 import { useSession } from "@/lib/use-session";
 import {
@@ -62,7 +66,23 @@ import {
   useRemoveUnavailability,
 } from "@/hooks/use-calendar";
 import { useToast } from "@/hooks/use-toast";
-import { AppointmentAlerts } from '@/components/appointment-alerts';
+import { AppointmentAlerts } from "@/components/appointment-alerts";
+import { CallbackCalendar } from "@/components/callback-calendar";
+import {
+  calendarDateLabel,
+  calendarDateTimeLabel,
+  calendarHour,
+  calendarTimeLabel,
+  dateFromKey,
+  fieldDateTimeLocalToIso,
+  fieldDayAppointments,
+  fieldDayCounts,
+  fieldDayStartIso,
+  fieldInputToIso,
+  fieldTodayKey,
+  FIELD_CALENDAR_TIMEZONE_LABEL,
+  FIELD_CALENDAR_TIMEZONE_NOTICE,
+} from "@/lib/calendar-display";
 
 // Hours shown in the day timeline: 8 AM to 8 PM
 const START_HOUR = 8;
@@ -111,18 +131,78 @@ interface RepColor {
 }
 
 const REP_PALETTE: RepColor[] = [
-  { bg: "bg-sky-500 text-white",       border: "border-l-sky-400",       dot: "bg-sky-400",       name: "Sky" },
-  { bg: "bg-violet-500 text-white",    border: "border-l-violet-400",    dot: "bg-violet-400",    name: "Violet" },
-  { bg: "bg-amber-500 text-white",     border: "border-l-amber-400",     dot: "bg-amber-400",     name: "Amber" },
-  { bg: "bg-rose-500 text-white",      border: "border-l-rose-400",      dot: "bg-rose-400",      name: "Rose" },
-  { bg: "bg-cyan-500 text-white",      border: "border-l-cyan-400",      dot: "bg-cyan-400",      name: "Cyan" },
-  { bg: "bg-indigo-500 text-white",    border: "border-l-indigo-400",    dot: "bg-indigo-400",    name: "Indigo" },
-  { bg: "bg-pink-500 text-white",      border: "border-l-pink-400",      dot: "bg-pink-400",      name: "Pink" },
-  { bg: "bg-teal-500 text-white",      border: "border-l-teal-400",      dot: "bg-teal-400",      name: "Teal" },
-  { bg: "bg-orange-500 text-white",    border: "border-l-orange-400",    dot: "bg-orange-400",    name: "Orange" },
-  { bg: "bg-fuchsia-500 text-white",   border: "border-l-fuchsia-400",   dot: "bg-fuchsia-400",   name: "Fuchsia" },
-  { bg: "bg-lime-600 text-white",      border: "border-l-lime-400",      dot: "bg-lime-400",      name: "Lime" },
-  { bg: "bg-purple-500 text-white",    border: "border-l-purple-400",    dot: "bg-purple-400",    name: "Purple" },
+  {
+    bg: "bg-sky-500 text-white",
+    border: "border-l-sky-400",
+    dot: "bg-sky-400",
+    name: "Sky",
+  },
+  {
+    bg: "bg-violet-500 text-white",
+    border: "border-l-violet-400",
+    dot: "bg-violet-400",
+    name: "Violet",
+  },
+  {
+    bg: "bg-amber-500 text-white",
+    border: "border-l-amber-400",
+    dot: "bg-amber-400",
+    name: "Amber",
+  },
+  {
+    bg: "bg-rose-500 text-white",
+    border: "border-l-rose-400",
+    dot: "bg-rose-400",
+    name: "Rose",
+  },
+  {
+    bg: "bg-cyan-500 text-white",
+    border: "border-l-cyan-400",
+    dot: "bg-cyan-400",
+    name: "Cyan",
+  },
+  {
+    bg: "bg-indigo-500 text-white",
+    border: "border-l-indigo-400",
+    dot: "bg-indigo-400",
+    name: "Indigo",
+  },
+  {
+    bg: "bg-pink-500 text-white",
+    border: "border-l-pink-400",
+    dot: "bg-pink-400",
+    name: "Pink",
+  },
+  {
+    bg: "bg-teal-500 text-white",
+    border: "border-l-teal-400",
+    dot: "bg-teal-400",
+    name: "Teal",
+  },
+  {
+    bg: "bg-orange-500 text-white",
+    border: "border-l-orange-400",
+    dot: "bg-orange-400",
+    name: "Orange",
+  },
+  {
+    bg: "bg-fuchsia-500 text-white",
+    border: "border-l-fuchsia-400",
+    dot: "bg-fuchsia-400",
+    name: "Fuchsia",
+  },
+  {
+    bg: "bg-lime-600 text-white",
+    border: "border-l-lime-400",
+    dot: "bg-lime-400",
+    name: "Lime",
+  },
+  {
+    bg: "bg-purple-500 text-white",
+    border: "border-l-purple-400",
+    dot: "bg-purple-400",
+    name: "Purple",
+  },
 ];
 
 /** Managers always use emerald (green) to stay visually distinct. */
@@ -203,25 +283,42 @@ function UnassignedAppointmentsPanel({
               Unassigned appointments ({appointments.length})
             </h2>
             <p className="mt-0.5 text-xs text-amber-800 dark:text-amber-400">
-              Assign a closer here, or open the appointment for the full handoff and closing workflow.
+              Assign a closer here, or open the appointment for the full handoff
+              and closing workflow.
             </p>
           </div>
         </div>
         {teamUsers.length === 0 ? (
-          <p className="text-xs text-amber-800 dark:text-amber-400">No active team members are available to assign.</p>
+          <p className="text-xs text-amber-800 dark:text-amber-400">
+            No active team members are available to assign.
+          </p>
         ) : (
           <div className="space-y-2">
             {appointments.map((appointment) => (
-              <div key={appointment.id} className="grid gap-2 rounded-lg border border-amber-200 bg-white p-2.5 dark:border-amber-900 dark:bg-slate-900/40 sm:grid-cols-[1fr_auto_auto] sm:items-center">
-                <button type="button" onClick={() => onOpen(appointment)} className="min-w-0 text-left">
+              <div
+                key={appointment.id}
+                className="grid gap-2 rounded-lg border border-amber-200 bg-white p-2.5 dark:border-amber-900 dark:bg-slate-900/40 sm:grid-cols-[1fr_auto_auto] sm:items-center"
+              >
+                <button
+                  type="button"
+                  onClick={() => onOpen(appointment)}
+                  className="min-w-0 text-left"
+                >
                   <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
-                    {format(parseISO(appointment.scheduledAt), "EEE, MMM d · h:mm a")}
+                    {calendarDateTimeLabel(appointment.scheduledAt)}
                   </p>
-                  <p className="truncate text-xs text-slate-500">{appointment.locationAddress ?? "Address unavailable"}</p>
+                  <p className="truncate text-xs text-slate-500">
+                    {appointment.locationAddress ?? "Address unavailable"}
+                  </p>
                 </button>
                 <Select
                   value={drafts[appointment.id] ?? ""}
-                  onValueChange={(value) => setDrafts((current) => ({ ...current, [appointment.id]: value }))}
+                  onValueChange={(value) =>
+                    setDrafts((current) => ({
+                      ...current,
+                      [appointment.id]: value,
+                    }))
+                  }
                 >
                   <SelectTrigger className="h-9 min-w-44 text-xs">
                     <SelectValue placeholder="Choose closer" />
@@ -229,7 +326,8 @@ function UnassignedAppointmentsPanel({
                   <SelectContent>
                     {teamUsers.map((user) => (
                       <SelectItem key={user.id} value={String(user.id)}>
-                        {user.firstName} {user.lastName} {user.role === "manager" ? "(Manager)" : ""}
+                        {user.firstName} {user.lastName}{" "}
+                        {user.role === "manager" ? "(Manager)" : ""}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -238,7 +336,9 @@ function UnassignedAppointmentsPanel({
                   type="button"
                   size="sm"
                   onClick={() => void handleAssign(appointment)}
-                  disabled={savingId === appointment.id || !drafts[appointment.id]}
+                  disabled={
+                    savingId === appointment.id || !drafts[appointment.id]
+                  }
                 >
                   {savingId === appointment.id ? "Assigning..." : "Assign"}
                 </Button>
@@ -252,7 +352,9 @@ function UnassignedAppointmentsPanel({
 }
 
 // Which availability window does an hour fall into?
-function windowForHour(hour: number): "morning" | "afternoon" | "evening" | null {
+function windowForHour(
+  hour: number,
+): "morning" | "afternoon" | "evening" | null {
   if (hour >= 8 && hour < 12) return "morning";
   if (hour >= 12 && hour < 17) return "afternoon";
   if (hour >= 17 && hour < 20) return "evening";
@@ -282,22 +384,64 @@ const STATUS_LABELS: Record<string, string> = {
 // --- Main Page ---
 
 export default function CalendarPage() {
+  const [view, setView] = useState<"appointments" | "callbacks">(
+    "appointments",
+  );
+  return (
+    <div className="space-y-3">
+      <nav aria-label="Calendar type" className="flex gap-2">
+        <Button
+          variant={view === "appointments" ? "default" : "outline"}
+          onClick={() => setView("appointments")}
+        >
+          Appointments
+        </Button>
+        <Button
+          variant={view === "callbacks" ? "default" : "outline"}
+          onClick={() => setView("callbacks")}
+        >
+          My callbacks
+        </Button>
+      </nav>
+      {view === "callbacks" ? (
+        <CallbackCalendar />
+      ) : (
+        <AppointmentCalendarPage />
+      )}
+    </div>
+  );
+}
+
+function AppointmentCalendarPage() {
   const { session } = useSession();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [location] = useLocation();
-  const activeCampaignQuery = useQuery({ queryKey: ["active-campaign"], queryFn: api.getActiveCampaign, enabled: session !== null });
-  const queryCampaignId = new URLSearchParams(location.split("?")[1] ?? "").get("campaignId");
-  const campaignId = queryCampaignId && /^\d+$/.test(queryCampaignId)
-    ? Number(queryCampaignId)
-    : activeCampaignQuery.data?.campaign?.id ?? undefined;
-  const campaignContextReady = Boolean((queryCampaignId && /^\d+$/.test(queryCampaignId)) || activeCampaignQuery.isSuccess);
+  const activeCampaignQuery = useQuery({
+    queryKey: ["active-campaign"],
+    queryFn: api.getActiveCampaign,
+    enabled: session !== null,
+  });
+  const queryCampaignId = new URLSearchParams(location.split("?")[1] ?? "").get(
+    "campaignId",
+  );
+  const campaignId =
+    queryCampaignId && /^\d+$/.test(queryCampaignId)
+      ? Number(queryCampaignId)
+      : (activeCampaignQuery.data?.campaign?.id ?? undefined);
+  const campaignContextReady = Boolean(
+    (queryCampaignId && /^\d+$/.test(queryCampaignId)) ||
+    activeCampaignQuery.isSuccess,
+  );
 
-  // Selected day (the day whose hourly timeline is shown)
-  const [selectedDay, setSelectedDay] = useState(() => new Date());
+  // Selected day (the day whose hourly timeline is shown). Day values are ET
+  // calendar-day carriers (see dateFromKey); the Field calendar is fixed to ET.
+  const [selectedDay, setSelectedDay] = useState(() =>
+    dateFromKey(fieldTodayKey()),
+  );
   // Week navigation moves the week strip
   const [weekStart, setWeekStart] = useState(() =>
-    startOfWeek(new Date(), { weekStartsOn: 0 }),
+    startOfWeek(dateFromKey(fieldTodayKey()), { weekStartsOn: 0 }),
   );
 
   // Scope: "mine" = only my appointments, "team" = all appointments.
@@ -314,9 +458,13 @@ export default function CalendarPage() {
   }, [session, scopeInitialized]);
 
   const weekEnd = addDays(weekStart, 7);
-  const { appointments, isLoading, refetch: refetchAppts } = useAppointments({
-    from: weekStart.toISOString(),
-    to: weekEnd.toISOString(),
+  const {
+    appointments,
+    isLoading,
+    refetch: refetchAppts,
+  } = useAppointments({
+    from: fieldDayStartIso(format(weekStart, "yyyy-MM-dd")),
+    to: fieldDayStartIso(format(weekEnd, "yyyy-MM-dd")),
     scope,
     campaignId,
     enabled: campaignContextReady,
@@ -345,12 +493,21 @@ export default function CalendarPage() {
       .getTeamData()
       .then((d) => {
         setTeamUsers(d.users.filter((u) => !u.deactivatedAt));
-        setManagerIdSet(new Set(d.users.filter((u) => u.role === "manager").map((u) => u.id)));
+        setManagerIdSet(
+          new Set(d.users.filter((u) => u.role === "manager").map((u) => u.id)),
+        );
       })
       .catch(() =>
-        api.getTeamRoles().then(({ users }) => {
-          setManagerIdSet(new Set(users.filter((u) => u.role === "manager").map((u) => u.id)));
-        }).catch(() => {}),
+        api
+          .getTeamRoles()
+          .then(({ users }) => {
+            setManagerIdSet(
+              new Set(
+                users.filter((u) => u.role === "manager").map((u) => u.id),
+              ),
+            );
+          })
+          .catch(() => {}),
       );
   }, []);
 
@@ -378,15 +535,29 @@ export default function CalendarPage() {
     void refetchAppts();
     setSelectedAppt(null);
   });
-  const assignUnassigned = useCallback(async (appointmentId: number, closerUserId: number) => {
-    const result = await updateAppt(appointmentId, { closerUserId });
-    void refetchAssignmentQueue();
-    // S68: drop the persistent nav flag the moment a closer is assigned.
-    void queryClient.invalidateQueries({ queryKey: ["unassigned-appointments-count"] });
-    if (result) toast({ title: "Closer assigned", description: "The appointment is now on the closer's calendar." });
-    else toast({ title: "Assignment failed", description: "The appointment could not be assigned.", variant: "destructive" });
-    return result !== null;
-  }, [queryClient, refetchAssignmentQueue, toast, updateAppt]);
+  const assignUnassigned = useCallback(
+    async (appointmentId: number, closerUserId: number) => {
+      const result = await updateAppt(appointmentId, { closerUserId });
+      void refetchAssignmentQueue();
+      // S68: drop the persistent nav flag the moment a closer is assigned.
+      void queryClient.invalidateQueries({
+        queryKey: ["unassigned-appointments-count"],
+      });
+      if (result)
+        toast({
+          title: "Closer assigned",
+          description: "The appointment is now on the closer's calendar.",
+        });
+      else
+        toast({
+          title: "Assignment failed",
+          description: "The appointment could not be assigned.",
+          variant: "destructive",
+        });
+      return result !== null;
+    },
+    [queryClient, refetchAssignmentQueue, toast, updateAppt],
+  );
   const cancelAppt = useCancelAppointment(() => {
     void refetchAppts();
     setSelectedAppt(null);
@@ -409,35 +580,37 @@ export default function CalendarPage() {
   );
 
   // Active (non-cancelled) appointments for the selected day
-  const dayAppts = useMemo(() => {
-    return appointments
-      .filter((a) => a.status !== "cancelled" && isSameDay(parseISO(a.scheduledAt), selectedDay))
-      .sort((a, b) => parseISO(a.scheduledAt).getTime() - parseISO(b.scheduledAt).getTime());
-  }, [appointments, selectedDay]);
+  const dayAppts = useMemo(
+    () =>
+      fieldDayAppointments(appointments, format(selectedDay, "yyyy-MM-dd")),
+    [appointments, selectedDay],
+  );
   // Keep the normal working-day view, but never hide an authorized appointment
   // merely because its saved local time falls outside those default hours.
-  const scheduledHours = dayAppts.map((appointment) => parseISO(appointment.scheduledAt).getHours());
+  const scheduledHours = dayAppts.map((appointment) =>
+    calendarHour(appointment.scheduledAt),
+  );
   const timelineStartHour = Math.min(START_HOUR, ...scheduledHours);
-  const timelineEndHour = Math.max(END_HOUR, ...scheduledHours.map((hour) => hour + 1));
+  const timelineEndHour = Math.max(
+    END_HOUR,
+    ...scheduledHours.map((hour) => hour + 1),
+  );
 
   // Count per day for the week strip badges
-  const countByDay = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const a of appointments) {
-      if (a.status === "cancelled") continue;
-      const key = format(parseISO(a.scheduledAt), "yyyy-MM-dd");
-      map.set(key, (map.get(key) ?? 0) + 1);
-    }
-    return map;
-  }, [appointments]);
+  const countByDay = useMemo(() => fieldDayCounts(appointments), [appointments]);
 
   const unassignedCount = useMemo(
     () =>
-      appointments.filter((a) => !a.closerUserId && a.status === "scheduled").length,
+      appointments.filter((a) => !a.closerUserId && a.status === "scheduled")
+        .length,
     [appointments],
   );
   const unassignedAppointments = useMemo(
-    () => assignmentQueue.filter((appointment) => !appointment.closerUserId && appointment.status === "scheduled"),
+    () =>
+      assignmentQueue.filter(
+        (appointment) =>
+          !appointment.closerUserId && appointment.status === "scheduled",
+      ),
     [assignmentQueue],
   );
 
@@ -451,9 +624,7 @@ export default function CalendarPage() {
     // For team members we'd need a batch endpoint -- for now show current user.
     for (const s of mySlots) {
       if (s.dayOfWeek !== dow) continue;
-      const name = session
-        ? `${session.repName?.split(" ")[0] ?? ""}`
-        : "You";
+      const name = session ? `${session.repName?.split(" ")[0] ?? ""}` : "You";
       if (s.window === "morning") morning.push(name);
       if (s.window === "afternoon") afternoon.push(name);
       if (s.window === "evening") evening.push(name);
@@ -470,7 +641,10 @@ export default function CalendarPage() {
             Calendar
           </h1>
           {unassignedCount > 0 && (
-            <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-800">
+            <Badge
+              variant="outline"
+              className="border-amber-300 bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-800"
+            >
               {unassignedCount} unassigned
             </Badge>
           )}
@@ -510,7 +684,11 @@ export default function CalendarPage() {
         </button>
       </div>
 
-      <AppointmentAlerts appointments={assignmentQueue} onOpen={setSelectedAppt} isError={alertsError} />
+      <AppointmentAlerts
+        appointments={assignmentQueue}
+        onOpen={setSelectedAppt}
+        isError={alertsError}
+      />
       {isManager && (
         <UnassignedAppointmentsPanel
           appointments={unassignedAppointments}
@@ -534,7 +712,7 @@ export default function CalendarPage() {
         <div className="grid flex-1 grid-cols-7 gap-1">
           {weekDays.map((day) => {
             const isSelected = isSameDay(day, selectedDay);
-            const today = isToday(day);
+            const today = format(day, "yyyy-MM-dd") === fieldTodayKey();
             const count = countByDay.get(format(day, "yyyy-MM-dd")) ?? 0;
             return (
               <button
@@ -582,7 +760,7 @@ export default function CalendarPage() {
       <div className="flex items-center justify-between">
         <button
           onClick={() => {
-            const today = new Date();
+            const today = dateFromKey(fieldTodayKey());
             setWeekStart(startOfWeek(today, { weekStartsOn: 0 }));
             setSelectedDay(today);
           }}
@@ -596,72 +774,128 @@ export default function CalendarPage() {
       </div>
 
       {/* Day timeline */}
+      <p className="text-xs text-muted-foreground">
+        {FIELD_CALENDAR_TIMEZONE_NOTICE}. Dates, hours and booking times all use
+        Eastern Time, wherever you are.
+      </p>
       <Card>
         <div className="relative">
-          {Array.from({ length: timelineEndHour - timelineStartHour }, (_, i) => {
-            const hour = timelineStartHour + i;
-            const window = windowForHour(hour);
-            const apptsAtHour = dayAppts.filter((a) => {
-              const h = parseISO(a.scheduledAt).getHours();
-              return h === hour;
-            });
-            const isAvailable =
-              window && availableRepsByWindow[window].length > 0;
+          {Array.from(
+            { length: timelineEndHour - timelineStartHour },
+            (_, i) => {
+              const hour = timelineStartHour + i;
+              const window = windowForHour(hour);
+              const apptsAtHour = dayAppts.filter((a) => {
+                const h = calendarHour(a.scheduledAt);
+                return h === hour;
+              });
+              const isAvailable =
+                window && availableRepsByWindow[window].length > 0;
 
-            return (
-              <div
-                key={hour}
-                className="flex border-b last:border-b-0 dark:border-slate-800"
-                style={{ minHeight: `${HOUR_HEIGHT}px` }}
-              >
-                {/* Hour label */}
-                <div className="w-14 shrink-0 border-r py-1 pr-2 text-right sm:w-16 dark:border-slate-800">
-                  <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                    {hour === 0 ? "12 AM" : hour === 12 ? "12 PM" : hour > 12 ? `${hour - 12} PM` : `${hour} AM`}
-                  </div>
-                  {window && (
-                    <div
-                      className={`mt-0.5 text-[9px] font-medium uppercase ${
-                        window === "morning"
-                          ? "text-amber-500"
+              return (
+                <div
+                  key={hour}
+                  className="flex border-b last:border-b-0 dark:border-slate-800"
+                  style={{ minHeight: `${HOUR_HEIGHT}px` }}
+                >
+                  {/* Hour label */}
+                  <div className="w-14 shrink-0 border-r py-1 pr-2 text-right sm:w-16 dark:border-slate-800">
+                    <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                      {hour === 0
+                        ? "12 AM"
+                        : hour === 12
+                          ? "12 PM"
+                          : hour > 12
+                            ? `${hour - 12} PM`
+                            : `${hour} AM`}
+                    </div>
+                    {window && (
+                      <div
+                        className={`mt-0.5 text-[9px] font-medium uppercase ${
+                          window === "morning"
+                            ? "text-amber-500"
+                            : window === "afternoon"
+                              ? "text-sky-500"
+                              : "text-indigo-500"
+                        }`}
+                      >
+                        {window === "morning"
+                          ? "AM"
                           : window === "afternoon"
-                            ? "text-sky-500"
-                            : "text-indigo-500"
-                      }`}
-                    >
-                      {window === "morning" ? "AM" : window === "afternoon" ? "PM" : "EVE"}
-                    </div>
-                  )}
-                </div>
+                            ? "PM"
+                            : "EVE"}
+                      </div>
+                    )}
+                  </div>
 
-                {/* Slot content */}
-                <div className="min-w-0 flex-1 py-1 pl-2">
-                  {apptsAtHour.length > 0 ? (
-                    <div className="space-y-1">
-                      {apptsAtHour.map((a) => (
-                        <AppointmentSlot
-                          key={a.id}
-                          appt={a}
-                          managerIds={managerIds}
-                          onClick={() => setSelectedAppt(a)}
-                        />
-                      ))}
-                    </div>
-                  ) : (
-                    <button
-                      onClick={() => {
-                        setCreateHour(hour);
-                        setShowCreate(true);
-                      }}
-                      className="flex h-full min-h-[32px] w-full items-center justify-center rounded text-xs text-slate-300 transition-colors hover:bg-emerald-50 hover:text-emerald-500 dark:text-slate-700 dark:hover:bg-emerald-950/20"
-                    >
-                      <Plus className="h-3 w-3 opacity-0 group-hover:opacity-100" />
-                    </button>
-                  )}
+                  {/* Slot content */}
+                  <div className="min-w-0 flex-1 py-1 pl-2">
+                    {apptsAtHour.length > 0 ? (
+                      <div className="space-y-1">
+                        {scope === "team" ? (
+                          <div
+                            className="flex gap-2 overflow-x-auto"
+                            aria-label="Closer lanes"
+                          >
+                            {[
+                              ...new Set(dayAppts.map((a) => a.closerUserId)),
+                            ].map((closerId) => (
+                              <section
+                                key={closerId ?? "unassigned"}
+                                className="min-w-48 flex-1 space-y-1"
+                                aria-label={closerDisplay(
+                                  dayAppts.find(
+                                    (a) => a.closerUserId === closerId,
+                                  )!,
+                                )}
+                              >
+                                <h3 className="text-xs font-semibold">
+                                  {closerDisplay(
+                                    dayAppts.find(
+                                      (a) => a.closerUserId === closerId,
+                                    )!,
+                                  )}
+                                </h3>
+                                {apptsAtHour
+                                  .filter((a) => a.closerUserId === closerId)
+                                  .map((a) => (
+                                    <AppointmentSlot
+                                      key={a.id}
+                                      appt={a}
+                                      managerIds={managerIds}
+                                      onClick={() => setSelectedAppt(a)}
+                                    />
+                                  ))}
+                              </section>
+                            ))}
+                          </div>
+                        ) : (
+                          apptsAtHour.map((a) => (
+                            <AppointmentSlot
+                              key={a.id}
+                              appt={a}
+                              managerIds={managerIds}
+                              onClick={() => setSelectedAppt(a)}
+                            />
+                          ))
+                        )}
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => {
+                          setCreateHour(hour);
+                          setShowCreate(true);
+                        }}
+                        className="flex h-full min-h-[32px] w-full items-center justify-center rounded text-xs text-slate-300 transition-colors hover:bg-emerald-50 hover:text-emerald-500 dark:text-slate-700 dark:hover:bg-emerald-950/20"
+                      >
+                        <Plus className="h-3 w-3 opacity-0 group-hover:opacity-100" />
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            },
+          )}
         </div>
       </Card>
 
@@ -674,7 +908,12 @@ export default function CalendarPage() {
           <div className="flex flex-wrap gap-2 text-xs">
             {(["morning", "afternoon", "evening"] as const).map((w) => {
               const reps = availableRepsByWindow[w];
-              const label = w === "morning" ? "AM (8-12)" : w === "afternoon" ? "PM (12-5)" : "EVE (5-8)";
+              const label =
+                w === "morning"
+                  ? "AM (8-12)"
+                  : w === "afternoon"
+                    ? "PM (12-5)"
+                    : "EVE (5-8)";
               return (
                 <div
                   key={w}
@@ -684,9 +923,13 @@ export default function CalendarPage() {
                       : "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800"
                   }`}
                 >
-                  <span className="font-medium text-slate-600 dark:text-slate-300">{label}:</span>{" "}
+                  <span className="font-medium text-slate-600 dark:text-slate-300">
+                    {label}:
+                  </span>{" "}
                   {reps.length > 0 ? (
-                    <span className="text-emerald-600 dark:text-emerald-400">{reps.join(", ")}</span>
+                    <span className="text-emerald-600 dark:text-emerald-400">
+                      {reps.join(", ")}
+                    </span>
                   ) : (
                     <span className="text-slate-400">No one</span>
                   )}
@@ -695,7 +938,8 @@ export default function CalendarPage() {
             })}
           </div>
           <p className="mt-2 text-[10px] text-muted-foreground">
-            Set your availability to appear here. Team availability view coming soon.
+            Set your availability to appear here. Team availability view coming
+            soon.
           </p>
         </CardContent>
       </Card>
@@ -751,20 +995,30 @@ function AppointmentSlot({
   managerIds: Set<number>;
   onClick: () => void;
 }) {
-  const time = format(parseISO(appt.scheduledAt), "h:mm a");
+  const time = calendarTimeLabel(appt.scheduledAt);
   const color = repColorFor(appt.closerUserId, managerIds);
   const isUnassigned = !appt.closerUserId;
-  const late = appt.attention?.state === 'overdue' || appt.attention?.state === 'late';
+  const late =
+    appt.attention?.state === "overdue" || appt.attention?.state === "late";
 
   return (
     <button
       onClick={onClick}
       className={`flex w-full items-center gap-2 rounded-md border-l-4 ${color.bg} ${color.border} px-2 py-1.5 text-left text-xs transition-opacity hover:opacity-90 ${
-        late ? "ring-2 ring-rose-600 ring-offset-1" : isUnassigned ? "ring-2 ring-amber-400 ring-offset-1" : ""
+        late
+          ? "ring-2 ring-rose-600 ring-offset-1"
+          : isUnassigned
+            ? "ring-2 ring-amber-400 ring-offset-1"
+            : ""
       }`}
     >
       <div className="shrink-0 font-semibold">{time}</div>
-      {late && <span className="rounded bg-rose-700 px-1 py-0.5 text-[10px] font-bold text-white">{appt.attention?.state === 'overdue' ? 'Overdue' : 'Late'}</span>}
+      {appt.selfGen && <span className="text-[10px] font-semibold">Self-gen · 100% · no split</span>}
+      {late && (
+        <span className="rounded bg-rose-700 px-1 py-0.5 text-[10px] font-bold text-white">
+          {appt.attention?.state === "overdue" ? "Overdue" : "Late"}
+        </span>
+      )}
       <div className="min-w-0 flex-1">
         <div className="truncate font-medium">
           {closerDisplay(appt)} → {homeownerLast(appt.contactName)}
@@ -809,7 +1063,9 @@ function AppointmentDetail({
   const [saving, setSaving] = useState(false);
   const [handoff, setHandoff] = useState<HandoffBrief | null>(null);
   const [handoffLoading, setHandoffLoading] = useState(false);
-  const [attribution, setAttribution] = useState<AppointmentAttribution | null>(null);
+  const [attribution, setAttribution] = useState<AppointmentAttribution | null>(
+    null,
+  );
   const [attributionLoading, setAttributionLoading] = useState(false);
 
   // managerIds is passed from parent (resolved via /auth/team-roles fallback)
@@ -819,7 +1075,12 @@ function AppointmentDetail({
   // When a closer clicks an outcome button, we set pendingOutcome and reveal
   // the appropriate form (notes for closed_won/lost/no_show, date+time+notes
   // for rescheduled). Confirm sends the PATCH.
-  type PendingOutcome = "closed_won" | "lost" | "rescheduled" | "no_show" | null;
+  type PendingOutcome =
+    | "closed_won"
+    | "lost"
+    | "rescheduled"
+    | "no_show"
+    | null;
   const [pendingOutcome, setPendingOutcome] = useState<PendingOutcome>(null);
   const [outcomeNotes, setOutcomeNotes] = useState("");
   const [rescheduleDate, setRescheduleDate] = useState("");
@@ -836,9 +1097,11 @@ function AppointmentDetail({
       setOutcomeNotes(appt.outcomeNotes ?? "");
       setOutcomeResult(null);
       // Default deal value = existing (in dollars) or empty.
-      setDealValue(appt.dealValueCents ? (appt.dealValueCents / 100).toString() : "");
+      setDealValue(
+        appt.dealValueCents ? (appt.dealValueCents / 100).toString() : "",
+      );
       // Default reschedule date = 3 days from now, 10:00 AM
-      const def = addDays(new Date(), 3);
+      const def = addDays(dateFromKey(fieldTodayKey()), 3);
       setRescheduleDate(format(def, "yyyy-MM-dd"));
       setRescheduleTime("10:00");
     }
@@ -931,7 +1194,15 @@ function AppointmentDetail({
       outcomeNotes: outcomeNotes.trim() || null,
     };
     if (pendingOutcome === "rescheduled" && rescheduleDate) {
-      updates.rescheduleTo = new Date(`${rescheduleDate}T${rescheduleTime}`).toISOString();
+      try {
+        updates.rescheduleTo = fieldInputToIso(rescheduleDate, rescheduleTime);
+      } catch (err) {
+        setSaving(false);
+        setConflictMsg(
+          err instanceof Error ? err.message : "Choose a valid time.",
+        );
+        return;
+      }
     }
     if (pendingOutcome === "closed_won") {
       const dollars = parseFloat(dealValue);
@@ -945,7 +1216,11 @@ function AppointmentDetail({
       setConflictMsg("Failed to save outcome. Please try again.");
       return;
     }
-    if (res?.conflict && !res.conflict.available && pendingOutcome === "rescheduled") {
+    if (
+      res?.conflict &&
+      !res.conflict.available &&
+      pendingOutcome === "rescheduled"
+    ) {
       setConflictMsg(res.conflict.reasons.join("; "));
       return; // keep form open so the user can adjust the time
     }
@@ -955,7 +1230,7 @@ function AppointmentDetail({
     } else if (pendingOutcome === "lost") {
       setOutcomeResult("Marked as lost. Outcome notes saved.");
     } else if (pendingOutcome === "rescheduled" && res.rescheduledTo) {
-      const when = format(parseISO(res.rescheduledTo.scheduledAt), "EEE, MMM d 'at' h:mm a");
+      const when = calendarDateTimeLabel(res.rescheduledTo.scheduledAt);
       setOutcomeResult(`Rescheduled to ${when}.`);
     } else if (pendingOutcome === "no_show") {
       setOutcomeResult("Marked as no-show.");
@@ -969,10 +1244,10 @@ function AppointmentDetail({
         <SheetHeader className="border-b pb-4">
           <SheetTitle className="flex items-center gap-2">
             <Clock className="h-4 w-4 text-emerald-600" />
-            {format(parseISO(appt.scheduledAt), "EEEE, MMM d")}
+            {calendarDateLabel(appt.scheduledAt)}
           </SheetTitle>
           <p className="text-sm text-muted-foreground">
-            {format(parseISO(appt.scheduledAt), "h:mm a")} ({appt.durationMinutes} min)
+            {calendarTimeLabel(appt.scheduledAt)} ({appt.durationMinutes} min)
           </p>
         </SheetHeader>
 
@@ -982,7 +1257,9 @@ function AppointmentDetail({
             <div className="flex items-center gap-2">
               <User className="h-4 w-4 shrink-0 text-muted-foreground" />
               <span className="text-muted-foreground">Homeowner:</span>
-              <span className="font-medium">{homeownerFull(appt.contactName)}</span>
+              <span className="font-medium">
+                {homeownerFull(appt.contactName)}
+              </span>
             </div>
             <div className="flex items-center gap-2">
               <User className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -1002,22 +1279,44 @@ function AppointmentDetail({
           </div>
 
           <div className="rounded-md border border-slate-200 bg-slate-50 p-2.5 text-xs dark:border-slate-700 dark:bg-slate-900/50">
-            <div className="mb-1 font-semibold text-slate-600 dark:text-slate-300">Deal attribution</div>
+            <div className="mb-1 font-semibold text-slate-600 dark:text-slate-300">
+              Deal attribution
+            </div>
             {attributionLoading ? (
-              <div className="text-slate-500">Loading setter/closer tracking…</div>
+              <div className="text-slate-500">
+                Loading setter/closer tracking…
+              </div>
             ) : (
               <div className="space-y-1 text-slate-700 dark:text-slate-200">
-                <div><span className="text-slate-500">Setter:</span> {attribution?.setter ? `${attribution.setter.firstName} ${attribution.setter.lastName}` : "Not captured"}</div>
-                <div><span className="text-slate-500">Assigned closer:</span> {closerDisplay(appt)}</div>
-                {attribution?.deal && <div><span className="text-slate-500">Deal tracking:</span> #{attribution.deal.id} · {attribution.deal.status.replaceAll("_", " ")}</div>}
+                <div>
+                  <span className="text-slate-500">Setter:</span>{" "}
+                  {attribution?.setter
+                    ? `${attribution.setter.firstName} ${attribution.setter.lastName}`
+                    : "Not captured"}
+                </div>
+                <div>
+                  <span className="text-slate-500">Assigned closer:</span>{" "}
+                  {closerDisplay(appt)}
+                </div>
+                {attribution?.deal && (
+                  <div>
+                    <span className="text-slate-500">Deal tracking:</span> #
+                    {attribution.deal.id} ·{" "}
+                    {attribution.deal.status.replaceAll("_", " ")}
+                  </div>
+                )}
                 {attribution && attribution.assignmentEvents.length > 0 && (
                   <div>
                     <span className="text-slate-500">Assignment history:</span>{" "}
                     {attribution.assignmentEvents.map((event, index) => (
                       <span key={event.id}>
                         {index > 0 ? " · " : ""}
-                        {event.toCloser ? `${event.toCloser.firstName} ${event.toCloser.lastName}` : "Unassigned"}
-                        {event.reason && index > 0 ? ` (${event.reason.replaceAll("_", " ")})` : ""}
+                        {event.toCloser
+                          ? `${event.toCloser.firstName} ${event.toCloser.lastName}`
+                          : "Unassigned"}
+                        {event.reason && index > 0
+                          ? ` (${event.reason.replaceAll("_", " ")})`
+                          : ""}
                       </span>
                     ))}
                   </div>
@@ -1053,10 +1352,18 @@ function AppointmentDetail({
                 <span className="text-xs font-semibold text-muted-foreground">
                   Current status:
                 </span>
-                <Badge className={STATUS_STYLES[appt.status] ?? STATUS_STYLES.scheduled}>
+                <Badge
+                  className={
+                    STATUS_STYLES[appt.status] ?? STATUS_STYLES.scheduled
+                  }
+                >
                   {STATUS_LABELS[appt.status] ?? appt.status}
                 </Badge>
-                {appt.attention && appt.attention.state !== 'upcoming' && <Badge className="bg-rose-100 text-rose-800">{appt.attention.label}</Badge>}
+                {appt.attention && appt.attention.state !== "upcoming" && (
+                  <Badge className="bg-rose-100 text-rose-800">
+                    {appt.attention.label}
+                  </Badge>
+                )}
               </div>
 
               {/* Outcome result banner (shows after a successful outcome submit) */}
@@ -1150,7 +1457,9 @@ function AppointmentDetail({
                   {pendingOutcome === "rescheduled" && (
                     <div className="grid grid-cols-2 gap-2">
                       <div className="space-y-1">
-                        <Label className="text-xs">New date</Label>
+                        <Label className="text-xs">
+                          New date ({FIELD_CALENDAR_TIMEZONE_LABEL})
+                        </Label>
                         <Input
                           type="date"
                           value={rescheduleDate}
@@ -1159,7 +1468,9 @@ function AppointmentDetail({
                         />
                       </div>
                       <div className="space-y-1">
-                        <Label className="text-xs">New time</Label>
+                        <Label className="text-xs">
+                          New time ({FIELD_CALENDAR_TIMEZONE_LABEL})
+                        </Label>
                         <Input
                           type="time"
                           value={rescheduleTime}
@@ -1214,7 +1525,10 @@ function AppointmentDetail({
                     size="sm"
                     className="w-full"
                     onClick={handleSubmitOutcome}
-                    disabled={saving || (pendingOutcome === "rescheduled" && !rescheduleDate)}
+                    disabled={
+                      saving ||
+                      (pendingOutcome === "rescheduled" && !rescheduleDate)
+                    }
                   >
                     {saving
                       ? "Saving..."
@@ -1270,7 +1584,11 @@ function AppointmentDetail({
                   </div>
                   {appt.status === "closed_won" && appt.dealValueCents > 0 && (
                     <div className="mt-1.5 font-semibold text-emerald-700">
-                      Deal value: ${(appt.dealValueCents / 100).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                      Deal value: $
+                      {(appt.dealValueCents / 100).toLocaleString(undefined, {
+                        minimumFractionDigits: 0,
+                        maximumFractionDigits: 2,
+                      })}
                     </div>
                   )}
                 </div>
@@ -1454,7 +1772,14 @@ function CreateAppointmentDialog({
     if (!visitId || visitId <= 0) return;
     setSaving(true);
     setConflictMsg(null);
-    const scheduledAt = new Date(`${date}T${time}`).toISOString();
+    let scheduledAt: string;
+    try {
+      scheduledAt = fieldInputToIso(date, time);
+    } catch (err) {
+      setSaving(false);
+      setConflictMsg(err instanceof Error ? err.message : "Choose a valid time.");
+      return;
+    }
     const res = await onCreate({
       homeVisitId: visitId,
       closerUserId:
@@ -1492,7 +1817,9 @@ function CreateAppointmentDialog({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label className="text-xs">Date</Label>
+              <Label className="text-xs">
+                Date ({FIELD_CALENDAR_TIMEZONE_LABEL})
+              </Label>
               <Input
                 type="date"
                 value={date}
@@ -1501,7 +1828,9 @@ function CreateAppointmentDialog({
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Time</Label>
+              <Label className="text-xs">
+                Time ({FIELD_CALENDAR_TIMEZONE_LABEL})
+              </Label>
               <Input
                 type="time"
                 value={time}
@@ -1513,7 +1842,10 @@ function CreateAppointmentDialog({
 
           <div className="space-y-1.5">
             <Label className="text-xs">Closer (optional)</Label>
-            <Select value={closerId || "unassigned"} onValueChange={setCloserId}>
+            <Select
+              value={closerId || "unassigned"}
+              onValueChange={setCloserId}
+            >
               <SelectTrigger className="h-9 text-sm">
                 <SelectValue />
               </SelectTrigger>
@@ -1573,8 +1905,17 @@ function AvailabilityEditor({
 }: {
   open: boolean;
   onClose: () => void;
-  slots: { id: number; dayOfWeek: number; window: "morning" | "afternoon" | "evening" }[];
-  blocks: { id: number; startAt: string; endAt: string; reason: string | null }[];
+  slots: {
+    id: number;
+    dayOfWeek: number;
+    window: "morning" | "afternoon" | "evening";
+  }[];
+  blocks: {
+    id: number;
+    startAt: string;
+    endAt: string;
+    reason: string | null;
+  }[];
   onSave: ReturnType<typeof useSaveAvailability>;
   onAddBlock: ReturnType<typeof useAddUnavailability>;
   onRemoveBlock: ReturnType<typeof useRemoveUnavailability>;
@@ -1617,10 +1958,17 @@ function AvailabilityEditor({
 
   const handleAddBlock = async () => {
     if (!blockStart || !blockEnd) return;
+    let startAt: string, endAt: string;
+    try {
+      startAt = fieldDateTimeLocalToIso(blockStart);
+      endAt = fieldDateTimeLocalToIso(blockEnd);
+    } catch {
+      return;
+    }
     setSaving(true);
     await onAddBlock({
-      startAt: new Date(blockStart).toISOString(),
-      endAt: new Date(blockEnd).toISOString(),
+      startAt,
+      endAt,
       reason: blockReason || undefined,
     });
     setBlockStart("");
@@ -1630,9 +1978,26 @@ function AvailabilityEditor({
   };
 
   const WINDOWS = [
-    { key: "morning" as const, label: "AM", hours: "8-12", color: "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400" },
-    { key: "afternoon" as const, label: "PM", hours: "12-5", color: "bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-400" },
-    { key: "evening" as const, label: "EVE", hours: "5-8", color: "bg-indigo-100 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-400" },
+    {
+      key: "morning" as const,
+      label: "AM",
+      hours: "8-12",
+      color:
+        "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400",
+    },
+    {
+      key: "afternoon" as const,
+      label: "PM",
+      hours: "12-5",
+      color: "bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-400",
+    },
+    {
+      key: "evening" as const,
+      label: "EVE",
+      hours: "5-8",
+      color:
+        "bg-indigo-100 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-400",
+    },
   ];
 
   return (
@@ -1709,8 +2074,12 @@ function AvailabilityEditor({
                   >
                     <div>
                       <div className="font-medium text-red-800 dark:text-red-400">
-                        {format(parseISO(b.startAt), "MMM d, h:mm a")} -{" "}
-                        {format(parseISO(b.endAt), "h:mm a")}
+                        {calendarDateLabel(b.startAt, {
+                          month: "short",
+                          day: "numeric",
+                        })}
+                        , {calendarTimeLabel(b.startAt)} -{" "}
+                        {calendarTimeLabel(b.endAt)}
                       </div>
                       {b.reason && (
                         <div className="text-red-600 dark:text-red-500">
@@ -1733,7 +2102,9 @@ function AvailabilityEditor({
             <div className="space-y-2">
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <Label className="text-xs">From</Label>
+                  <Label className="text-xs">
+                    From ({FIELD_CALENDAR_TIMEZONE_LABEL})
+                  </Label>
                   <Input
                     type="datetime-local"
                     value={blockStart}
@@ -1742,7 +2113,9 @@ function AvailabilityEditor({
                   />
                 </div>
                 <div>
-                  <Label className="text-xs">To</Label>
+                  <Label className="text-xs">
+                    To ({FIELD_CALENDAR_TIMEZONE_LABEL})
+                  </Label>
                   <Input
                     type="datetime-local"
                     value={blockEnd}

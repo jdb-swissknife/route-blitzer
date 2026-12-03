@@ -1,0 +1,72 @@
+Georgia Field Test: simple visit card and visit photos
+
+Owner-approved scope
+  Door outcome is the result chosen by the rep. Everything else is additional
+  information. Georgia pilot only; do not deploy this branch to another team.
+
+Card
+  Contact phone/email -> Products discussed -> collapsed existing HVAC details
+  -> Notes with camera/gallery controls -> consent-confirmed recording.
+  Checkbox order: Solar, HVAC, Roof, Water Filtration. Multiple selections.
+  No product interest levels, per-product results, campaign labels, solar
+  qualification block, HOA, financing, shading, roof-condition or property-type
+  inputs on this card. Existing HVAC age/fuel/HEAR/condition controls are kept.
+  Existing rows and previously captured qualification/interest data stay intact.
+  Checked products store product IDs only; they do not imply interest or a result.
+
+Photos
+  Camera capture and multiple gallery selection. Pending previews are removable.
+  New-visit photos upload after visit creation and are verified by media readback.
+  Saved quick outcomes reopen via Add note and accept photos without another visit
+  or outcome change. Saved photos appear under Notes and visit history.
+  Photos use authenticated, private/no-store files and the existing active
+  campaign/territory/county note-access rules. Conversations remain private and
+  keep separate consent; no automatic transcription or external image processing.
+  The browser downsizes to 2048 pixels and re-encodes JPEG without camera EXIF/GPS.
+  Server allows matching JPEG/PNG/WebP signatures, capped at 8 MB; no SVG/HTML.
+  Camera/gallery original files are capped at 25 MB, with ten pending photos per
+  batch. Unsupported device formats show an error instead of silently dropping.
+  Deterministic content-addressed files and transactional locks make partial or
+  lost-response retries safe. Same image bytes in one visit produce one media row.
+  Unsaved photos/audio are in memory, not recovered after page refresh. X/reopen
+  retains them while this page stays open. Upload errors retain pending images.
+  Pending-image unload warnings and close/save guards protect preparation/upload.
+
+Tracking preserved
+  Not Home and Not Interested still save immediately after property confirmation.
+  Callback/Book retain explicit save and existing scheduling/closer safeguards.
+  Rep/property/campaign/time attribution, notes, recording and visit history remain.
+
+Catalog upgrade (not run against live data)
+  scripts/pilot/enable-visit-products.sql is a canonical-Georgia-only, additive,
+  repeatable Roof/Water Filtration catalog upgrade. It changes no visit, interest,
+  account, enrollment, scoring or campaign-target rows. Existing conflicting or
+  inactive catalog entries fail closed. The existing explicit manager setup flow
+  also inserts missing entries without replacing existing ones; a fresh bootstrap
+  provisions all four products. Deployment must use the established pinned
+  connection, backup/maintenance/rollback workflow and verify catalog readback.
+  Do not rerun initial-owner bootstrap on the live database.
+
+Verification
+  pnpm --filter @workspace/sales-outreach run typecheck
+  pnpm --filter @workspace/api-server run typecheck
+  PULSIA_BUILD_PILOT=true pnpm --filter @workspace/api-server run build
+  pnpm --filter @workspace/sales-outreach run build
+  GEORGIA_EVIDENCE_DIR=<evidence>/api python3 scripts/pilot/test-parcel-regression.py
+  GEORGIA_VISIT_PHOTOS_EVIDENCE=<evidence>/photos python3 scripts/pilot/test-simple-visit-photos-browser.py
+  GEORGIA_DOORLOG_EVIDENCE=<evidence>/cleanup GEORGIA_FIELD_CLEANUP_BROWSER=true GEORGIA_PARCEL_BROWSER=true python3 scripts/pilot/test-door-log-browser.py mobile
+
+The dedicated acceptance suite uses compiled UI/API and real disposable PostgreSQL,
+generated photos, synthetic signed parcel/GPS fixtures and response-loss injection.
+It verifies exact checkbox order, optional fields, unchanged historical data,
+repeatable catalog SQL, retained HVAC, camera/gallery inputs, preview removal,
+X/reopen, partial upload retry, saved-image rendering, both immediate outcomes,
+private audio and selected/unselected access. This is not physical iPhone camera
+or GPS certification. The full existing field-cleanup suite protects recording,
+note recovery, appointments, map/pin identity and duplicate prevention.
+
+All evidence is local under:
+  /root/business/operations/pulsia-georgia/simple-visit-photos-20261010
+
+This is branch-only work. No live deployment, live catalog change, live test
+visits, backup changes, external provider calls or other app deployment.

@@ -1,5 +1,6 @@
 import type { Appointment } from '@/lib/api';
 import { Card, CardContent } from '@/components/ui/card';
+import { calendarDateTimeLabel } from '@/lib/calendar-display';
 export function AppointmentAlerts({appointments,onOpen,isError}: {appointments:Appointment[];onOpen:(a:Appointment)=>void;isError:boolean}) {
   const unresolved = appointments.filter(a => a.attention && ['late','overdue','invalid_time'].includes(a.attention.state));
   const reminders = appointments.filter(a => a.attention?.state === 'due_soon');
@@ -13,7 +14,7 @@ export function AppointmentAlerts({appointments,onOpen,isError}: {appointments:A
           {group.urgent && <p className="text-xs">These appointments still need an outcome update, reschedule or cancellation. A passed time does not prove a no-show.</p>}
           {group.rows.map(a=><button key={a.id} type="button" onClick={()=>onOpen(a)} aria-label={`Review appointment ${a.id}`} className="block min-h-11 w-full rounded border bg-white p-2 text-left">
             <p className={group.urgent ? 'text-xs font-bold text-rose-800' : 'text-xs font-bold text-amber-900'}>{a.attention!.label}</p>
-            <p className="text-xs">{new Date(a.scheduledAt).toLocaleString([], {weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} · {a.closerName ?? 'Unassigned'}</p>
+            <p className="text-xs">{calendarDateTimeLabel(a.scheduledAt)} · {a.closerName ?? 'Unassigned'}</p>
             <p className="text-xs text-slate-600">{a.locationAddress ?? 'Address unavailable'}</p>
           </button>)}
         </CardContent>

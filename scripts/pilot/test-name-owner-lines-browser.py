@@ -45,6 +45,7 @@ s = s[:start] + r'''
     await page.locator('[data-provisional-pin]').waitFor(); await logger();
     const zhang = page.getByRole('button',{name:'I spoke with Yong Zhang — use name',exact:true});
     const liu = page.getByRole('button',{name:'I spoke with Juan Liu — use name',exact:true});
+    check(chosen+': name filling section remains visible',await page.getByLabel('Name filling',{exact:true}).isVisible());
     check(chosen+': both separate-source owner choices are visible',await zhang.isVisible() && await liu.isVisible());
     check(chosen+': exact source address is retained',await page.getByPlaceholder('123 Main St, City, GA 30303',{exact:true}).inputValue()==='216 LAKEPOINTE DR, SAVANNAH, GA 31407');
     check(chosen+': copying stays blocked until home confirmation',await zhang.isDisabled() && await liu.isDisabled());

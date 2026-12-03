@@ -1,11 +1,37 @@
 import { Router, type IRouter, type Request } from "express";
-import { appointmentAttention, appointmentAttentionCounts } from '../../../../lib/appointment-attention';
-import { visitForReview } from '../lib/parcel-confirmation';
-import { and, desc, eq, gte, lte, or, isNull, inArray, sql, type SQL } from "drizzle-orm";
+import {
+  appointmentAttention,
+  appointmentAttentionCounts,
+} from "../../../../lib/appointment-attention";
+import {
+  realAppointmentCondition,
+  appointmentTenantScope,
+  importedTeam,
+  importContactName,
+  importTimezone,
+  knownSetterUserId,
+} from "../lib/calendar-queries";
+import { creditFor } from "../lib/callback-policy";
+import { fieldDayAndHour, formatFieldDateTime } from "../lib/field-timezone";
+import { visitForReview } from "../lib/parcel-confirmation";
+import {
+  and,
+  getTableColumns,
+  desc,
+  eq,
+  gte,
+  lte,
+  or,
+  isNull,
+  inArray,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import { z } from "zod/v4";
 import {
   db,
   appointmentsTable,
+  appointmentAssignmentEventsTable,
   homeVisitsTable,
   homeVisitProductsTable,
   productsTable,
@@ -22,8 +48,16 @@ import {
   teamMembershipsTable,
 } from "@workspace/db";
 import { canSeeAllReps, requireAuth } from "../middlewares/local-auth";
-import { canAccessAppointment, canAssignAppointmentCloser } from "../lib/appointment-access";
-import { campaignBelongsToTeam, campaignIdsForTeam, campaignScopeCondition, legacyDataVisibleToTeam } from "../lib/team-scoping";
+import {
+  canAccessAppointment,
+  canAssignAppointmentCloser,
+} from "../lib/appointment-access";
+import {
+  campaignBelongsToTeam,
+  campaignIdsForTeam,
+  campaignScopeCondition,
+  legacyDataVisibleToTeam,
+} from "../lib/team-scoping";
 import { suggestionBus } from "../lib/suggestion-bus";
 import {
   ensureDealForClosedWon,
@@ -76,9 +110,8 @@ async function checkCloserAvailability(
 ): Promise<{ available: boolean; reasons: string[] }> {
   const reasons: string[] = [];
 
-  // 1. Weekly default check
-  const dayOfWeek = scheduledAt.getDay();
-  const hour = scheduledAt.getHours();
+  // 1. Weekly default check (ET wall-clock windows, independent of server TZ)
+  const { dayOfWeek, hour } = fieldDayAndHour(scheduledAt);
   const window = windowForHour(hour);
 
   if (window) {
@@ -100,13 +133,16 @@ async function checkCloserAvailability(
       );
     }
   } else {
-    reasons.push(`Appointment is outside standard windows (8am-8pm local)`);
+    reasons.push(`Appointment is outside standard windows (8am-8pm ET)`);
   }
 
   // 2. Unavailability block check (overlapping)
   const apptEnd = new Date(scheduledAt.getTime() + 90 * 60 * 1000); // assume default duration
   const [block] = await db
-    .select({ id: repUnavailabilityTable.id, reason: repUnavailabilityTable.reason })
+    .select({
+      id: repUnavailabilityTable.id,
+      reason: repUnavailabilityTable.reason,
+    })
     .from(repUnavailabilityTable)
     .where(
       and(
@@ -118,7 +154,9 @@ async function checkCloserAvailability(
     .limit(1);
 
   if (block) {
-    reasons.push(`Marked unavailable${block.reason ? ` (${block.reason})` : ""}`);
+    reasons.push(
+      `Marked unavailable${block.reason ? ` (${block.reason})` : ""}`,
+    );
   }
 
   return { available: reasons.length === 0, reasons };
@@ -136,7 +174,11 @@ const APPOINTMENT_STATUSES = [
   "lost",
 ] as const;
 /** Closer outcome actions exposed in the UI. closed_won / lost / rescheduled. */
-const CLOSER_OUTCOMES: ReadonlySet<string> = new Set(["closed_won", "lost", "rescheduled"]);
+const CLOSER_OUTCOMES: ReadonlySet<string> = new Set([
+  "closed_won",
+  "lost",
+  "rescheduled",
+]);
 /** True if a status value is one of the closer outcome actions. */
 function isCloserOutcome(s: string | undefined): boolean {
   return !!s && CLOSER_OUTCOMES.has(s);
@@ -153,8 +195,11 @@ const ListQuery = z.object({
   campaignId: z.coerce.number().int().positive().optional(),
 });
 
-async function appointmentConditions(req: Request, filters: z.infer<typeof ListQuery>): Promise<SQL[]> {
-  const conditions: SQL[] = [];
+async function appointmentConditions(
+  req: Request,
+  filters: z.infer<typeof ListQuery>,
+): Promise<SQL[]> {
+  const conditions: SQL[] = [realAppointmentCondition];
   if (req.teamId) {
     const campaignScope = campaignScopeCondition(
       homeVisitsTable.blitzCampaignId,
@@ -162,8 +207,8 @@ async function appointmentConditions(req: Request, filters: z.infer<typeof ListQ
       true,
       await legacyDataVisibleToTeam(req.teamId),
     );
-    if (campaignScope) conditions.push(campaignScope);
-  }
+    conditions.push(appointmentTenantScope(req.teamId, campaignScope));
+  } else conditions.push(appointmentTenantScope(undefined));
 
   // Scope controls visibility:
   //   scope=mine -> only appointments the current user closes or created
@@ -171,7 +216,8 @@ async function appointmentConditions(req: Request, filters: z.infer<typeof ListQ
   //   no scope   -> legacy behavior: reps auto-scoped to mine, managers see all
   const wantsMine = filters.scope === "mine";
   const wantsTeam = filters.scope === "team";
-  const autoScopeRep = !wantsTeam && !canSeeAllReps(req.userRole) && !!req.userId;
+  const autoScopeRep =
+    !wantsTeam && !canSeeAllReps(req.userRole) && !!req.userId;
 
   if ((wantsMine || autoScopeRep) && req.userId) {
     conditions.push(
@@ -195,8 +241,15 @@ async function appointmentConditions(req: Request, filters: z.infer<typeof ListQ
     conditions.push(lte(appointmentsTable.scheduledAt, new Date(filters.to)));
   }
   if (filters.campaignId) {
-    conditions.push(eq(homeVisitsTable.blitzCampaignId, filters.campaignId));
-    conditions.push(eq(blitzCampaignsTable.teamId, req.teamId ?? -1));
+    conditions.push(
+      or(
+        and(
+          eq(homeVisitsTable.blitzCampaignId, filters.campaignId),
+          eq(blitzCampaignsTable.teamId, req.teamId ?? -1),
+        ),
+        importedTeam(req.teamId),
+      )!,
+    );
   }
 
   return conditions;
@@ -204,20 +257,45 @@ async function appointmentConditions(req: Request, filters: z.infer<typeof ListQ
 
 // No date horizon: an unresolved appointment must not vanish after 24 hours
 // or when the calendar navigates to a different week. Same authorization as list.
-router.get('/appointments/attention-count', async (req, res): Promise<void> => {
-  const parsed = ListQuery.pick({scope:true,campaignId:true}).safeParse(req.query);
-  if (!parsed.success) { res.status(400).json({error:parsed.error.message}); return; }
-  const conditions = await appointmentConditions(req, {...parsed.data,status:'scheduled'});
-  const rows = await db.select({scheduledAt:appointmentsTable.scheduledAt,durationMinutes:appointmentsTable.durationMinutes,status:appointmentsTable.status,closerUserId:appointmentsTable.closerUserId})
-    .from(appointmentsTable).leftJoin(homeVisitsTable,eq(appointmentsTable.homeVisitId,homeVisitsTable.id))
-    .leftJoin(blitzCampaignsTable,eq(homeVisitsTable.blitzCampaignId,blitzCampaignsTable.id)).where(and(...conditions));
-  res.setHeader('Cache-Control','private, no-store');
+router.get("/appointments/attention-count", async (req, res): Promise<void> => {
+  const parsed = ListQuery.pick({ scope: true, campaignId: true }).safeParse(
+    req.query,
+  );
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const conditions = await appointmentConditions(req, {
+    ...parsed.data,
+    status: "scheduled",
+  });
+  const rows = await db
+    .select({
+      scheduledAt: appointmentsTable.scheduledAt,
+      durationMinutes: appointmentsTable.durationMinutes,
+      status: appointmentsTable.status,
+      closerUserId: appointmentsTable.closerUserId,
+    })
+    .from(appointmentsTable)
+    .leftJoin(
+      homeVisitsTable,
+      eq(appointmentsTable.homeVisitId, homeVisitsTable.id),
+    )
+    .leftJoin(
+      blitzCampaignsTable,
+      eq(homeVisitsTable.blitzCampaignId, blitzCampaignsTable.id),
+    )
+    .where(and(...conditions));
+  res.setHeader("Cache-Control", "private, no-store");
   res.json(appointmentAttentionCounts(rows));
 });
 
 router.get("/appointments", async (req, res): Promise<void> => {
   const parsed = ListQuery.safeParse(req.query);
-  if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
   const conditions = await appointmentConditions(req, parsed.data);
   const rows = await db
     .select({
@@ -241,48 +319,76 @@ router.get("/appointments", async (req, res): Promise<void> => {
       createdAt: appointmentsTable.createdAt,
       updatedAt: appointmentsTable.updatedAt,
       campaignId: homeVisitsTable.blitzCampaignId,
+      timezone: importTimezone,
+      importedContactName: importContactName,
+      setterUserId: knownSetterUserId,
     })
     .from(appointmentsTable)
     .leftJoin(usersTable, eq(appointmentsTable.closerUserId, usersTable.id))
-    .leftJoin(homeVisitsTable, eq(appointmentsTable.homeVisitId, homeVisitsTable.id))
-    .leftJoin(blitzCampaignsTable, eq(homeVisitsTable.blitzCampaignId, blitzCampaignsTable.id))
+    .leftJoin(
+      homeVisitsTable,
+      eq(appointmentsTable.homeVisitId, homeVisitsTable.id),
+    )
+    .leftJoin(
+      blitzCampaignsTable,
+      eq(homeVisitsTable.blitzCampaignId, blitzCampaignsTable.id),
+    )
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(appointmentsTable.scheduledAt));
 
   const now = Date.now();
-  res.json(rows.map(row => ({...row,attention:appointmentAttention(row,now)})));
+  res.json(
+    rows.map((row) => ({
+      ...row,
+      contactName: row.contactName ?? row.importedContactName,
+      credit: creditFor(row.setterUserId, row.closerUserId),
+      selfGen:
+        row.setterUserId !== null && row.setterUserId === row.closerUserId,
+      attention: appointmentAttention(row, now),
+    })),
+  );
 });
 
 // S68: lightweight unassigned count for the persistent manager flag. A
 // manager needs a "needs your assignment" signal on EVERY page (the owner
 // missed the one-shot toast/alert), so the nav badge polls this cheap count
 // instead of pulling the full appointment list.
-router.get("/appointments/unassigned-count", async (req, res): Promise<void> => {
-  if (!canSeeAllReps(req.userRole)) {
-    res.status(403).json({ error: "Managers only" });
-    return;
-  }
-  const conditions: SQL[] = [
-    isNull(appointmentsTable.closerUserId),
-    eq(appointmentsTable.status, "scheduled"),
-  ];
-  if (req.teamId) {
-    // Team-scoped campaign appointments PLUS legacy/no-campaign rows
-    // (managers see all by role; a null campaign must not hide a booking).
-    const teamOrLegacy = or(
-      eq(blitzCampaignsTable.teamId, req.teamId),
-      isNull(homeVisitsTable.blitzCampaignId),
-    );
-    if (teamOrLegacy) conditions.push(teamOrLegacy);
-  }
-  const [row] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(appointmentsTable)
-    .leftJoin(homeVisitsTable, eq(appointmentsTable.homeVisitId, homeVisitsTable.id))
-    .leftJoin(blitzCampaignsTable, eq(homeVisitsTable.blitzCampaignId, blitzCampaignsTable.id))
-    .where(and(...conditions));
-  res.json({ count: row?.count ?? 0 });
-});
+router.get(
+  "/appointments/unassigned-count",
+  async (req, res): Promise<void> => {
+    if (!canSeeAllReps(req.userRole)) {
+      res.status(403).json({ error: "Managers only" });
+      return;
+    }
+    const conditions: SQL[] = [
+      realAppointmentCondition,
+      isNull(appointmentsTable.closerUserId),
+      eq(appointmentsTable.status, "scheduled"),
+    ];
+    if (req.teamId) {
+      // Team-scoped campaign appointments PLUS legacy/no-campaign rows
+      // (managers see all by role; a null campaign must not hide a booking).
+      const teamOrLegacy = or(
+        eq(blitzCampaignsTable.teamId, req.teamId),
+        isNull(homeVisitsTable.blitzCampaignId),
+      );
+      conditions.push(appointmentTenantScope(req.teamId, teamOrLegacy));
+    }
+    const [row] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(appointmentsTable)
+      .leftJoin(
+        homeVisitsTable,
+        eq(appointmentsTable.homeVisitId, homeVisitsTable.id),
+      )
+      .leftJoin(
+        blitzCampaignsTable,
+        eq(homeVisitsTable.blitzCampaignId, blitzCampaignsTable.id),
+      )
+      .where(and(...conditions));
+    res.json({ count: row?.count ?? 0 });
+  },
+);
 
 // --- Create -----------------------------------------------------------------
 
@@ -311,6 +417,7 @@ router.post("/appointments", async (req, res): Promise<void> => {
       id: homeVisitsTable.id,
       homeId: homeVisitsTable.homeId,
       outcome: homeVisitsTable.outcome,
+      setterUserId: homeVisitsTable.repUserId,
       streetAddress: homeVisitsTable.streetAddress,
       campaignId: homeVisitsTable.blitzCampaignId,
     })
@@ -323,22 +430,30 @@ router.post("/appointments", async (req, res): Promise<void> => {
     return;
   }
   if (req.teamId) {
-    const teamReadable = visit.campaignId !== null
-      ? await campaignBelongsToTeam(visit.campaignId, req.teamId)
-      : await legacyDataVisibleToTeam(req.teamId);
+    const teamReadable =
+      visit.campaignId !== null
+        ? await campaignBelongsToTeam(visit.campaignId, req.teamId)
+        : await legacyDataVisibleToTeam(req.teamId);
     if (!teamReadable) {
       res.status(404).json({ error: "Home visit not found" });
       return;
     }
   }
   if (visit.outcome !== "book" && visit.outcome !== "callback") {
-    res.status(400).json({ error: `Visit outcome is '${visit.outcome}', must be 'book' or 'callback'` });
+    res.status(400).json({
+      error: `Visit outcome is '${visit.outcome}', must be 'book' or 'callback'`,
+    });
     return;
   }
 
   // Callback ownership defaults to the authenticated setter who logged the visit.
   // Bookings may remain unassigned when a manager must choose the closer.
-  const closerUserId = parsed.data.closerUserId ?? (visit.outcome === "callback" ? req.userId : null);
+  if (visit.outcome === "callback" && visit.setterUserId !== req.userId) {
+    res.status(404).json({ error: "Callback not found" });
+    return;
+  }
+  const closerUserId =
+    visit.outcome === "callback" ? null : (parsed.data.closerUserId ?? null);
   if (!(await canAssignAppointmentCloser(req, closerUserId))) {
     res.status(404).json({ error: "Closer not found" });
     return;
@@ -362,7 +477,11 @@ router.post("/appointments", async (req, res): Promise<void> => {
       .update(homeVisitsTable)
       .set({ appointmentId: existingScheduledAppointment.id })
       .where(eq(homeVisitsTable.id, parsed.data.homeVisitId));
-    res.status(200).json({ appointment: existingScheduledAppointment, conflict: null, idempotent: true });
+    res.status(200).json({
+      appointment: existingScheduledAppointment,
+      conflict: null,
+      idempotent: true,
+    });
     return;
   }
 
@@ -382,6 +501,7 @@ router.post("/appointments", async (req, res): Promise<void> => {
     .values({
       homeVisitId: parsed.data.homeVisitId,
       homeId: visit.homeId ?? null,
+      calendarKind: visit.outcome === "callback" ? "callback" : "appointment",
       closerUserId,
       scheduledAt,
       durationMinutes: parsed.data.durationMinutes ?? 90,
@@ -418,7 +538,7 @@ router.post("/appointments", async (req, res): Promise<void> => {
   // active manager of the BOOKER's team (team-scoped via team_memberships),
   // one deduped suggestion per manager, and PATCH /appointments/:id resolves
   // them (status -> acted) the moment a closer is assigned.
-  if (!closerUserId) {
+  if (!closerUserId && visit.outcome !== "callback") {
     try {
       // Team-scoped leaders/managers of the booker's team (req.teamId from
       // session). A canonical team leader is a manager in the product UI and
@@ -429,13 +549,18 @@ router.post("/appointments", async (req, res): Promise<void> => {
         ? await db
             .select({ id: usersTable.id, username: usersTable.username })
             .from(teamMembershipsTable)
-            .innerJoin(usersTable, eq(teamMembershipsTable.userId, usersTable.id))
-            .where(and(
-              eq(teamMembershipsTable.teamId, req.teamId),
-              inArray(teamMembershipsTable.role, ["leader", "manager"]),
-              eq(teamMembershipsTable.status, "active"),
-              isNull(usersTable.deactivatedAt),
-            ))
+            .innerJoin(
+              usersTable,
+              eq(teamMembershipsTable.userId, usersTable.id),
+            )
+            .where(
+              and(
+                eq(teamMembershipsTable.teamId, req.teamId),
+                inArray(teamMembershipsTable.role, ["leader", "manager"]),
+                eq(teamMembershipsTable.status, "active"),
+                isNull(usersTable.deactivatedAt),
+              ),
+            )
         : [];
       // Fallback is restricted to legacy sessions that genuinely have no team
       // context. Never cross tenant boundaries for a canonical team session.
@@ -444,7 +569,12 @@ router.post("/appointments", async (req, res): Promise<void> => {
         : await db
             .select({ id: usersTable.id, username: usersTable.username })
             .from(usersTable)
-            .where(and(eq(usersTable.role, "manager"), isNull(usersTable.deactivatedAt)))
+            .where(
+              and(
+                eq(usersTable.role, "manager"),
+                isNull(usersTable.deactivatedAt),
+              ),
+            )
             .orderBy(usersTable.id)
             .limit(5);
 
@@ -455,13 +585,7 @@ router.post("/appointments", async (req, res): Promise<void> => {
           .where(eq(usersTable.id, req.userId))
           .limit(1);
 
-        const timeStr = scheduledAt.toLocaleString("en-US", {
-          weekday: "short",
-          month: "short",
-          day: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-        });
+        const timeStr = formatFieldDateTime(scheduledAt);
 
         const bookerName = booker?.username ?? "A rep";
         const [run] = await db
@@ -548,7 +672,10 @@ router.get("/appointments/:id/attribution", async (req, res): Promise<void> => {
       setterUserId: homeVisitsTable.repUserId,
     })
     .from(appointmentsTable)
-    .leftJoin(homeVisitsTable, eq(appointmentsTable.homeVisitId, homeVisitsTable.id))
+    .leftJoin(
+      homeVisitsTable,
+      eq(appointmentsTable.homeVisitId, homeVisitsTable.id),
+    )
     .where(eq(appointmentsTable.id, id))
     .limit(1);
   if (!appointment) {
@@ -559,7 +686,12 @@ router.get("/appointments/:id/attribution", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Appointment not found" });
     return;
   }
-  if (!canSeeAllReps(req.userRole) && appointment.closerUserId !== req.userId && appointment.createdByUserId !== req.userId && appointment.setterUserId !== req.userId) {
+  if (
+    !canSeeAllReps(req.userRole) &&
+    appointment.closerUserId !== req.userId &&
+    appointment.createdByUserId !== req.userId &&
+    appointment.setterUserId !== req.userId
+  ) {
     res.status(404).json({ error: "Appointment not found" });
     return;
   }
@@ -599,7 +731,10 @@ router.get("/appointments/:id", async (req, res): Promise<void> => {
     })
     .from(appointmentsTable)
     .leftJoin(usersTable, eq(appointmentsTable.closerUserId, usersTable.id))
-    .leftJoin(homeVisitsTable, eq(appointmentsTable.homeVisitId, homeVisitsTable.id))
+    .leftJoin(
+      homeVisitsTable,
+      eq(appointmentsTable.homeVisitId, homeVisitsTable.id),
+    )
     .where(eq(appointmentsTable.id, id))
     .limit(1);
 
@@ -614,13 +749,16 @@ router.get("/appointments/:id", async (req, res): Promise<void> => {
 
   // Reps can only view appointments they're closing or created.
   if (!canSeeAllReps(req.userRole) && req.userId) {
-    if (appt.closerUserId !== req.userId && appt.createdByUserId !== req.userId) {
+    if (
+      appt.closerUserId !== req.userId &&
+      appt.createdByUserId !== req.userId
+    ) {
       res.status(404).json({ error: "Appointment not found" });
       return;
     }
   }
 
-  res.json({...appt,attention:appointmentAttention(appt)});
+  res.json({ ...appt, attention: appointmentAttention(appt) });
 });
 
 // --- Return Visit Brief ------------------------------------------------------
@@ -659,7 +797,10 @@ router.get("/appointments/:id/brief", async (req, res): Promise<void> => {
     })
     .from(appointmentsTable)
     .leftJoin(usersTable, eq(appointmentsTable.closerUserId, usersTable.id))
-    .leftJoin(homeVisitsTable, eq(appointmentsTable.homeVisitId, homeVisitsTable.id))
+    .leftJoin(
+      homeVisitsTable,
+      eq(appointmentsTable.homeVisitId, homeVisitsTable.id),
+    )
     .where(eq(appointmentsTable.id, id))
     .limit(1);
 
@@ -671,19 +812,34 @@ router.get("/appointments/:id/brief", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Appointment not found" });
     return;
   }
-  if (!canSeeAllReps(req.userRole) && appointment.closerUserId !== req.userId && appointment.createdByUserId !== req.userId) {
+  if (
+    !canSeeAllReps(req.userRole) &&
+    appointment.closerUserId !== req.userId &&
+    appointment.createdByUserId !== req.userId
+  ) {
     res.status(404).json({ error: "Appointment not found" });
     return;
   }
 
   const homeId = appointment.homeId ?? appointment.sourceHomeId;
   const [home] = homeId
-    ? await db.select().from(homesTable).where(eq(homesTable.id, homeId)).limit(1)
+    ? await db
+        .select()
+        .from(homesTable)
+        .where(eq(homesTable.id, homeId))
+        .limit(1)
     : [];
   const visitRows = homeId
-    ? await db.select().from(homeVisitsTable).where(eq(homeVisitsTable.homeId, homeId)).orderBy(homeVisitsTable.visitedAt)
+    ? await db
+        .select()
+        .from(homeVisitsTable)
+        .where(eq(homeVisitsTable.homeId, homeId))
+        .orderBy(homeVisitsTable.visitedAt)
     : appointment.homeVisitId
-      ? await db.select().from(homeVisitsTable).where(eq(homeVisitsTable.id, appointment.homeVisitId))
+      ? await db
+          .select()
+          .from(homeVisitsTable)
+          .where(eq(homeVisitsTable.id, appointment.homeVisitId))
       : [];
   const timelineHomeId = home?.id ?? null;
   const appointmentRows = timelineHomeId
@@ -700,7 +856,8 @@ router.get("/appointments/:id/brief", async (req, res): Promise<void> => {
           locationAddress: appointmentsTable.locationAddress,
           notes: appointmentsTable.notes,
           outcomeNotes: appointmentsTable.outcomeNotes,
-          rescheduledToAppointmentId: appointmentsTable.rescheduledToAppointmentId,
+          rescheduledToAppointmentId:
+            appointmentsTable.rescheduledToAppointmentId,
           dealValueCents: appointmentsTable.dealValueCents,
           createdByUserId: appointmentsTable.createdByUserId,
           createdAt: appointmentsTable.createdAt,
@@ -712,29 +869,42 @@ router.get("/appointments/:id/brief", async (req, res): Promise<void> => {
         .orderBy(appointmentsTable.scheduledAt)
     : [];
   const tasks = timelineHomeId
-    ? await db.select().from(homeTasksTable).where(eq(homeTasksTable.homeId, timelineHomeId)).orderBy(homeTasksTable.dueAt)
+    ? await db
+        .select()
+        .from(homeTasksTable)
+        .where(eq(homeTasksTable.homeId, timelineHomeId))
+        .orderBy(homeTasksTable.dueAt)
     : [];
   const visitIds = visitRows.map((visit) => visit.id);
   // Only explicit rows belonging to the already authorized home timeline.
   // Campaign offerings are never converted into homeowner interest.
   const productInterests = visitIds.length
-    ? await db.select({
-        id: homeVisitProductsTable.id,
-        homeVisitId: homeVisitProductsTable.homeVisitId,
-        productId: productsTable.id,
-        productCode: productsTable.code,
-        productName: productsTable.name,
-        interestLevel: homeVisitProductsTable.interestLevel,
-        result: homeVisitProductsTable.result,
-        createdAt: homeVisitProductsTable.createdAt,
-        updatedAt: homeVisitProductsTable.updatedAt,
-      }).from(homeVisitProductsTable)
-        .innerJoin(productsTable, eq(homeVisitProductsTable.productId, productsTable.id))
+    ? await db
+        .select({
+          id: homeVisitProductsTable.id,
+          homeVisitId: homeVisitProductsTable.homeVisitId,
+          productId: productsTable.id,
+          productCode: productsTable.code,
+          productName: productsTable.name,
+          interestLevel: homeVisitProductsTable.interestLevel,
+          result: homeVisitProductsTable.result,
+          createdAt: homeVisitProductsTable.createdAt,
+          updatedAt: homeVisitProductsTable.updatedAt,
+        })
+        .from(homeVisitProductsTable)
+        .innerJoin(
+          productsTable,
+          eq(homeVisitProductsTable.productId, productsTable.id),
+        )
         .where(inArray(homeVisitProductsTable.homeVisitId, visitIds))
         .orderBy(homeVisitProductsTable.id)
     : [];
   const media = visitIds.length
-    ? await db.select().from(mediaTable).where(inArray(mediaTable.homeVisitId, visitIds)).orderBy(mediaTable.createdAt)
+    ? await db
+        .select()
+        .from(mediaTable)
+        .where(inArray(mediaTable.homeVisitId, visitIds))
+        .orderBy(mediaTable.createdAt)
     : [];
   const coaching = visitIds.length
     ? await db
@@ -749,21 +919,30 @@ router.get("/appointments/:id/brief", async (req, res): Promise<void> => {
         .where(
           and(
             eq(agentSuggestionsTable.type, "coaching"),
-            or(...visitIds.map((visitId) => sql`${agentSuggestionsTable.data}->>'visitId' = ${String(visitId)}`)),
+            or(
+              ...visitIds.map(
+                (visitId) =>
+                  sql`${agentSuggestionsTable.data}->>'visitId' = ${String(visitId)}`,
+              ),
+            ),
           ),
         )
         .orderBy(desc(agentSuggestionsTable.createdAt))
         .limit(10)
     : [];
   const [neighborhood] = appointment.sourceNeighborhoodId
-    ? await db.select({ id: neighborhoodsTable.id, name: neighborhoodsTable.name }).from(neighborhoodsTable).where(eq(neighborhoodsTable.id, appointment.sourceNeighborhoodId)).limit(1)
+    ? await db
+        .select({ id: neighborhoodsTable.id, name: neighborhoodsTable.name })
+        .from(neighborhoodsTable)
+        .where(eq(neighborhoodsTable.id, appointment.sourceNeighborhoodId))
+        .limit(1)
     : [];
 
   res.json({
     appointment,
     home,
     neighborhood: neighborhood ?? null,
-    visits: visitRows.map(visit => visitForReview(visit, req.userId!)),
+    visits: visitRows.map((visit) => visitForReview(visit, req.userId!)),
     productInterests,
     appointments: appointmentRows,
     tasks,
@@ -808,7 +987,10 @@ router.get("/appointments/:id/handoff", async (req, res): Promise<void> => {
 
   // Reps can only view handoff for appointments they're closing or created.
   if (!canSeeAllReps(req.userRole) && req.userId) {
-    if (appt.closerUserId !== req.userId && appt.createdByUserId !== req.userId) {
+    if (
+      appt.closerUserId !== req.userId &&
+      appt.createdByUserId !== req.userId
+    ) {
       res.status(404).json({ error: "Appointment not found" });
       return;
     }
@@ -891,8 +1073,20 @@ const PatchBody = z.object({
    */
   dealValueCents: z.number().int().min(0).optional(),
   assignmentReason: z.string().trim().max(500).nullable().optional(),
-  handoffAcceptanceState: z.enum(["unassigned", "assigned_unconfirmed", "pending", "accepted", "declined"]).nullable().optional(),
-  handoffPreparationState: z.enum(["unavailable", "pending", "incomplete", "complete"]).nullable().optional(),
+  handoffAcceptanceState: z
+    .enum([
+      "unassigned",
+      "assigned_unconfirmed",
+      "pending",
+      "accepted",
+      "declined",
+    ])
+    .nullable()
+    .optional(),
+  handoffPreparationState: z
+    .enum(["unavailable", "pending", "incomplete", "complete"])
+    .nullable()
+    .optional(),
 });
 
 router.patch("/appointments/:id", async (req, res): Promise<void> => {
@@ -911,66 +1105,222 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
     return;
   }
 
-  // Load to check ownership.
-  const [existing] = await db
-    .select({
-      id: appointmentsTable.id,
-      closerUserId: appointmentsTable.closerUserId,
-      createdByUserId: appointmentsTable.createdByUserId,
-      scheduledAt: appointmentsTable.scheduledAt,
-      homeVisitId: appointmentsTable.homeVisitId,
-      homeId: appointmentsTable.homeId,
-      locationAddress: appointmentsTable.locationAddress,
-      durationMinutes: appointmentsTable.durationMinutes,
-      status: appointmentsTable.status,
-    })
-    .from(appointmentsTable)
-    .where(eq(appointmentsTable.id, id))
-    .limit(1);
-
-  if (!existing) {
-    res.status(404).json({ error: "Appointment not found" });
-    return;
-  }
-  if (!(await canAccessAppointment(req, id))) {
-    res.status(404).json({ error: "Appointment not found" });
-    return;
-  }
-
-  const isManager = canSeeAllReps(req.userRole);
-  const isCloser = existing.closerUserId === req.userId;
-  const isCreator = existing.createdByUserId === req.userId;
-
-  if (!isManager && !isCloser && !isCreator) {
-    res.status(403).json({ error: "Not authorized to update this appointment" });
-    return;
-  }
-  if (!isManager && !isCloser && (parsed.data.outcomeNotes !== undefined || parsed.data.dealValueCents !== undefined)) {
-    res.status(403).json({ error: "Only the assigned closer or a manager can update appointment outcome data" });
-    return;
-  }
-
-  const updates: Record<string, unknown> = { updatedAt: new Date() };
   const data = parsed.data;
-  if (data.notes !== undefined) updates.notes = data.notes;
-  if (data.outcomeNotes !== undefined) updates.outcomeNotes = data.outcomeNotes;
-  if (data.dealValueCents !== undefined) updates.dealValueCents = data.dealValueCents;
+  // All access decisions and effective updates use the row version acquired by
+  // this transaction, never an earlier committed snapshot from before a wait.
+  const mutation = await db.transaction(async (tx) => {
+    const [locked] = await tx
+      .select({
+        ...getTableColumns(appointmentsTable),
+        isRealAppointment: sql<boolean>`${realAppointmentCondition}`,
+      })
+      .from(appointmentsTable)
+      .where(eq(appointmentsTable.id, id))
+      .for("update");
+    if (!locked || !(await canAccessAppointment(req, id, tx)))
+      return { denied: { status: 404, error: "Appointment not found" } };
+    // Serialize authority revocation with this mutation. Target memberships are
+    // included for manager reassignment; stable ordering avoids role-lock cycles.
+    const [actor] = await tx
+      .select()
+      .from(usersTable)
+      .where(eq(usersTable.id, req.userId!))
+      .for("share");
+    const memberships = req.teamId
+      ? await tx
+          .select()
+          .from(teamMembershipsTable)
+          .where(
+            and(
+              eq(teamMembershipsTable.teamId, req.teamId),
+              inArray(teamMembershipsTable.userId, [
+                req.userId!,
+                ...(data.closerUserId ? [data.closerUserId] : []),
+              ]),
+            ),
+          )
+          .orderBy(teamMembershipsTable.userId)
+          .for("share")
+      : [];
+    if (
+      !actor ||
+      actor.deactivatedAt ||
+      (req.teamId &&
+        !memberships.some(
+          (m) => m.userId === req.userId && m.status === "active",
+        ))
+    )
+      return { denied: { status: 404, error: "Appointment not found" } };
+    const existing = locked;
+    const isManager =
+      canSeeAllReps(req.userRole) &&
+      (req.teamId
+        ? memberships.some(
+            (m) =>
+              m.userId === req.userId &&
+              m.status === "active" &&
+              ["manager", "leader"].includes(m.role),
+          )
+        : actor.role === "manager");
+    const isCloser = existing.closerUserId === req.userId;
+    const isCreator = existing.createdByUserId === req.userId;
 
-  if (isManager || isCloser) {
-    if (data.status !== undefined) updates.status = data.status;
-    if (data.scheduledAt !== undefined) updates.scheduledAt = new Date(data.scheduledAt);
-    if (data.durationMinutes !== undefined) updates.durationMinutes = data.durationMinutes;
-    if (data.handoffAcceptanceState !== undefined) updates.handoffAcceptanceState = data.handoffAcceptanceState;
-    if (data.handoffPreparationState !== undefined) updates.handoffPreparationState = data.handoffPreparationState;
-  }
-  // Only managers can reassign the closer, and only inside their own team.
-  if (isManager && data.closerUserId !== undefined) {
-    if (!(await canAssignAppointmentCloser(req, data.closerUserId))) {
-      res.status(404).json({ error: "Closer not found" });
-      return;
+    if (!isManager && !isCloser && !isCreator) {
+      return {
+        denied: {
+          status: 403,
+          error: "Not authorized to update this appointment",
+        },
+      };
     }
-    updates.closerUserId = data.closerUserId;
+    if (
+      !isManager &&
+      !isCloser &&
+      (parsed.data.outcomeNotes !== undefined ||
+        parsed.data.dealValueCents !== undefined)
+    ) {
+      return {
+        denied: {
+          status: 403,
+          error:
+            "Only the assigned closer or a manager can update appointment outcome data",
+        },
+      };
+    }
+
+    if (
+      !isManager &&
+      !isCloser &&
+      (parsed.data.status !== undefined ||
+        parsed.data.rescheduleTo !== undefined)
+    ) {
+      return {
+        denied: {
+          status: 403,
+          error:
+            "Only the assigned closer or a manager can update appointment outcomes",
+        },
+      };
+    }
+    if (
+      !existing.isRealAppointment &&
+      (parsed.data.rescheduleTo !== undefined ||
+        parsed.data.status === "rescheduled" ||
+        parsed.data.status === "closed_won")
+    ) {
+      return {
+        denied: {
+          status: 409,
+          error:
+            "Book callbacks through explicit conversion with a real closer",
+        },
+      };
+    }
+    const updates: Record<string, unknown> = { updatedAt: new Date() };
+    if (data.notes !== undefined) updates.notes = data.notes;
+    if (data.outcomeNotes !== undefined)
+      updates.outcomeNotes = data.outcomeNotes;
+    if (data.dealValueCents !== undefined)
+      updates.dealValueCents = data.dealValueCents;
+
+    if (isManager || isCloser) {
+      if (data.status !== undefined) updates.status = data.status;
+      if (data.scheduledAt !== undefined)
+        updates.scheduledAt = new Date(data.scheduledAt);
+      if (data.durationMinutes !== undefined)
+        updates.durationMinutes = data.durationMinutes;
+      if (data.handoffAcceptanceState !== undefined)
+        updates.handoffAcceptanceState = data.handoffAcceptanceState;
+      if (data.handoffPreparationState !== undefined)
+        updates.handoffPreparationState = data.handoffPreparationState;
+    }
+    // Only managers can reassign the closer, and only inside their own team.
+    if (isManager && data.closerUserId !== undefined) {
+      if (!(await canAssignAppointmentCloser(req, data.closerUserId, tx))) {
+        return { denied: { status: 404, error: "Closer not found" } };
+      }
+      updates.closerUserId = data.closerUserId;
+    }
+
+    let successor: { id: number; scheduledAt: Date } | null = null;
+    if (updates.status === "rescheduled" && data.rescheduleTo) {
+      const target = new Date(data.rescheduleTo);
+      if (locked.rescheduledToAppointmentId) {
+        const [next] = await tx
+          .select()
+          .from(appointmentsTable)
+          .where(eq(appointmentsTable.id, locked.rescheduledToAppointmentId));
+        if (!next || next.scheduledAt.getTime() !== target.getTime())
+          return null;
+        successor = { id: next.id, scheduledAt: next.scheduledAt };
+      } else {
+        const [next] = await tx
+          .insert(appointmentsTable)
+          .values({
+            homeVisitId: locked.homeVisitId,
+            calendarKind: "appointment",
+            homeId: locked.homeId,
+            closerUserId: locked.closerUserId,
+            scheduledAt: target,
+            durationMinutes: locked.durationMinutes,
+            status: "scheduled",
+            locationAddress: locked.locationAddress,
+            createdByUserId: locked.createdByUserId,
+          })
+          .returning();
+        await tx.insert(appointmentAssignmentEventsTable).values({
+          appointmentId: next.id,
+          fromCloserUserId: null,
+          toCloserUserId: locked.closerUserId,
+          changedByUserId: req.userId,
+          reason: "rescheduled_appointment_created",
+        });
+        updates.rescheduledToAppointmentId = next.id;
+        successor = { id: next.id, scheduledAt: next.scheduledAt };
+      }
+    }
+    // Invalidate only live cards, and only for a changed reminder identity.
+    // User-dismissed cards are intentionally not marked for reactivation.
+    if (
+      (updates.scheduledAt instanceof Date &&
+        updates.scheduledAt.getTime() !== locked.scheduledAt.getTime()) ||
+      (updates.closerUserId !== undefined &&
+        updates.closerUserId !== locked.closerUserId) ||
+      (updates.status !== undefined && updates.status !== locked.status)
+    ) {
+      await tx
+        .update(agentSuggestionsTable)
+        .set({
+          status: "dismissed",
+          dismissedAt: new Date(),
+          data: sql`coalesce(${agentSuggestionsTable.data},'{}'::jsonb) || '{"scheduleInvalidated":true}'::jsonb`,
+        })
+        .where(
+          and(
+            eq(agentSuggestionsTable.type, "calendar_reminder"),
+            inArray(agentSuggestionsTable.status, ["unread", "read"]),
+            sql`${agentSuggestionsTable.data}->>'appointmentId'=${String(id)}`,
+          ),
+        );
+    }
+    const [updated] = await tx
+      .update(appointmentsTable)
+      .set(updates)
+      .where(eq(appointmentsTable.id, id))
+      .returning();
+    return { updated, successor, existing, updates, isManager };
+  });
+  if (!mutation) {
+    res
+      .status(409)
+      .json({ error: "Appointment already rescheduled; update its successor" });
+    return;
   }
+  if (mutation.denied) {
+    res.status(mutation.denied.status).json({ error: mutation.denied.error });
+    return;
+  }
+  const { updated, existing, updates, isManager } = mutation;
 
   // S68: assigning a closer resolves every pending unassigned-booking alert
   // for this appointment (the flag must come DOWN once handled). Also fires
@@ -978,31 +1328,31 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
   // longer needs a closer assignment.
   const needsAlertResolution =
     (isManager && data.closerUserId != null) ||
-    data.status === "cancelled" ||
-    data.status === "lost";
+    updates.status === "cancelled" ||
+    updates.status === "lost";
   if (needsAlertResolution) {
     try {
       await db
         .update(agentSuggestionsTable)
         .set({ status: "acted", actedAt: new Date(), dismissedAt: new Date() })
-        .where(and(
-          eq(agentSuggestionsTable.type, "calendar_alert"),
-          sql`${agentSuggestionsTable.data} ->> 'alertType' = 'unassigned_booking'`,
-          sql`${agentSuggestionsTable.data} ->> 'appointmentId' = ${String(id)}`,
-          sql`${agentSuggestionsTable.status} <> 'acted'`,
-        ));
+        .where(
+          and(
+            eq(agentSuggestionsTable.type, "calendar_alert"),
+            sql`${agentSuggestionsTable.data} ->> 'alertType' = 'unassigned_booking'`,
+            sql`${agentSuggestionsTable.data} ->> 'appointmentId' = ${String(id)}`,
+            sql`${agentSuggestionsTable.status} <> 'acted'`,
+          ),
+        );
     } catch {
       // Resolution is best-effort; the assignment itself must succeed.
     }
   }
 
-  const [updated] = await db
-    .update(appointmentsTable)
-    .set(updates)
-    .where(eq(appointmentsTable.id, id))
-    .returning();
-
-  if (isManager && data.closerUserId !== undefined && data.closerUserId !== existing.closerUserId) {
+  if (
+    isManager &&
+    data.closerUserId !== undefined &&
+    data.closerUserId !== existing.closerUserId
+  ) {
     await recordAppointmentAssignment({
       appointmentId: id,
       fromCloserUserId: existing.closerUserId,
@@ -1019,10 +1369,10 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
   // lost: terminal. Outcome notes (already saved above) explain why.
   // rescheduled: auto-create a new scheduled appointment row with the
   //   rescheduleTo time, and link this row to it via rescheduledToAppointmentId.
-  let rescheduledTo: { id: number; scheduledAt: Date } | null = null;
+  const rescheduledTo = mutation.successor;
   let createdJobStage: { id: number; scheduledAt: Date } | null = null;
 
-  if (data.status === "closed_won" && existing.closerUserId) {
+  if (updates.status === "closed_won" && existing.closerUserId) {
     const surveyAt = defaultStageScheduledAt("site_survey", new Date());
     const created = await createJobStageForAppointment({
       appointmentId: id,
@@ -1043,47 +1393,21 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
     });
   }
 
-  if (data.status === "rescheduled" && data.rescheduleTo) {
-    const newScheduledAt = new Date(data.rescheduleTo);
-    const [next] = await db
-      .insert(appointmentsTable)
-      .values({
-        homeVisitId: existing.homeVisitId,
-        homeId: existing.homeId,
-        closerUserId: existing.closerUserId,
-        scheduledAt: newScheduledAt,
-        durationMinutes: existing.durationMinutes,
-        status: "scheduled",
-        locationAddress: existing.locationAddress,
-        createdByUserId: req.userId,
-      })
-      .returning({ id: appointmentsTable.id, scheduledAt: appointmentsTable.scheduledAt });
-
-    if (next) {
-      await recordAppointmentAssignment({
-        appointmentId: next.id,
-        fromCloserUserId: null,
-        toCloserUserId: existing.closerUserId,
-        changedByUserId: req.userId,
-        reason: "rescheduled_appointment_created",
-      });
-      await db
-        .update(appointmentsTable)
-        .set({ rescheduledToAppointmentId: next.id, updatedAt: new Date() })
-        .where(eq(appointmentsTable.id, id));
-      rescheduledTo = next;
-    }
-  }
-
   // Re-check conflict if closer or time changed.
   let conflict: { available: boolean; reasons: string[] } | null = null;
-  const finalCloser = updates.closerUserId !== undefined ? updates.closerUserId : existing.closerUserId;
+  const finalCloser =
+    updates.closerUserId !== undefined
+      ? updates.closerUserId
+      : existing.closerUserId;
   const finalTime = updates.scheduledAt ?? null;
   if (finalCloser && finalTime instanceof Date) {
     conflict = await checkCloserAvailability(finalCloser as number, finalTime);
   } else if (finalCloser && finalTime === null) {
     // Re-check at existing time if only closer changed
-    conflict = await checkCloserAvailability(finalCloser as number, existing.scheduledAt);
+    conflict = await checkCloserAvailability(
+      finalCloser as number,
+      existing.scheduledAt,
+    );
   }
 
   res.json({ appointment: updated, conflict, rescheduledTo, createdJobStage });
@@ -1126,7 +1450,9 @@ router.delete("/appointments/:id", async (req, res): Promise<void> => {
   const isCreator = existing.createdByUserId === req.userId;
 
   if (!isManager && !isCloser && !isCreator) {
-    res.status(403).json({ error: "Not authorized to cancel this appointment" });
+    res
+      .status(403)
+      .json({ error: "Not authorized to cancel this appointment" });
     return;
   }
 
