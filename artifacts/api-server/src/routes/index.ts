@@ -48,6 +48,18 @@ router.use(authRouter);
 // All app routes below require a valid session
 router.use(requireAuth);
 router.use(requireActiveOperationalMembership);
+// Pulsia Field Calendar talks to /api/field/appointments; reuse the existing
+// appointment handlers without changing HomeRun /api/appointments paths.
+router.use((req, _res, next) => {
+  if (
+    req.url === "/field/appointments" ||
+    req.url.startsWith("/field/appointments?") ||
+    req.url.startsWith("/field/appointments/")
+  ) {
+    req.url = req.url.replace("/field/appointments", "/appointments");
+  }
+  next();
+});
 router.use(fieldCaptureRouter);
 router.use(parcelPrefillRouter);
 router.use(suggestionsRouter);

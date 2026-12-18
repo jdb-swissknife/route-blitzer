@@ -39,11 +39,18 @@ export function calendarKind(
   kind: string | null,
   visitOutcome?: string | null,
 ): CalendarKind {
-  return kind === "callback" || kind === "unmapped" || kind === "appointment"
-    ? kind
-    : visitOutcome === "callback"
-      ? "callback"
-      : "appointment";
+  if (kind === "callback" || kind === "unmapped" || kind === "appointment") {
+    return kind;
+  }
+  // Additive MindVault types occupy the closer calendar like appointments.
+  if (
+    kind === "discovery_15m" ||
+    kind === "paid_audit_60m" ||
+    kind === "audit_followup_30m"
+  ) {
+    return "appointment";
+  }
+  return visitOutcome === "callback" ? "callback" : "appointment";
 }
 export function callbackOwner(row: {
   setterUserId: number | null;

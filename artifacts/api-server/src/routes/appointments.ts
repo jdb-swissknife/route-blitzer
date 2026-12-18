@@ -5,12 +5,24 @@ import {
 } from "../../../../lib/appointment-attention";
 import {
   realAppointmentCondition,
+  callbackCondition,
   appointmentTenantScope,
   importedTeam,
   importContactName,
   importTimezone,
   knownSetterUserId,
 } from "../lib/calendar-queries";
+import {
+  appointmentEndsAt,
+  appointmentTypeFromStored,
+  calendarKindForAppointmentType,
+  isMindVaultAppointmentType,
+  resolveDurationMinutes,
+} from "../lib/appointment-types";
+import {
+  findHostCalendarConflict,
+  shouldHardBlockHostCalendar,
+} from "../lib/appointment-conflicts";
 import { creditFor } from "../lib/callback-policy";
 import { fieldDayAndHour, formatFieldDateTime } from "../lib/field-timezone";
 import { visitForReview } from "../lib/parcel-confirmation";
@@ -27,6 +39,7 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod/v4";
 import {
   db,
@@ -85,6 +98,8 @@ router.use(requireAuth);
 // --- Conflict check ---------------------------------------------------------
 // Soft warnings (not hard blocks): is the closer's weekly default set for this
 // window? Are they in an unavailability block? Returns null if no conflicts.
+
+const setterUsersTable = alias(usersTable, "setter_users");
 
 const WINDOW_RANGES: Record<string, { startHour: number; endHour: number }> = {
   morning: { startHour: 8, endHour: 12 },
@@ -188,6 +203,10 @@ void isCloserOutcome;
 
 const ListQuery = z.object({
   closerUserId: z.coerce.number().int().positive().optional(),
+  setterUserId: z.coerce.number().int().positive().optional(),
+  repId: z.coerce.number().int().positive().optional(),
+  appointmentType: z.string().trim().min(1).max(64).optional(),
+  calendarKind: z.string().trim().min(1).max(64).optional(),
   status: z.enum(APPOINTMENT_STATUSES).optional(),
   from: z.iso.datetime().optional(),
   to: z.iso.datetime().optional(),
@@ -199,7 +218,10 @@ async function appointmentConditions(
   req: Request,
   filters: z.infer<typeof ListQuery>,
 ): Promise<SQL[]> {
-  const conditions: SQL[] = [realAppointmentCondition];
+  const requestedKind = filters.appointmentType ?? filters.calendarKind;
+  const conditions: SQL[] = [
+    requestedKind === "callback" ? callbackCondition : realAppointmentCondition,
+  ];
   if (req.teamId) {
     const campaignScope = campaignScopeCondition(
       homeVisitsTable.blitzCampaignId,
@@ -230,6 +252,23 @@ async function appointmentConditions(
 
   if (filters.closerUserId) {
     conditions.push(eq(appointmentsTable.closerUserId, filters.closerUserId));
+  }
+  if (filters.setterUserId) {
+    conditions.push(sql`${knownSetterUserId} = ${filters.setterUserId}`);
+  }
+  if (filters.repId) {
+    conditions.push(
+      or(
+        eq(appointmentsTable.closerUserId, filters.repId),
+        sql`${knownSetterUserId} = ${filters.repId}`,
+        eq(appointmentsTable.createdByUserId, filters.repId),
+      )!,
+    );
+  }
+  if (requestedKind && requestedKind !== "callback") {
+    conditions.push(
+      sql`coalesce(${appointmentsTable.calendarKind}, 'appointment') = ${requestedKind}`,
+    );
   }
   if (filters.status) {
     conditions.push(eq(appointmentsTable.status, filters.status));
@@ -308,6 +347,7 @@ router.get("/appointments", async (req, res): Promise<void> => {
       closerLastName: usersTable.lastName,
       scheduledAt: appointmentsTable.scheduledAt,
       durationMinutes: appointmentsTable.durationMinutes,
+      calendarKind: appointmentsTable.calendarKind,
       status: appointmentsTable.status,
       locationAddress: appointmentsTable.locationAddress,
       contactName: homeVisitsTable.contactName,
@@ -322,12 +362,29 @@ router.get("/appointments", async (req, res): Promise<void> => {
       timezone: importTimezone,
       importedContactName: importContactName,
       setterUserId: knownSetterUserId,
+      setterName: setterUsersTable.username,
+      setterFirstName: setterUsersTable.firstName,
+      setterLastName: setterUsersTable.lastName,
+      homeIdResolved: sql<number | null>`coalesce(${appointmentsTable.homeId}, ${homeVisitsTable.homeId})`,
+      businessName: sql<string | null>`coalesce(${homesTable.ownerName}, ${homesTable.contactName})`,
+      homeAddress: homesTable.displayAddress,
+      contactPhone: homesTable.contactPhone,
+      productContext: homesTable.productContext,
+      visitOutcome: homeVisitsTable.outcome,
     })
     .from(appointmentsTable)
     .leftJoin(usersTable, eq(appointmentsTable.closerUserId, usersTable.id))
     .leftJoin(
       homeVisitsTable,
       eq(appointmentsTable.homeVisitId, homeVisitsTable.id),
+    )
+    .leftJoin(
+      setterUsersTable,
+      sql`${setterUsersTable.id} = ${knownSetterUserId}`,
+    )
+    .leftJoin(
+      homesTable,
+      sql`${homesTable.id} = coalesce(${appointmentsTable.homeId}, ${homeVisitsTable.homeId})`,
     )
     .leftJoin(
       blitzCampaignsTable,
@@ -341,6 +398,13 @@ router.get("/appointments", async (req, res): Promise<void> => {
     rows.map((row) => ({
       ...row,
       contactName: row.contactName ?? row.importedContactName,
+      appointmentType: appointmentTypeFromStored({
+        calendarKind: row.calendarKind,
+        visitOutcome: row.visitOutcome,
+      }),
+      startsAt: row.scheduledAt,
+      endsAt: appointmentEndsAt(row.scheduledAt, row.durationMinutes),
+      homeId: row.homeId ?? row.homeIdResolved,
       credit: creditFor(row.setterUserId, row.closerUserId),
       selfGen:
         row.setterUserId !== null && row.setterUserId === row.closerUserId,
@@ -397,6 +461,8 @@ const CreateBody = z.object({
   closerUserId: z.number().int().positive().optional(),
   scheduledAt: z.iso.datetime(),
   durationMinutes: z.number().int().positive().max(480).optional(),
+  appointmentType: z.string().trim().min(1).max(64).optional(),
+  calendarKind: z.string().trim().min(1).max(64).optional(),
   notes: z.string().trim().max(2000).optional(),
 });
 
@@ -459,6 +525,48 @@ router.post("/appointments", async (req, res): Promise<void> => {
     return;
   }
   const scheduledAt = new Date(parsed.data.scheduledAt);
+  const requestedType =
+    parsed.data.appointmentType ?? parsed.data.calendarKind ?? null;
+  if (
+    requestedType &&
+    !isMindVaultAppointmentType(requestedType) &&
+    requestedType !== "appointment" &&
+    requestedType !== "unmapped"
+  ) {
+    res.status(400).json({ error: `Unknown appointmentType '${requestedType}'` });
+    return;
+  }
+  const calendarKind = calendarKindForAppointmentType(
+    requestedType,
+    visit.outcome,
+  );
+  const durationMinutes = resolveDurationMinutes({
+    durationMinutes: parsed.data.durationMinutes,
+    appointmentType: requestedType,
+    calendarKind,
+    visitOutcome: visit.outcome,
+  });
+  const hardBlock = await shouldHardBlockHostCalendar({
+    teamId: req.teamId,
+    appointmentType: requestedType,
+    calendarKind,
+  });
+  if (hardBlock && closerUserId) {
+    const conflict = await findHostCalendarConflict({
+      hostUserId: closerUserId,
+      startsAt: scheduledAt,
+      durationMinutes,
+    });
+    if (conflict) {
+      res.status(409).json({
+        error: conflict.error,
+        message: conflict.message,
+        conflictingAppointment: conflict.conflictingAppointment,
+        reason: conflict.reason,
+      });
+      return;
+    }
+  }
 
   // A visit can be retried after a network interruption. Reuse its active
   // appointment instead of creating a second calendar entry.
@@ -501,10 +609,10 @@ router.post("/appointments", async (req, res): Promise<void> => {
     .values({
       homeVisitId: parsed.data.homeVisitId,
       homeId: visit.homeId ?? null,
-      calendarKind: visit.outcome === "callback" ? "callback" : "appointment",
+      calendarKind,
       closerUserId,
       scheduledAt,
-      durationMinutes: parsed.data.durationMinutes ?? 90,
+      durationMinutes,
       status: "scheduled",
       locationAddress,
       notes: parsed.data.notes ?? null,
@@ -1072,6 +1180,8 @@ const PatchBody = z.object({
    * Frontend sends dollars; api layer converts. 0 = unset/unknown.
    */
   dealValueCents: z.number().int().min(0).optional(),
+  appointmentType: z.string().trim().min(1).max(64).optional(),
+  calendarKind: z.string().trim().min(1).max(64).optional(),
   assignmentReason: z.string().trim().max(500).nullable().optional(),
   handoffAcceptanceState: z
     .enum([
@@ -1229,6 +1339,30 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
         updates.scheduledAt = new Date(data.scheduledAt);
       if (data.durationMinutes !== undefined)
         updates.durationMinutes = data.durationMinutes;
+      if (data.appointmentType !== undefined || data.calendarKind !== undefined) {
+        const requestedType = data.appointmentType ?? data.calendarKind ?? null;
+        if (
+          requestedType &&
+          !isMindVaultAppointmentType(requestedType) &&
+          requestedType !== "appointment" &&
+          requestedType !== "unmapped" &&
+          requestedType !== "callback"
+        ) {
+          return {
+            denied: {
+              status: 400,
+              error: `Unknown appointmentType '${requestedType}'`,
+            },
+          };
+        }
+        updates.calendarKind = calendarKindForAppointmentType(requestedType);
+        if (data.durationMinutes === undefined && requestedType) {
+          updates.durationMinutes = resolveDurationMinutes({
+            appointmentType: requestedType,
+            calendarKind: String(updates.calendarKind),
+          });
+        }
+      }
       if (data.handoffAcceptanceState !== undefined)
         updates.handoffAcceptanceState = data.handoffAcceptanceState;
       if (data.handoffPreparationState !== undefined)
@@ -1240,6 +1374,56 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
         return { denied: { status: 404, error: "Closer not found" } };
       }
       updates.closerUserId = data.closerUserId;
+    }
+
+    const nextCloser =
+      updates.closerUserId !== undefined
+        ? (updates.closerUserId as number | null)
+        : existing.closerUserId;
+    const nextStart =
+      updates.scheduledAt instanceof Date
+        ? updates.scheduledAt
+        : data.rescheduleTo
+          ? new Date(data.rescheduleTo)
+          : existing.scheduledAt;
+    const nextDuration =
+      typeof updates.durationMinutes === "number"
+        ? updates.durationMinutes
+        : existing.durationMinutes;
+    const nextKind =
+      typeof updates.calendarKind === "string"
+        ? updates.calendarKind
+        : existing.calendarKind;
+    const scheduleChanged =
+      nextStart.getTime() !== existing.scheduledAt.getTime() ||
+      nextDuration !== existing.durationMinutes ||
+      nextCloser !== existing.closerUserId ||
+      !!data.rescheduleTo;
+    if (scheduleChanged && nextCloser) {
+      const hardBlock = await shouldHardBlockHostCalendar({
+        teamId: req.teamId,
+        appointmentType: nextKind,
+        calendarKind: nextKind,
+      });
+      if (hardBlock) {
+        const conflict = await findHostCalendarConflict({
+          hostUserId: nextCloser,
+          startsAt: nextStart,
+          durationMinutes: nextDuration,
+          excludeAppointmentId: existing.id,
+        });
+        if (conflict) {
+          return {
+            denied: {
+              status: 409,
+              error: conflict.error,
+              message: conflict.message,
+              conflictingAppointment: conflict.conflictingAppointment,
+              reason: conflict.reason,
+            },
+          };
+        }
+      }
     }
 
     let successor: { id: number; scheduledAt: Date } | null = null;
@@ -1258,7 +1442,7 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
           .insert(appointmentsTable)
           .values({
             homeVisitId: locked.homeVisitId,
-            calendarKind: "appointment",
+            calendarKind: locked.calendarKind ?? "appointment",
             homeId: locked.homeId,
             closerUserId: locked.closerUserId,
             scheduledAt: target,
@@ -1317,7 +1501,21 @@ router.patch("/appointments/:id", async (req, res): Promise<void> => {
     return;
   }
   if (mutation.denied) {
-    res.status(mutation.denied.status).json({ error: mutation.denied.error });
+    const denied = mutation.denied as {
+      status: number;
+      error: string;
+      message?: string;
+      conflictingAppointment?: unknown;
+      reason?: string;
+    };
+    res.status(denied.status).json({
+      error: denied.error,
+      ...(denied.message ? { message: denied.message } : {}),
+      ...(denied.conflictingAppointment !== undefined
+        ? { conflictingAppointment: denied.conflictingAppointment }
+        : {}),
+      ...(denied.reason ? { reason: denied.reason } : {}),
+    });
     return;
   }
   const { updated, existing, updates, isManager } = mutation;
