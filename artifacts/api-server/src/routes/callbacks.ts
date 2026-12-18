@@ -25,6 +25,10 @@ import {
 } from "../lib/team-scoping";
 import { canAssignAppointmentCloser } from "../lib/appointment-access";
 import { creditFor } from "../lib/callback-policy";
+import {
+  findHostCalendarConflict,
+  shouldHardBlockHostCalendar,
+} from "../lib/appointment-conflicts";
 
 const router: IRouter = Router();
 router.use(requireAuth);
@@ -161,6 +165,29 @@ router.post(
       res.status(404).json({ error: "Callback not found" });
       return;
     }
+    if (
+      await shouldHardBlockHostCalendar({
+        teamId: req.teamId,
+        appointmentType: "appointment",
+        calendarKind: "appointment",
+      })
+    ) {
+      const conflict = await findHostCalendarConflict({
+        hostUserId: input.data.closerUserId,
+        startsAt: new Date(input.data.scheduledAt),
+        durationMinutes: input.data.durationMinutes,
+        excludeAppointmentId: id,
+      });
+      if (conflict) {
+        res.status(409).json({
+          error: conflict.error,
+          message: conflict.message,
+          conflictingAppointment: conflict.conflictingAppointment,
+          reason: conflict.reason,
+        });
+        return;
+      }
+    }
     const result = await db.transaction(async (tx) => {
       // Poller updates the import before committing; lock it first to serialize booking.
       const [source] = await tx
@@ -258,6 +285,28 @@ router.post("/callbacks/:visitId/book", async (req, res): Promise<void> => {
   if (!(await canAssignAppointmentCloser(req, input.data.closerUserId))) {
     res.status(404).json({ error: "Closer not found" });
     return;
+  }
+  if (
+    await shouldHardBlockHostCalendar({
+      teamId: req.teamId,
+      appointmentType: "appointment",
+      calendarKind: "appointment",
+    })
+  ) {
+    const conflict = await findHostCalendarConflict({
+      hostUserId: input.data.closerUserId,
+      startsAt: new Date(input.data.scheduledAt),
+      durationMinutes: input.data.durationMinutes,
+    });
+    if (conflict) {
+      res.status(409).json({
+        error: conflict.error,
+        message: conflict.message,
+        conflictingAppointment: conflict.conflictingAppointment,
+        reason: conflict.reason,
+      });
+      return;
+    }
   }
   const result = await db.transaction(async (tx) => {
     // Serialize conversion retries without changing the existing booking dedupe logic.

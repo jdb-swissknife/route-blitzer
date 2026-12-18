@@ -20,7 +20,8 @@ export const appointmentOwningTeam = sql<
     from (select ${appointmentsTable.homeVisitId} as visit_id) ref left join home_visits v on v.id=ref.visit_id) end`;
 /** Shared by team grid, counts, access and reminders. Null stays read-only legacy. */
 export const effectiveCalendarKind = sql<string>`coalesce(${appointmentsTable.calendarKind}, (select case when outcome = 'callback' then 'callback' else 'appointment' end from home_visits where id = ${appointmentsTable.homeVisitId}), 'appointment')`;
-export const realAppointmentCondition = sql`${effectiveCalendarKind} = 'appointment'`;
+/** Real closer appointments, including additive MindVault types stored on calendar_kind. */
+export const realAppointmentCondition = sql`${effectiveCalendarKind} NOT IN ('callback', 'unmapped')`;
 export const callbackCondition = sql`${effectiveCalendarKind} = 'callback'`;
 export const setterOwner = sql<number>`coalesce(${homeVisitsTable.repUserId}, ${appointmentsTable.createdByUserId})`;
 export const knownSetterUserId = sql<
